@@ -28,7 +28,11 @@ if (-not $Publish) { return }
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $env:GCM_INTERACTIVE = 'never'
-$cred = "protocol=https`nhost=github.com`n`n" | git credential fill 2>$null
+# The query goes through a file: Windows PowerShell can add a byte-order mark when piping to git, and git then refuses it.
+$q = [IO.Path]::GetTempFileName()
+[IO.File]::WriteAllText($q, "protocol=https`nhost=github.com`n`n")
+$cred = cmd /c "git credential fill < `"$q`" 2>nul"
+Remove-Item $q
 $token = (($cred | Where-Object { $_ -like 'password=*' }) -replace '^password=', '')
 if (-not $token) { throw 'No GitHub token from the git credential manager. Sign in to GitHub with git once (for example git push), then try again.' }
 $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'CantosPCTuner-release' }
