@@ -1,0 +1,85 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace PCTuner
+{
+    class Tool
+    {
+        public string Name, Desc, File, Args, Script, Launch;
+        public Encoding Enc;
+        public bool Admin;
+    }
+
+    class RepairPage : Page
+    {
+        readonly ConsoleBox console;
+        CancellationTokenSource cts;
+
+        public RepairPage() : base("Repair", "Windows' own repair tools, one click each. Output shows below.")
+        {
+            var stop = Ui.Btn("Stop the running tool", (s, e) => { if (cts != null) cts.Cancel(); });
+            Bar.Controls.Add(stop);
+            Bar.Controls.Add(Ui.Btn("Clear output", (s, e) => console.Clear()));
+
+            var tools = new List<Tool>
+            {
+                new Tool { Name = "Create a restore point", Desc = "A snapshot of system settings you can roll back to. Do this before big changes.", Script = Health.RestorePointScript(), Admin = true },
+                new Tool { Name = "Turn on System Restore", Desc = "Switches on restore points for the Windows drive if they're off.", Script = "Enable-ComputerRestore -Drive \"$env:SystemDrive\\\"; 'System Restore is on for ' + $env:SystemDrive", Admin = true },
+                new Tool { Name = "Check Windows files (SFC)", Desc = "Finds and repairs damaged or missing Windows system files. 5–15 minutes.", File = "sfc.exe", Args = "/scannow", Enc = Encoding.Unicode, Admin = true },
+                new Tool { Name = "Repair the Windows image (DISM)", Desc = "Repairs the store SFC fixes files from. Run it if SFC can't fix everything, then run SFC again. Needs internet; 10–20 minutes.", File = "dism.exe", Args = "/Online /Cleanup-Image /RestoreHealth", Admin = true },
+                new Tool { Name = "Clean up old Windows updates", Desc = "Removes replaced update files from the component store (WinSxS). Often frees several GB.", File = "dism.exe", Args = "/Online /Cleanup-Image /StartComponentCleanup", Admin = true },
+                new Tool { Name = "Check drive C: for errors", Desc = "Scans the file system for errors while Windows runs (read-only scan).", File = "chkdsk.exe", Args = "C: /scan", Admin = true },
+                new Tool { Name = "Optimize drives", Desc = "Sends TRIM to SSDs and defragments hard drives — what Windows does weekly, now.", File = "defrag.exe", Args = "/C /O /H /U", Admin = true },
+                new Tool { Name = "Flush the DNS cache", Desc = "Fixes websites that won't load after a network or DNS change.", File = "ipconfig.exe", Args = "/flushdns" },
+                new Tool { Name = "Turn TRIM on for SSDs", Desc = "Only needed if the Overview says TRIM is off.", File = "fsutil.exe", Args = "behavior set DisableDeleteNotify 0", Admin = true },
+                new Tool { Name = "Check memory (RAM)", Desc = "Windows Memory Diagnostic. Asks to restart and tests RAM before Windows starts.", Launch = "mdsched.exe" },
+                new Tool { Name = "Reliability history", Desc = "A timeline of crashes, failed updates and hardware errors. Good for finding what's unstable.", Launch = "perfmon.exe /rel" },
+                new Tool { Name = "Windows Disk Cleanup", Desc = "Windows' own cleaner, including system files and old update packages.", Launch = "cleanmgr.exe" },
+                new Tool { Name = "Open Windows Update", Desc = "Install Windows updates and optional driver updates.", Launch = "ms-settings:windowsupdate" },
+                new Tool { Name = "Open Device Manager", Desc = "See every device and its driver.", Launch = "devmgmt.msc" }
+            };
+
+            var cards = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Bg, WrapContents = true, Padding = new Padding(0, 0, 0, Ui.S(6)) };
+            foreach (var t in tools) cards.Controls.Add(Card(t));
+            console = new ConsoleBox(230);
+            var split = new Panel { Dock = DockStyle.Bottom, Height = Ui.S(10), BackColor = Theme.Bg };
+            Ui.Layout(Body, cards, console, split);
+        }
+
+        Control Card(Tool t)
+        {
+            var p = new Panel { Width = Ui.S(330), Height = Ui.S(128), BackColor = Theme.Panel, Margin = new Padding(0, 0, Ui.S(12), Ui.S(12)), Padding = new Padding(Ui.S(14), Ui.S(10), Ui.S(12), Ui.S(10)) };
+            var name = Ui.Lbl(t.Name, Theme.Bold, Theme.Text); name.Location = new Point(Ui.S(14), Ui.S(10));
+            var desc = new Label { Text = t.Desc, Font = Theme.Base, ForeColor = Theme.Muted, Location = new Point(Ui.S(14), Ui.S(34)), Size = new Size(Ui.S(302), Ui.S(48)), BackColor = Color.Transparent };
+            var b = t.Launch != null ? Ui.Btn("Open", (s, e) => Util.Open(t.Launch)) : Act(p, "Run", () => RunTool(t), true, t.Name + "…");
+            b.Location = new Point(Ui.S(14), Ui.S(84));
+            if (t.Launch != null) p.Controls.Add(b);
+            if (t.Admin && !Util.IsAdmin) { var a = Ui.Lbl("needs administrator", Theme.Base, Theme.Warn); a.Location = new Point(Ui.S(110), Ui.S(92)); p.Controls.Add(a); }
+            p.Controls.Add(name); p.Controls.Add(desc);
+            return p;
+        }
+
+        async Task RunTool(Tool t)
+        {
+            if (t.Admin && !Util.IsAdmin) { Tell("\"" + t.Name + "\" needs administrator rights. Use \"Restart as administrator\" at the bottom left."); return; }
+            cts = new CancellationTokenSource();
+            var ct = cts.Token;
+            console.Line("");
+            console.Line("══ " + t.Name + "  (" + DateTime.Now.ToString("T") + ")");
+            int code;
+            if (t.Script != null)
+                code = await Task.Run(() => Util.RunStream(Util.PowerShellExe, Util.PsArgs(t.Script), new UTF8Encoding(false), (l, p) => console.Line(l, p), ct));
+            else
+                code = await Task.Run(() => Util.RunStream(Util.Sys(t.File), t.Args, t.Enc, (l, p) => { if (l.Trim().Length > 0 || !p) console.Line(l, p); }, ct));
+            console.Line(code == -2 ? "■ Stopped." : code == 0 ? "✓ Finished." : "Finished with code " + code + ".");
+            Util.Log("Repair tool " + t.Name + " -> " + code);
+            SetStatus(t.Name + (code == 0 ? " finished." : code == -2 ? " was stopped." : " finished with code " + code + " — see the output."));
+        }
+    }
+}

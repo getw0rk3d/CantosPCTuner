@@ -1,0 +1,478 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace PCTuner
+{
+    class DriversPage : Page
+    {
+        readonly TabStrip tabs;
+        readonly DataGridView gKeys, gDev, gAll, gWu, gPkg, gRt;
+        readonly ConsoleBox cWu, cPkg, cRt;
+        readonly CheckBox showMs;
+        List<DriverInfo> drivers;
+        List<WuUpdate> wu;
+        List<DriverPackage> pkgs;
+        List<RuntimeComponent> rts;
+
+        public DriversPage() : base("Drivers", "What's missing or out of date: drivers, Windows updates, and the runtimes apps and games need")
+        {
+            tabs = new TabStrip(Body);
+
+            // --- Overview: key components + problem devices ---
+            var p0 = new Panel { BackColor = Theme.Bg };
+            var bar0 = Ui.Toolbar();
+            Act(bar0, "Refresh", LoadMain, false, "Checking devices and drivers…");
+            bar0.Controls.Add(Ui.Btn("Open maker's page", (s, e) =>
+            {
+                var k = Ui.Selected<KeyComponent>(gKeys).FirstOrDefault();
+                if (k != null && k.Link != null) Util.Open(k.Link); else SetStatus("Select a component in the top list first.");
+            }, true));
+            bar0.Controls.Add(Ui.Btn("Search driver for device", (s, e) =>
+            {
+                var d = Ui.Selected<DeviceIssue>(gDev).FirstOrDefault();
+                if (d == null) { SetStatus("Select a device in the bottom list first."); return; }
+                Util.Open("https://www.bing.com/search?q=" + Uri.EscapeDataString(d.HardwareId + " driver"));
+            }));
+            Act(bar0, "Scan for hardware changes", async () =>
+            {
+                var r = await Task.Run(() => Util.Run(Util.Sys("pnputil.exe"), "/scan-devices", 120000));
+                await LoadMain();
+                SetStatus("Rescanned hardware. " + (r.Out.Trim().Split('\n').LastOrDefault() ?? ""));
+            }, false, "Scanning for hardware changes…");
+            bar0.Controls.Add(Ui.Btn("Device Manager", (s, e) => Util.Open("devmgmt.msc")));
+            Act(bar0, "Install drivers from a folder…", AddDrivers, false, "Installing drivers from the folder…");
+            Act(bar0, "Back up drivers…", BackupDrivers, false, "Backing up drivers…");
+
+            gKeys = Ui.Grid();
+            gKeys.MultiSelect = false;
+            var dot = Ui.Col(gKeys, "", 4); dot.AutoSizeMode = DataGridViewAutoSizeColumnMode.None; dot.Width = Ui.S(30);
+            dot.DefaultCellStyle.Font = new Font("Segoe UI", 12f); dot.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            Ui.Col(gKeys, "Component", 13);
+            Ui.Col(gKeys, "Device", 28);
+            Ui.Col(gKeys, "Driver / BIOS", 18);
+            Ui.Col(gKeys, "Date", 9, "yyyy-MM-dd");
+            Ui.Col(gKeys, "What to do", 52);
+            gKeys.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) { var k = gKeys.Rows[e.RowIndex].Tag as KeyComponent; if (k != null && k.Link != null) Util.Open(k.Link); } };
+            var keysWrap = new Panel { Dock = DockStyle.Top, Height = Ui.S(290), BackColor = Theme.Bg, Padding = new Padding(0, 0, 0, Ui.S(10)) };
+            keysWrap.Controls.Add(gKeys);
+            var devTitle = Ui.Lbl("Devices with a problem or a missing driver", Theme.Bold, Theme.Muted);
+            devTitle.Dock = DockStyle.Top; devTitle.AutoSize = false; devTitle.Height = Ui.S(24);
+            gDev = Ui.Grid();
+            Ui.Col(gDev, "Device", 28);
+            Ui.Col(gDev, "Type", 10);
+            Ui.Col(gDev, "Problem", 34);
+            Ui.Col(gDev, "Hardware ID (search this to find the driver)", 34);
+            Ui.Layout(p0, gDev, bar0, keysWrap, devTitle);
+            tabs.Add("Overview", p0);
+
+            // --- All drivers ---
+            var p1 = new Panel { BackColor = Theme.Bg };
+            var bar1 = Ui.Toolbar();
+            showMs = Ui.Chk("Show Microsoft's built-in drivers");
+            showMs.CheckedChanged += (s, e) => FillAll();
+            bar1.Controls.Add(showMs);
+            gAll = Ui.Grid();
+            Ui.Col(gAll, "Device", 30);
+            Ui.Col(gAll, "Type", 10);
+            Ui.Col(gAll, "Maker", 14);
+            Ui.Col(gAll, "Version", 13);
+            Ui.Col(gAll, "Date", 9, "yyyy-MM-dd");
+            Ui.Col(gAll, "Note", 34);
+            Ui.Layout(p1, gAll, bar1);
+            tabs.Add("All drivers", p1);
+
+            // --- Windows Update ---
+            var p2 = new Panel { BackColor = Theme.Bg };
+            var bar2 = Ui.Toolbar();
+            Act(bar2, "Check Windows Update", LoadWu, false, "Asking Windows Update (can take a minute)…");
+            Act(bar2, "Install selected", InstallWu, true, "Installing updates…");
+            bar2.Controls.Add(Ui.Btn("Open Windows Update", (s, e) => Util.Open("ms-settings:windowsupdate")));
+            bar2.Controls.Add(Ui.Btn("Optional driver updates", (s, e) => Util.Open("ms-settings:windowsupdate-optionalupdates")));
+            gWu = Ui.Grid();
+            Ui.CheckCol(gWu);
+            Ui.Col(gWu, "Update", 56);
+            Ui.Col(gWu, "Kind", 10);
+            Ui.Col(gWu, "Details", 30);
+            var mb = Ui.Col(gWu, "MB", 6); mb.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+            cWu = new ConsoleBox(160);
+            Ui.Layout(p2, gWu, bar2, cWu);
+            tabs.Add("Windows Update", p2);
+
+            // --- Old driver packages ---
+            var p3 = new Panel { BackColor = Theme.Bg };
+            var bar3 = Ui.Toolbar();
+            Act(bar3, "Scan", LoadPkgs, false, "Reading the driver store…");
+            Act(bar3, "Remove ticked", RemovePkgs, true, "Removing old drivers…");
+            gPkg = Ui.Grid();
+            Ui.CheckCol(gPkg);
+            Ui.Col(gPkg, "Driver", 18);
+            Ui.Col(gPkg, "Maker", 16);
+            Ui.Col(gPkg, "Type", 14);
+            Ui.Col(gPkg, "Version", 13);
+            Ui.Col(gPkg, "Date", 9, "yyyy-MM-dd");
+            var psz = Ui.Col(gPkg, "Size", 8); psz.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+            Ui.Col(gPkg, "Package", 8);
+            Ui.Col(gPkg, "Status", 18);
+            cPkg = new ConsoleBox(130);
+            var note3 = Ui.Lbl("Only old versions that no device uses are ticked. Windows refuses to delete a driver that is in use, so this is safe.", Theme.Base, Theme.Muted);
+            note3.Dock = DockStyle.Top; note3.AutoSize = false; note3.Height = Ui.S(24);
+            Ui.Layout(p3, gPkg, bar3, note3, cPkg);
+            tabs.Add("Old driver packages", p3);
+
+            // --- Missing components ---
+            var p4 = new Panel { BackColor = Theme.Bg };
+            var bar4 = Ui.Toolbar();
+            Act(bar4, "Check", LoadRt, false, "Checking runtimes…");
+            Act(bar4, "Install ticked", InstallRt, true, "Installing…");
+            Act(bar4, "Save installers for offline use", SaveRt, false, "Saving installers…");
+            bar4.Controls.Add(Ui.Btn("Open offline folder", (s, e) =>
+            {
+                if (Directory.Exists(OfflineKit.Root)) Util.Open(OfflineKit.Root); else SetStatus("Nothing saved yet. Press \"Save installers for offline use\" on a PC with internet.");
+            }));
+            gRt = Ui.Grid();
+            Ui.CheckCol(gRt);
+            Ui.Col(gRt, "Component", 26);
+            Ui.Col(gRt, "Status", 10);
+            Ui.Col(gRt, "Installed version", 20);
+            Ui.Col(gRt, "Offline copy", 10);
+            Ui.Col(gRt, "Why", 38);
+            var note4 = Ui.Lbl("No internet? Installers saved next to this program (Offline folder, for example on a flash drive) are used instead.", Theme.Base, Theme.Muted);
+            note4.Dock = DockStyle.Top; note4.AutoSize = false; note4.Height = Ui.S(24);
+            cRt = new ConsoleBox(150);
+            Ui.Layout(p4, gRt, bar4, note4, cRt);
+            tabs.Add("Missing components", p4);
+
+            tabs.Changed += i =>
+            {
+                if (Busy) return;
+                if (i == 2 && wu == null) { var t = Run("Asking Windows Update (can take a minute)…", LoadWu); }
+                if (i == 3 && pkgs == null) { var t = Run("Reading the driver store…", LoadPkgs); }
+                if (i == 4 && rts == null) { var t = Run("Checking runtimes…", LoadRt); }
+            };
+        }
+
+        public override void ShowTab(int i) { tabs.Select(i); }
+
+        protected override void OnFirstShow()
+        {
+            var st = Main.State;
+            if (st.Wu != null) { wu = st.Wu; FillWu(); }
+            if (st.Packages != null) { pkgs = st.Packages; FillPkgs(); }
+            if (st.Runtimes != null) { rts = st.Runtimes; FillRt(); }
+            if (st.Keys != null && st.Devices != null && st.Drivers != null)
+            {
+                drivers = st.Drivers; FillMain(st.Keys, st.Devices); FillAll();
+            }
+            else { var t = Run("Checking devices and drivers…", LoadMain); }
+        }
+
+        async Task LoadMain()
+        {
+            List<KeyComponent> keys = null; List<DeviceIssue> dev = null;
+            await Task.Run(() =>
+            {
+                dev = Drivers.ProblemDevices();
+                drivers = Drivers.InstalledDrivers();
+                keys = Drivers.KeyComponents(drivers);
+            });
+            Main.State.Devices = dev; Main.State.Drivers = drivers; Main.State.Keys = keys;
+            FillMain(keys, dev);
+            FillAll();
+           
+            int bad = dev.Count(d => d.Sev == Sev.Bad);
+            SetStatus(bad == 0 ? "No missing or broken drivers. Double-click a component to open its driver page." : Util.Plural(bad, "device needs", "devices need") + " a driver — see the bottom list.");
+        }
+
+        void FillMain(List<KeyComponent> keys, List<DeviceIssue> dev)
+        {
+            gKeys.Rows.Clear();
+            foreach (var k in keys)
+            {
+                int i = gKeys.Rows.Add("●", k.Kind, k.Name, k.Version, k.Date.HasValue ? (object)k.Date.Value : null, k.Advice);
+                gKeys.Rows[i].Tag = k;
+                gKeys.Rows[i].Cells[0].Style.ForeColor = Theme.For(k.Sev);
+                gKeys.Rows[i].Cells[0].Style.SelectionForeColor = Theme.For(k.Sev);
+            }
+            gDev.Rows.Clear();
+            foreach (var d in dev)
+            {
+                int i = gDev.Rows.Add(d.Name, d.Class, d.Problem, d.HardwareId);
+                gDev.Rows[i].Tag = d;
+                gDev.Rows[i].Cells[2].Style.ForeColor = Theme.For(d.Sev);
+            }
+            if (dev.Count == 0) gDev.Rows.Add("Every device has a working driver ✓", "", "", "");
+        }
+
+        void FillAll()
+        {
+            if (drivers == null) return;
+            gAll.Rows.Clear();
+            foreach (var d in drivers.Where(d => showMs.Checked || !d.Microsoft))
+            {
+                int i = gAll.Rows.Add(d.Device, d.Class, d.Provider, d.Version, d.Date.HasValue ? (object)d.Date.Value : null, d.Note);
+                gAll.Rows[i].Tag = d;
+                if (d.Note.StartsWith("Over")) gAll.Rows[i].Cells[5].Style.ForeColor = Theme.Warn;
+                else if (d.Note.StartsWith("Placeholder")) gAll.Rows[i].Cells[5].Style.ForeColor = Theme.Muted;
+            }
+        }
+
+        // ---- Windows Update ----
+
+        async Task LoadWu()
+        {
+            if (!await Task.Run(() => Net.Online()))
+            {
+                SetStatus(Net.NoInternet + ". Windows Update needs internet. To add drivers offline, use Overview → Install drivers from a folder.");
+                return;
+            }
+            wu = await Task.Run(() => Drivers.WindowsUpdates());
+            Main.State.Wu = wu;
+            FillWu();
+            SetStatus(wu.Count == 0 ? "Windows Update has nothing waiting." : Util.Plural(wu.Count, "update is", "updates are") + " waiting (" + wu.Count(w => w.IsDriver) + " drivers).");
+        }
+
+        void FillWu()
+        {
+            gWu.Rows.Clear();
+            foreach (var w in wu.OrderByDescending(w => w.IsDriver))
+            {
+                int i = gWu.Rows.Add(true, w.Title, w.IsDriver ? "Driver" : "Windows", w.Detail, w.SizeMB.ToString());
+                gWu.Rows[i].Tag = w;
+            }
+            if (wu.Count == 0) { int i = gWu.Rows.Add(false, "Nothing waiting — Windows and its drivers are up to date ✓", "", "", ""); gWu.Rows[i].Cells[0].ReadOnly = true; }
+        }
+
+        async Task InstallWu()
+        {
+            gWu.EndEdit();
+            var sel = Ui.Checked<WuUpdate>(gWu, 0);
+            if (sel.Count == 0) { SetStatus("Nothing is ticked."); return; }
+            if (!Util.IsAdmin) { Tell("Installing updates needs administrator rights. Use \"Restart as administrator\" at the bottom left."); return; }
+            if (!Ask("Download and install " + Util.Plural(sel.Count, "update", "updates") + "?\n\nThis can take a while. Keep the PC on.")) return;
+            string script = Drivers.InstallScript(sel);
+            int code = await Task.Run(() => Util.RunStream(Util.PowerShellExe, Util.PsArgs(script), new UTF8Encoding(false), (l, p) => cWu.Line(l, p), CancellationToken.None));
+            Util.Log("Windows Update install of " + sel.Count + " updates -> exit " + code);
+            await LoadWu();
+        }
+
+        // ---- Driver store ----
+
+        async Task LoadPkgs()
+        {
+            if (drivers == null) drivers = await Task.Run(() => Drivers.InstalledDrivers());
+            var d = drivers;
+            pkgs = await Task.Run(() => Drivers.DriverStore(d, CancellationToken.None));
+            Main.State.Packages = pkgs;
+            FillPkgs();
+            var old = pkgs.Where(p => p.Old).ToList();
+            SetStatus(old.Count == 0 ? "No old driver versions found (" + pkgs.Count + " driver packages)." : Util.Plural(old.Count, "old driver version", "old driver versions") + " can go, freeing about " + Util.Size(old.Where(p => p.Bytes > 0).Sum(p => p.Bytes)) + ".");
+        }
+
+        void FillPkgs()
+        {
+            gPkg.Rows.Clear();
+            foreach (var p in pkgs)
+            {
+                string status = p.Old ? "Old version — not used" : p.InUse ? "In use" : "Kept (only/newest version)";
+                int i = gPkg.Rows.Add(p.Old, p.Original, p.Provider, p.Class, p.Version, p.Date.HasValue ? (object)p.Date.Value : null, new Sz(p.Bytes), p.Published, status);
+                var r = gPkg.Rows[i];
+                r.Tag = p;
+                if (p.InUse) { r.Cells[0].ReadOnly = true; r.DefaultCellStyle.ForeColor = Theme.Muted; }
+                else if (p.Old) r.Cells[8].Style.ForeColor = Theme.Warn;
+            }
+        }
+
+        async Task RemovePkgs()
+        {
+            gPkg.EndEdit();
+            var sel = Ui.Checked<DriverPackage>(gPkg, 0).Where(p => !p.InUse && Drivers.ValidOem(p.Published)).ToList();
+            if (sel.Count == 0) { SetStatus("Nothing is ticked."); return; }
+            if (!Util.IsAdmin) { Tell("Removing drivers needs administrator rights. Use \"Restart as administrator\" at the bottom left."); return; }
+            var notOld = sel.Where(p => !p.Old).ToList();
+            if (!Ask("Remove " + Util.Plural(sel.Count, "driver package", "driver packages") + " from the driver store?" +
+                     (notOld.Count > 0 ? "\n\nCareful: " + notOld.Count + " of them are not older copies — only remove those if you know the device is gone for good." : "") +
+                     "\n\nWindows refuses to remove any driver that is still in use.")) return;
+            foreach (var p in sel)
+            {
+                var pp = p;
+                var r = await Task.Run(() => Util.Run(Util.Sys("pnputil.exe"), "/delete-driver " + pp.Published, 120000));
+                cPkg.Line(p.Published + " (" + p.Original + " " + p.Version + "): " + (r.Code == 0 ? "removed" : "kept — " + (r.Out + r.Err).Trim().Split('\n').Last().Trim()));
+                Util.Log("pnputil /delete-driver " + p.Published + " -> " + r.Code);
+            }
+            await LoadPkgs();
+        }
+
+        // ---- Runtimes ----
+
+        async Task LoadRt()
+        {
+            var progs = Main.State.Programs;
+            rts = await Task.Run(() => Drivers.Runtimes(progs));
+            Main.State.Runtimes = rts;
+            FillRt();
+            int miss = rts.Count(r => !r.Installed);
+            SetStatus(miss == 0 ? "Everything is installed." : Util.Plural(miss, "component isn't", "components aren't") + " installed. The important ones are ticked.");
+        }
+
+        void FillRt()
+        {
+            gRt.Rows.Clear();
+            foreach (var r in rts.OrderBy(r => r.Installed).ThenByDescending(r => r.Important))
+            {
+                string saved = OfflineKit.Saved(r) != null ? "Saved ✓" : OfflineKit.CanSave(r) ? "—" : "Needs Windows files";
+                int i = gRt.Rows.Add(!r.Installed && r.Important, r.Name, r.Installed ? "Installed" : (r.Important ? "MISSING" : "Not installed"), r.Detail ?? "", saved, r.Why + (r.Important ? "" : " (optional)"));
+                var row = gRt.Rows[i];
+                row.Tag = r;
+                row.Cells[2].Style.ForeColor = r.Installed ? Theme.Good : r.Important ? Theme.Bad : Theme.Warn;
+                row.Cells[4].Style.ForeColor = saved.StartsWith("Saved") ? Theme.Good : Theme.Muted;
+                if (r.Installed) { row.Cells[0].ReadOnly = true; row.Cells[0].Value = false; }
+            }
+        }
+
+        async Task InstallRt()
+        {
+            gRt.EndEdit();
+            var sel = Ui.Checked<RuntimeComponent>(gRt, 0).Where(r => !r.Installed).ToList();
+            if (sel.Count == 0) { SetStatus("Nothing is ticked."); return; }
+            if (!Util.IsAdmin) { Tell("Installing needs administrator rights. Use \"Restart as administrator\" at the bottom left."); return; }
+            bool online = await Task.Run(() => Net.Online());
+            bool hasWinget = online && await Task.Run(() => OfflineKit.HasWinget);
+            if (!Ask("Install " + string.Join(", ", sel.Select(r => r.Name)) + "?\n\nThey come from Microsoft: " +
+                     (online ? "downloaded now, or from the saved Offline folder." : "no internet, so only the copies saved in the Offline folder can be used."))) return;
+            int ok = 0;
+            Action<string, bool> line = (l, p) => cRt.Line(l, p);
+            foreach (var r in sel)
+            {
+                var rr = r;
+                cRt.Line("── " + r.Name);
+                SetStatus("Installing " + r.Name + "…");
+                string saved = OfflineKit.Saved(r);
+                int code;
+                if (r.Special == "netfx3")
+                {
+                    if (online) code = await Task.Run(() => Util.RunStream(Util.Sys("dism.exe"), "/Online /Enable-Feature /FeatureName:NetFx3 /All /NoRestart", null, line, CancellationToken.None));
+                    else if (saved != null) code = await Task.Run(() => OfflineKit.Install(rr, saved, line, CancellationToken.None));
+                    else { cRt.Line("✗ Skipped: .NET 3.5 needs internet, or its files from a Windows ISO (sources\\sxs) copied to " + OfflineKit.NetFx3Dir); continue; }
+                }
+                else if (saved != null && (!online || !hasWinget || r.Special == "directx"))
+                    code = await Task.Run(() => OfflineKit.Install(rr, saved, line, CancellationToken.None));
+                else if (!online)
+                {
+                    cRt.Line("✗ Skipped: no internet and no saved installer. On a PC with internet, press \"Save installers for offline use\" with this program on the flash drive.");
+                    continue;
+                }
+                else if (r.Special == "directx")
+                {
+                    // winget's DirectX package is the app-only version; the full runtime comes straight from Microsoft.
+                    string tmp = Path.Combine(Path.GetTempPath(), "CantosPCTuner-download");
+                    code = await Task.Run(() => OfflineKit.Save(rr, line, CancellationToken.None, tmp));
+                    saved = OfflineKit.Saved(rr, tmp);
+                    if (code == 0 && saved != null) code = await Task.Run(() => OfflineKit.Install(rr, saved, line, CancellationToken.None));
+                    try { Directory.Delete(tmp, true); } catch { }
+                }
+                else if (hasWinget)
+                {
+                    var id = r.WingetId;
+                    code = await Task.Run(() => Util.RunStream("winget.exe", Winget.InstallArgs(id), new UTF8Encoding(false), line, CancellationToken.None));
+                }
+                else
+                {
+                    cRt.Line("✗ Skipped: winget isn't on this PC (install \"App Installer\" from the Microsoft Store), and there's no saved installer.");
+                    continue;
+                }
+                bool good = OfflineKit.Success(code);
+                if (good) ok++;
+                cRt.Line(good ? "✓ Done" + (code == 3010 || code == 1641 ? " (restart to finish)" : "") : "✗ Finished with code " + code);
+                Util.Log("Install " + r.Name + " -> " + code);
+            }
+            await LoadRt();
+            SetStatus("Installed " + ok + " of " + sel.Count + ". " + (ok < sel.Count ? "See the log below for the others." : ""));
+        }
+
+        async Task SaveRt()
+        {
+            if (rts == null) await LoadRt();
+            var list = rts.Where(OfflineKit.CanSave).ToList();
+            if (!await Task.Run(() => Net.Online())) { Tell(Net.NoInternet + ". Saving installers needs internet. Do this on a PC that's online, with Cantos PC Tuner on the flash drive."); return; }
+            if (!await Task.Run(() => OfflineKit.HasWinget)) { Tell("winget isn't on this PC, so the installers can't be downloaded here. Install \"App Installer\" from the Microsoft Store, or use another PC."); return; }
+            string err = await Task.Run(() => OfflineKit.CheckWritable());
+            if (err != null) { Tell("Can't save next to the program:\n" + OfflineKit.RuntimesDir + "\n\n" + err + "\n\nCopy Cantos PC Tuner to a flash drive or a folder you own and run it from there."); return; }
+            if (!Ask("Save all " + list.Count + " runtime installers (about 500 MB) to\n" + OfflineKit.RuntimesDir + " ?\n\n" +
+                     "They're the official Microsoft installers. Afterwards, Install ticked works on any PC without internet when Cantos PC Tuner runs from this folder or flash drive.\n\n" +
+                     ".NET 3.5 can't be downloaded. Copy the sources\\sxs folder of a Windows ISO into " + OfflineKit.NetFx3Dir + " for that one.")) return;
+            int ok = 0, n = 0;
+            Action<string, bool> line = (l, p) => cRt.Line(l, p);
+            foreach (var r in list)
+            {
+                n++;
+                var rr = r;
+                SetStatus("Saving " + r.Name + " (" + n + " of " + list.Count + ")…");
+                cRt.Line("── " + r.Name);
+                int code = await Task.Run(() => OfflineKit.Save(rr, line, CancellationToken.None));
+                cRt.Line(code == 0 ? "✓ Saved" : "✗ Couldn't save (code " + code + ")");
+                if (code == 0) ok++;
+            }
+            Util.Log("Saved " + ok + " of " + list.Count + " offline installers to " + OfflineKit.RuntimesDir);
+            FillRt();
+            SetStatus("Saved " + ok + " of " + list.Count + " installers to " + OfflineKit.RuntimesDir + ".");
+        }
+
+        // ---- Drivers to and from a folder (works without internet) ----
+
+        string PickFolder(string description, string start)
+        {
+            using (var dlg = new FolderBrowserDialog { Description = description, ShowNewFolderButton = true })
+            {
+                try { Directory.CreateDirectory(start); dlg.SelectedPath = start; } catch { dlg.SelectedPath = OfflineKit.ExeDir; }
+                return dlg.ShowDialog(FindForm()) == DialogResult.OK ? dlg.SelectedPath : null;
+            }
+        }
+
+        static string PnpSummary(ProcResult r)
+        {
+            var lines = (r.Out + "\n" + r.Err).Replace("\r", "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+            var sum = lines.Where(l => Regex.IsMatch(l, @"^(Total|Added|Exported|Installed|Failed|Driver package|Driver packages)\b", RegexOptions.IgnoreCase) && l.Contains(":")).ToList();
+            return sum.Count > 0 ? string.Join("\n", sum) : string.Join("\n", lines.Skip(Math.Max(0, lines.Count - 6)));
+        }
+
+        async Task AddDrivers()
+        {
+            if (!Util.IsAdmin) { Tell("Installing drivers needs administrator rights. Use \"Restart as administrator\" at the bottom left."); return; }
+            string dir = PickFolder("Pick the folder with the drivers (.inf files). Sub-folders are searched too — for example a driver backup, or a maker's driver unzipped onto the flash drive.", OfflineKit.DriversDir);
+            if (dir == null) return;
+            int infs = await Task.Run(() => { try { return Directory.GetFiles(dir, "*.inf", SearchOption.AllDirectories).Length; } catch { return 0; } });
+            if (infs == 0) { Tell("There are no driver files (.inf) in\n" + dir + "\n\nIf the maker's driver is a .zip, unzip it first. If it's an .exe installer, just run it."); return; }
+            if (!Ask("Add the " + Util.Plural(infs, "driver", "drivers") + " in\n" + dir + "\nto Windows?\n\nWindows only installs a driver on a device it fits, and only if it's newer or better than the current one.")) return;
+            var r = await Task.Run(() => Util.Run(Util.Sys("pnputil.exe"), "/add-driver \"" + Path.Combine(dir, "*.inf") + "\" /subdirs /install", 1800000));
+            Util.Log("pnputil /add-driver " + dir + " -> " + r.Code);
+            await LoadMain();
+            using (var d = new TextDialog("Install drivers from a folder", "Folder: " + dir + "\n\n" + PnpSummary(r) + "\n\n" +
+                   (r.Code == 3010 ? "Restart the PC to finish.\n\n" : "") + "Full output:\n" + (r.Out + r.Err).Trim()))
+                d.ShowDialog(FindForm());
+        }
+
+        async Task BackupDrivers()
+        {
+            if (!Util.IsAdmin) { Tell("Backing up drivers needs administrator rights. Use \"Restart as administrator\" at the bottom left."); return; }
+            string dir = PickFolder("Pick where to save this PC's drivers (for example the flash drive). A folder named after this PC and today's date is made inside it.", OfflineKit.DriversDir);
+            if (dir == null) return;
+            string target = Path.Combine(dir, Environment.MachineName + " " + DateTime.Now.ToString("yyyy-MM-dd HHmm"));
+            Directory.CreateDirectory(target);
+            var r = await Task.Run(() => Util.Run(Util.Sys("pnputil.exe"), "/export-driver * \"" + target + "\"", 1800000));
+            Util.Log("pnputil /export-driver -> " + target + " -> " + r.Code);
+            long size = await Task.Run(() => Fs.DirSize(target, CancellationToken.None));
+            SetStatus("Saved drivers to " + target + " (" + Util.Size(size) + ").");
+            using (var d = new TextDialog("Back up drivers", "Saved to: " + target + "  (" + Util.Size(size) + ")\n\n" + PnpSummary(r) +
+                   "\n\nTo put them back (for example after resetting Windows, or on the same model of PC), use Install drivers from a folder and pick this folder.\n\nFull output:\n" + (r.Out + r.Err).Trim()))
+                d.ShowDialog(FindForm());
+        }
+    }
+}
