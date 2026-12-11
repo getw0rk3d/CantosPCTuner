@@ -37,7 +37,22 @@ $token = (($cred | Where-Object { $_ -like 'password=*' }) -replace '^password='
 if (-not $token) { throw 'No GitHub token from the git credential manager. Sign in to GitHub with git once (for example git push), then try again.' }
 $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'CantosPCTuner-release' }
 
-if (-not $Notes) { $Notes = "Cantos PC Tuner $ver. Download CantosPCTuner.zip, unzip it (or copy the folder to a flash drive) and run CantosPCTuner.exe. Nothing to install. Windows 10/11, 64-bit.`n`nSHA256 of the zip: $hash" }
+if (-not $Notes) {
+    $Notes = @"
+**Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit.
+
+- Full automatic scan: junk, app updates, Windows Update, drivers, start-up apps, missing runtimes, disk health
+- Cleaner, uninstaller with leftover removal, force remove, built-in Windows app removal
+- Drivers: missing/outdated check, makers' download pages, old driver cleanup, backup and install from a folder
+- Disk space map and one-click Windows repair tools
+
+**On PCs without internet**, everything works except app updates and Windows Update. On a PC with internet, run it from the flash drive and use Drivers -> Missing components -> *Save installers for offline use*. Then it can install Visual C++, DirectX, .NET and WebView2 offline.
+
+If Windows shows *"Windows protected your PC"*, click **More info -> Run anyway**. It does that for every new unsigned program.
+
+SHA256 of the zip: ``$hash``
+"@
+}
 $body = @{ tag_name = "v$ver"; name = "Cantos PC Tuner $ver"; body = $Notes; draft = $false; prerelease = $false } | ConvertTo-Json
 $rel = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$Repo/releases" -Headers $h -Body $body -ContentType 'application/json'
 $upload = ($rel.upload_url -replace '\{.*\}$', '') + '?name=CantosPCTuner.zip'
