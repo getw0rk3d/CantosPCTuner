@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -11,23 +13,35 @@ namespace PCTuner
     class OverviewPage : Page
     {
         readonly DataGridView grid;
-        readonly Tile tJunk, tUpd, tDrv, tStart, tIssues;
+        readonly Tile tJunk, tUpd, tDrv, tStart;
+        readonly ScoreRing ring;
         readonly List<Finding> findings = new List<Finding>();
+        const int ActCol = 4;
+        public bool Scanned { get; private set; }
 
         public OverviewPage() : base("Overview", "A full check of this PC, and what to do about each thing it finds")
         {
-            Act(Bar, "Scan again", Scan, true, "Scanning your PC…");
+            Act(Bar, "Tune up", TuneUp, true, "Tuning up…");
+            Act(Bar, "Scan again", Scan, false, "Scanning your PC…");
+            Act(Bar, "Save report", SaveReport, false, "Writing the report…");
             Bar.Controls.Add(Ui.Btn("Clean junk", (s, e) => Main.Go("cleaner")));
             Bar.Controls.Add(Ui.Btn("Update apps", (s, e) => Main.Go("programs:1")));
-            Bar.Controls.Add(Ui.Btn("Create a restore point", (s, e) => Main.Go("repair")));
 
             var tiles = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, BackColor = Theme.Bg, Padding = new Padding(0, Ui.S(4), 0, Ui.S(2)) };
+            ring = new ScoreRing((s, e) => { if (grid.Rows.Count > 0) { grid.ClearSelection(); grid.FirstDisplayedScrollingRowIndex = 0; } });
             tJunk = new Tile("junk you can clean", (s, e) => Main.Go("cleaner"));
             tUpd = new Tile("apps with updates", (s, e) => Main.Go("programs:1"));
             tDrv = new Tile("driver issues", (s, e) => Main.Go("drivers"));
             tStart = new Tile("start-up apps", (s, e) => Main.Go("startup"));
-            tIssues = new Tile("things to look at", (s, e) => { });
-            foreach (var t in new[] { tJunk, tUpd, tDrv, tStart, tIssues }) tiles.Controls.Add(t);
+            tiles.Controls.Add(ring);
+            foreach (var t in new[] { tJunk, tUpd, tDrv, tStart }) tiles.Controls.Add(t);
+            // Keep all five boxes on one row on smaller screens: the four number boxes shrink a little.
+            tiles.Resize += (s, e) =>
+            {
+                int avail = tiles.ClientSize.Width - tiles.Padding.Horizontal;
+                int w = Math.Max(Ui.S(130), Math.Min(Ui.S(186), (avail - ring.Width - Ui.S(12) * 5) / 4));
+                foreach (var t in new[] { tJunk, tUpd, tDrv, tStart }) if (t.Width != w) t.Width = w;
+            };
 
             grid = Ui.Grid();
             grid.MultiSelect = false;
@@ -35,17 +49,36 @@ namespace PCTuner
             dot.AutoSizeMode = DataGridViewAutoSizeColumnMode.None; dot.Width = Ui.S(34); dot.SortMode = DataGridViewColumnSortMode.NotSortable;
             dot.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
             dot.DefaultCellStyle.Font = new Font("Segoe UI", 12f);
-            Ui.Col(grid, "Area", 12);
-            Ui.Col(grid, "Finding", 38);
-            Ui.Col(grid, "What to do / details", 70);
+            Ui.Col(grid, "Area", 11);
+            Ui.Col(grid, "Finding", 34);
+            Ui.Col(grid, "What to do / details", 62);
+            var act = Ui.Col(grid, "Action", 13);
+            act.DefaultCellStyle.Font = Theme.Bold;
+            act.DefaultCellStyle.ForeColor = Theme.Accent;
+            act.DefaultCellStyle.SelectionForeColor = Theme.Accent;
+            act.SortMode = DataGridViewColumnSortMode.NotSortable;
             grid.RowTemplate.Height = Ui.S(34);
+            grid.CellClick += async (s, e) =>
+            {
+                if (e.RowIndex < 0 || e.ColumnIndex != ActCol) return;
+                var f = grid.Rows[e.RowIndex].Tag as Finding;
+                if (f == null) return;
+                if (f.Fix != null) await Run("Fixing: " + f.Title + "…", () => DoFix(f));
+                else if (f.Page != null) Main.Go(f.Page);
+            };
             grid.CellDoubleClick += (s, e) =>
             {
-                if (e.RowIndex < 0) return;
+                if (e.RowIndex < 0 || e.ColumnIndex == ActCol) return;
                 var f = grid.Rows[e.RowIndex].Tag as Finding;
                 if (f != null && f.Page != null) Main.Go(f.Page);
             };
-            var hint = Ui.Lbl("Double-click a row to go where you can fix it.", Theme.Base, Theme.Muted);
+            grid.CellMouseEnter += (s, e) =>
+            {
+                bool hand = e.RowIndex >= 0 && e.ColumnIndex == ActCol && !string.IsNullOrEmpty(grid.Rows[e.RowIndex].Cells[ActCol].Value as string);
+                grid.Cursor = hand ? Cursors.Hand : Cursors.Default;
+            };
+            grid.MouseLeave += (s, e) => grid.Cursor = Cursors.Default;
+            var hint = Ui.Lbl("Click an Action to fix it right here, or double-click a row to open the page for it. Every change is listed in History.", Theme.Base, Theme.Muted);
             hint.Dock = DockStyle.Bottom; hint.AutoSize = false; hint.Height = Ui.S(26); hint.TextAlign = ContentAlignment.BottomLeft;
             Ui.Layout(Body, grid, tiles, hint);
         }
@@ -55,11 +88,15 @@ namespace PCTuner
             var t = Run("Scanning your PC…", Scan);
         }
 
-        async Task Scan()
+        public List<Finding> Findings { get { return findings; } }
+
+        public async Task Scan()
         {
+            Scanned = false;
             findings.Clear();
             grid.Rows.Clear();
-            foreach (var t in new[] { tJunk, tUpd, tDrv, tStart, tIssues }) t.Set("…", Theme.Muted);
+            ring.Set(null, "Scanning…");
+            foreach (var t in new[] { tJunk, tUpd, tDrv, tStart }) t.Set("…", Theme.Muted);
             var st = Main.State;
             var steps = Scanner.Steps();
             int done = 0;
@@ -81,22 +118,32 @@ namespace PCTuner
                 }, ui));
             }
             await Task.WhenAll(tasks);
+            Scanned = true;
             UpdateTiles(st);
-            int bad = findings.Count(f => f.Sev >= Sev.Warn);
-            SetStatus("Scan finished at " + DateTime.Now.ToString("t") + " — " + (bad == 0 ? "everything looks good." : Util.Plural(bad, "thing", "things") + " to look at (top of the list)."));
+            int bad = findings.Count(f => f.Sev >= Sev.Warn), fixable = findings.Count(f => f.Sev >= Sev.Info && f.Fix != null);
+            SetStatus("Scan finished at " + DateTime.Now.ToString("t") + " — " + (bad == 0 ? "everything looks good." : Util.Plural(bad, "thing", "things") + " to look at (top of the list).") +
+                      (fixable > 0 ? " " + Util.Plural(fixable, "has", "have") + " a one-click fix, or press Tune up." : ""));
         }
 
         void Refill()
         {
             grid.Rows.Clear();
-            foreach (var f in findings.OrderByDescending(f => (int)f.Sev).ThenBy(f => f.Area))
+            foreach (var f in findings.OrderByDescending(f => (int)f.Sev).ThenBy(f => f.Fix == null).ThenBy(f => f.Area))
             {
-                int i = grid.Rows.Add("●", f.Area, f.Title, f.Detail);
+                string action = f.Fix != null && f.Sev != Sev.Good ? f.FixText : f.Page != null ? "Open ›" : "";
+                int i = grid.Rows.Add("●", f.Area, f.Title, f.Detail, action);
                 var row = grid.Rows[i];
                 row.Tag = f;
                 row.Cells[0].Style.ForeColor = Theme.For(f.Sev);
                 row.Cells[0].Style.SelectionForeColor = Theme.For(f.Sev);
                 row.Cells[0].ToolTipText = f.Sev == Sev.Bad ? "Needs fixing" : f.Sev == Sev.Warn ? "Should be looked at" : f.Sev == Sev.Info ? "Good to know" : "All good";
+                row.Cells[3].ToolTipText = f.Detail;
+                if (f.Fix == null || f.Sev == Sev.Good)
+                {
+                    row.Cells[ActCol].Style.Font = Theme.Base;
+                    row.Cells[ActCol].Style.ForeColor = Theme.Muted;
+                    row.Cells[ActCol].Style.SelectionForeColor = Theme.Muted;
+                }
                 if (f.Page != null) row.Cells[2].ToolTipText = "Double-click to open";
             }
             if (grid.Rows.Count > 0) grid.ClearSelection();
@@ -120,8 +167,140 @@ namespace PCTuner
                 int n = st.Startup.Count(i => i.Enabled);
                 tStart.Set(n.ToString(), n > 12 ? Theme.Warn : Theme.Text);
             }
-            int issues = findings.Count(f => f.Sev >= Sev.Warn);
-            tIssues.Set(issues.ToString(), issues > 0 ? Theme.Warn : Theme.Good);
+            if (Scanned)
+            {
+                // A check that couldn't run (offline, no winget, failed) shows a dash instead of dots.
+                if (st.Targets == null) tJunk.Set("—", Theme.Muted);
+                if (st.Updates == null) tUpd.Set("—", Theme.Muted);
+                if (st.Devices == null) tDrv.Set("—", Theme.Muted);
+                if (st.Startup == null) tStart.Set("—", Theme.Muted);
+            }
+            if (Scanned || findings.Count > 0)
+            {
+                int sc = Fixes.Score(findings);
+                ring.Set(sc, Scanned ? Fixes.ScoreWord(sc) : "Scanning…");
+            }
+        }
+
+        // ---- One-click fixes ----
+
+        async Task DoFix(Finding f)
+        {
+            string fix = f.Fix, err = null, done = null;
+            var st = Main.State;
+            if (fix == "restart")
+            {
+                if (!Ask("Restart the PC now?\n\nSave your work and close your apps first. The PC restarts 5 seconds after you press OK.", "Restart")) return;
+                await Task.Run(() => Fixes.Restart());
+                return;
+            }
+            if (fix.StartsWith("url:")) { Util.Open(fix.Substring(4)); return; }
+            if (fix.StartsWith("tweak:"))
+            {
+                var t = Tweaks.Get(fix.Substring(6));
+                if (t == null) return;
+                if (!Ask(t.Name + "?\n\n" + t.Desc + "\n\nYou can undo it in History.")) return;
+                err = await Task.Run(() => Tweaks.Set(t, true, "Overview"));
+                done = t.Name + (t.After == "restart" ? " — restart the PC to finish" : t.After == "explorer" ? " — restart Explorer (Windows tidy-up page) to see it" : "");
+            }
+            else if (fix == "power-balanced")
+            {
+                err = await Task.Run(() => Tweaks.SetPowerPlan(Tweaks.BalancedGuid, "Balanced", "Overview"));
+                done = "Switched to the Balanced power plan";
+            }
+            else if (fix == "restore-point")
+            {
+                string msg = await Task.Run(() => Fixes.RestorePoint());
+                if (!msg.StartsWith("Restore point created") && !msg.StartsWith("Note:")) err = msg; else done = msg;
+            }
+            else if (fix == "clean")
+            {
+                if (st.Targets == null) return;
+                var todo = Fixes.AutoTargets(st.Targets).Where(t => t.Bytes != 0).ToList();
+                long sum = todo.Where(t => t.Bytes > 0).Sum(t => t.Bytes);
+                if (!Ask("Clean about " + Util.Size(sum) + " of junk now?\n\nThe Cleaner's recommended items: temporary files, caches and logs. The Recycle Bin is left alone. Close browsers first for the best result.")) return;
+                long freed = await Task.Run(() => Fixes.Clean(todo, SetStatus, "Overview"));
+                done = "Freed " + Util.Size(freed);
+            }
+            else if (fix == "update-apps")
+            {
+                if (st.Updates == null || st.Updates.Count == 0) return;
+                var list = st.Updates.Where(u => Winget.ValidId(u.Id)).ToList();
+                if (!Ask("Update " + Util.Plural(list.Count, "app", "apps") + " now?\n\n" + string.Join(", ", list.Select(u => u.Name).Take(15)) + (list.Count > 15 ? "…" : "") +
+                         "\n\nClose them first — an app that's running may fail to update. This can take a while.")) return;
+                var log = new StringBuilder();
+                int ok = await Task.Run(() => Fixes.UpdateApps(list, SetStatus, log, "Overview"));
+                st.Updates = await Task.Run(() => { try { return Winget.ListUpdates(); } catch { return st.Updates; } });
+                TextDialog.Show(this, "App updates", log.ToString());
+                if (ok < list.Count) err = (list.Count - ok) + " of " + list.Count + " didn't update (details in the window that just closed). Try those from Programs → App updates.";
+                else done = "Updated " + Util.Plural(ok, "app", "apps");
+            }
+            else if (fix == "old-packages")
+            {
+                if (st.Packages == null) return;
+                var old = st.Packages.Where(p => p.Old && !p.InUse).ToList();
+                if (!Ask("Remove " + Util.Plural(old.Count, "old driver version", "old driver versions") + " (" + Util.Size(old.Where(p => p.Bytes > 0).Sum(p => p.Bytes)) + ")?\n\nOnly older copies no device uses. Windows refuses to remove a driver that's in use.")) return;
+                var log = new StringBuilder();
+                int ok = await Task.Run(() => Fixes.RemoveOldPackages(st.Packages, SetStatus, log, "Overview"));
+                TextDialog.Show(this, "Old driver packages", log.ToString());
+                done = "Removed " + Util.Plural(ok, "old driver package", "old driver packages");
+            }
+            else if (fix == "tidy")
+            {
+                var todo = await Task.Run(() => Fixes.TidyTodo());
+                if (todo.Count == 0) return;
+                if (!Ask("Apply " + Util.Plural(todo.Count, "recommended tidy-up", "recommended tidy-ups") + "?\n\n" + string.Join("\n", todo.Select(t => "• " + t.Name)) + "\n\nEach one can be undone in History. To pick them one by one, use the Windows tidy-up page.")) return;
+                var errs = await Task.Run(() => Fixes.ApplyTidy(todo, "Overview"));
+                if (errs.Count > 0) err = string.Join("\n", errs); else done = "Applied " + Util.Plural(todo.Count, "tidy-up", "tidy-ups") + (todo.Any(t => t.After == "explorer") ? " — restart Explorer (Windows tidy-up page) to see them all" : "");
+            }
+            else return;
+
+            if (err != null) { Tell("That didn't work:\n\n" + err); return; }
+            f.Sev = Sev.Good;
+            f.Detail = "Fixed just now. " + (done ?? "");
+            f.Fix = null;
+            Refill();
+            UpdateTiles(st);
+            SetStatus("✓ " + (done ?? "Done") + ". Undo it in History if you change your mind.");
+        }
+
+        // ---- Tune up ----
+
+        async Task TuneUp()
+        {
+            if (!Scanned) await Scan();
+            int before = Fixes.Score(findings);
+            using (var d = new TuneUpDialog(Main.State, before))
+            {
+                d.ShowDialog(this);
+                if (!d.Ran) return;
+            }
+            await Scan();
+            int after = Fixes.Score(findings);
+            SetStatus("Tune up finished. Health score " + before + " → " + after + ". Every change is in History.");
+            Tell("Tune up finished.\n\nHealth score: " + before + " → " + after + " (" + Fixes.ScoreWord(after) + ").\n\nSome things (like a restart waiting, or apps that need updates done by hand) are still in the list. Every change is in History.", "Tune up");
+        }
+
+        // ---- Report ----
+
+        async Task SaveReport()
+        {
+            if (!Scanned) await Scan();
+            var list = findings.ToList();
+            var st = Main.State;
+            int score = Fixes.Score(list);
+            string html = await Task.Run(() => HtmlReport.Build(list, st, score));
+            string name = Environment.MachineName + " " + DateTime.Now.ToString("yyyy-MM-dd HHmm") + ".html";
+            string dir = Path.Combine(OfflineKit.ExeDir, "Reports"), path = null;
+            try { Directory.CreateDirectory(dir); path = Path.Combine(dir, name); File.WriteAllText(path, html, new UTF8Encoding(false)); }
+            catch
+            {
+                dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Cantos PC Tuner reports");
+                Directory.CreateDirectory(dir); path = Path.Combine(dir, name);
+                File.WriteAllText(path, html, new UTF8Encoding(false));
+            }
+            SetStatus("Report saved: " + path);
+            Util.Open(path);
         }
     }
 }

@@ -39,7 +39,16 @@ $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 
 
 if (-not $Notes) {
     $Notes = @"
-**Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit.
+**What's new in $ver**
+- Health score, and one-click fixes right in the Overview list
+- Tune up: restore point, clean, tidy-ups, old drivers and app updates in one go
+- New Windows tidy-up page: ads and suggestions in Start, tips, Widgets, web search, Game Mode, power plan and more
+- New History page: every change listed, most can be undone
+- Save report (HTML), Windows start-up time, Fix network problems tool
+- Optional weekly automatic clean, disk space map, Driver tools tab
+- Light mode (follows Windows), window fits small screens, and updates itself from GitHub
+
+**Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit. Version 1.0.0 can't update itself: download this one by hand once.
 
 - Full automatic scan: junk, app updates, Windows Update, drivers, start-up apps, missing runtimes, disk health
 - Cleaner, uninstaller with leftover removal, force remove, built-in Windows app removal

@@ -35,11 +35,33 @@ namespace PCTuner
             };
             var hint = Ui.Lbl("Tip: close your browsers, Discord and game launchers before cleaning; files that are open are skipped. Nothing here deletes games, saves or settings.", Theme.Base, Theme.Muted);
             hint.Dock = DockStyle.Bottom; hint.AutoSize = false; hint.Height = Ui.S(26); hint.TextAlign = System.Drawing.ContentAlignment.BottomLeft;
-            Ui.Layout(Body, grid, hint);
+
+            weekly = Ui.Chk("Clean automatically every week (recommended items only; never empties the Recycle Bin)", false);
+            weekly.Dock = DockStyle.Bottom; weekly.Padding = new Padding(0, Ui.S(6), 0, 0);
+            Guard(weekly);
+            weekly.CheckedChanged += async (s, e) => { if (!settingWeekly) await Run(weekly.Checked ? "Turning on the weekly clean…" : "Turning off the weekly clean…", SetWeekly); };
+            Ui.Layout(Body, grid, weekly, hint);
+        }
+
+        readonly CheckBox weekly;
+        bool settingWeekly;
+
+        async Task SetWeekly()
+        {
+            bool want = weekly.Checked;
+            string err = await Task.Run(() => want ? AutoClean.Enable() : AutoClean.Disable());
+            if (err != null)
+            {
+                settingWeekly = true; weekly.Checked = !want; settingWeekly = false;
+                Tell("Couldn't change the weekly clean:\n\n" + err);
+                return;
+            }
+            SetStatus(want ? "Weekly clean is on: every Sunday at noon, or the next time the PC is on. See what it did in History." : "Weekly clean is off.");
         }
 
         protected override void OnFirstShow()
         {
+            Task.Run(() => AutoClean.IsOn()).ContinueWith(t => { settingWeekly = true; weekly.Checked = t.Result; settingWeekly = false; }, TaskScheduler.FromCurrentSynchronizationContext());
             if (Main.State.Targets != null) { targets = Main.State.Targets; Fill(); ShowTotal(); }
             else { var t = Run("Analyzing…", Analyze); }
         }
@@ -114,6 +136,7 @@ namespace PCTuner
                 await Task.Run(() => Cleaner.Analyze(tt, CancellationToken.None));
                 UpdateRow(tt);
             }
+            History.Add("Cleaner", "Cleaned " + Util.Plural(sel.Count, "item", "items") + ", freed " + Util.Size(freed), string.Join(", ", sel.Select(t => t.Name).Take(10)) + (sel.Count > 10 ? "…" : ""), "", "", "Junk files aren't needed, so there's nothing to put back.");
             SetStatus("Freed " + Util.Size(freed) + " (" + deleted.ToString("N0") + " files)." + (skipped > 0 ? " " + skipped.ToString("N0") + " files were in use and were skipped." : ""));
             Tell("Freed " + Util.Size(freed) + "." + (skipped > 0 ? "\n\n" + skipped.ToString("N0") + " files were in use by running apps and were left alone. Close those apps (or restart) and clean again to get them too." : ""), "Cleaning finished");
         }

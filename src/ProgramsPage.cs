@@ -153,6 +153,7 @@ namespace PCTuner
             }
             SetStatus("Waiting for " + p.Name + "'s uninstaller to finish…");
             if (proc != null) await Task.Run(() => { try { proc.WaitForExit(); } catch { } });
+            History.Add("Programs", "Uninstalled " + p.Name, p.Version ?? "", "", "", "Install it again from its maker to get it back.");
             MessageBox.Show(this, "When " + p.Name + "'s uninstaller has completely finished, press OK.\n\nCantos PC Tuner will then look for leftovers.", "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Information);
             if (Programs.StillInstalled(p) && !Ask(p.Name + " still looks installed (the uninstall may have been cancelled or needs a restart).\n\nLook for leftovers anyway? You'll see everything before anything is removed."))
             {
@@ -202,7 +203,10 @@ namespace PCTuner
             }
             SetStatus("Removing " + sel.Count + " items…");
             var log = new StringBuilder();
-            await Task.Run(() => Programs.RemoveLeftovers(sel, s => { lock (log) log.AppendLine(s); }));
+            string backup = await Task.Run(() => Programs.RemoveLeftovers(sel, s => { lock (log) log.AppendLine(s); }));
+            bool regs = sel.Any(x => x.Kind == "Registry" || x.Kind == "Startup");
+            History.Add("Programs", (force ? "Force removed " : "Removed leftovers of ") + p.Name, Util.Plural(sel.Count, "item", "items") + ". Files and folders went to the Recycle Bin.",
+                        regs ? "reg-folder" : "recycle", regs ? backup : "", regs ? "Undo puts the registry keys back; restore files from the Recycle Bin." : "Restore files from the Recycle Bin.");
             SetStatus(p.Name + ": removed " + sel.Count + " leftover items.");
             TextDialog.Show(this, "Removed leftovers of " + p.Name, log.ToString());
         }
@@ -253,6 +257,7 @@ namespace PCTuner
                 if (code == 0) ok++;
                 Util.Log("winget upgrade " + u.Id + " -> exit " + code);
             }
+            History.Add("Programs", "Updated " + ok + " of " + Util.Plural(list.Count, "app", "apps"), string.Join(", ", list.Select(u => u.Name).Take(12)), "", "", "Updates can't be rolled back here.");
             await LoadUpdates();
             SetStatus("Updated " + ok + " of " + list.Count + " apps." + (updates.Count > 0 ? " Still waiting: " + updates.Count + " (see the log below)." : ""));
         }
@@ -297,7 +302,7 @@ namespace PCTuner
                 cApps.Line("── " + a.Display + " (" + a.Name + ")");
                 var r = await Task.Run(() => Util.PS(StoreApps.RemoveScript(aa), 300000));
                 foreach (var l in (r.Out + r.Err).Split('\n').Select(x => x.TrimEnd('\r')).Where(x => x.Trim().Length > 0).Take(12)) cApps.Line(l);
-                Util.Log("Removed Windows app " + a.Name);
+                History.Add("Programs", "Removed Windows app " + a.Display, a.Name, "", "", "Install it again from the Microsoft Store.");
             }
             await LoadApps();
         }
@@ -314,6 +319,7 @@ namespace PCTuner
         {
             Text = "Leftovers of " + name;
             BackColor = Theme.Bg; ForeColor = Theme.Text; Font = Theme.Base;
+            Theme.TitleBar(this);
             Size = new Size(Ui.S(1060), Ui.S(600)); StartPosition = FormStartPosition.CenterParent;
             MinimizeBox = false; ShowInTaskbar = false; Padding = new Padding(Ui.S(16));
 

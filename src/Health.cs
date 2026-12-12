@@ -47,7 +47,7 @@ namespace PCTuner
                 {
                     var up = DateTime.Now - boot.Value;
                     f.Add(up.TotalDays > 7
-                        ? new Finding(Sev.Warn, A, "Not restarted in " + (int)up.TotalDays + " days", "Restart to clear memory and finish updates. \"Shut down\" with Fast Startup doesn't reset Windows; use Restart.", null)
+                        ? new Finding(Sev.Warn, A, "Not restarted in " + (int)up.TotalDays + " days", "Restart to clear memory and finish updates. \"Shut down\" with Fast Startup doesn't reset Windows; use Restart.", null).WithFix("restart", "Restart…")
                         : new Finding(Sev.Good, A, "Restarted recently", "Running for " + Util.Span(up) + ".", null));
                 }
                 double total = Convert.ToDouble(os["TotalVisibleMemorySize"] ?? 0), free = Convert.ToDouble(os["FreePhysicalMemory"] ?? 0);
@@ -61,9 +61,18 @@ namespace PCTuner
                 }
             }
 
+            var lb = LastBoot();
+            if (lb != null)
+            {
+                int total = lb.Item1 / 1000, desk = lb.Item2 / 1000;
+                Sev bs = total > 120 ? Sev.Warn : total > 70 ? Sev.Info : Sev.Good;
+                f.Add(new Finding(bs, "Start-up", "Windows took " + total + " s to start" + (bs == Sev.Good ? "" : (bs == Sev.Warn ? " (slow)" : "")),
+                    "Desktop ready after " + desk + " s, everything settled after " + total + " s (" + lb.Item3.ToString("g") + ")." + (bs == Sev.Good ? "" : " Fewer start-up apps make it faster."), bs == Sev.Good ? null : "startup"));
+            }
+
             bool pending = Util.KeyExists(RegistryHive.LocalMachine, RegistryView.Registry64, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending")
                         || Util.KeyExists(RegistryHive.LocalMachine, RegistryView.Registry64, @"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired");
-            if (pending) f.Add(new Finding(Sev.Warn, A, "A restart is waiting", "Windows has updates or changes that finish after a restart.", null));
+            if (pending) f.Add(new Finding(Sev.Warn, A, "A restart is waiting", "Windows has updates or changes that finish after a restart.", null).WithFix("restart", "Restart…"));
 
             foreach (var d in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
             {
@@ -101,7 +110,7 @@ namespace PCTuner
 
             var trim = Util.Run(Util.Sys("fsutil.exe"), "behavior query DisableDeleteNotify", 15000);
             if (Regex.IsMatch(trim.Out, @"NTFS DisableDeleteNotify\s*=\s*1"))
-                f.Add(new Finding(Sev.Warn, "Storage", "TRIM is turned off", "SSDs slow down without TRIM. Fix: run \"fsutil behavior set DisableDeleteNotify 0\" as administrator.", "repair"));
+                f.Add(new Finding(Sev.Warn, "Storage", "TRIM is turned off", "SSDs slow down without TRIM, which keeps them fast." + (Util.IsAdmin ? "" : " Turning it on needs administrator."), null).WithFix(Util.IsAdmin ? "tweak:trim" : null, Util.IsAdmin ? "Turn on" : null));
             else if (Regex.IsMatch(trim.Out, @"NTFS DisableDeleteNotify\s*=\s*0"))
                 f.Add(new Finding(Sev.Good, "Storage", "TRIM is on for SSDs", "", null));
 
@@ -111,7 +120,7 @@ namespace PCTuner
             {
                 string plan = pm.Groups[1].Value;
                 f.Add(plan.IndexOf("saver", StringComparison.OrdinalIgnoreCase) >= 0
-                    ? new Finding(Sev.Warn, A, "Power plan: " + plan, "Power saver slows the PC down. Choose Balanced or High performance in Control Panel → Power Options.", null)
+                    ? new Finding(Sev.Warn, A, "Power plan: " + plan, "Power saver slows the PC down. Balanced is Windows' normal plan.", null).WithFix("power-balanced", "Use Balanced")
                     : new Finding(Sev.Good, A, "Power plan: " + plan, "", null));
             }
 
@@ -123,17 +132,17 @@ namespace PCTuner
                 bool on = ((st >> 12) & 0xF) == 1, fresh = ((st >> 4) & 0xF) == 0;
                 string n = Util.Prop(o, "displayName");
                 if (on) anyOn = true;
-                if (on && !fresh) f.Add(new Finding(Sev.Warn, "Security", n + " is out of date", "Open it and update its virus definitions.", null));
+                if (on && !fresh) f.Add(new Finding(Sev.Warn, "Security", n + " is out of date", "Open it and update its virus definitions.", null).WithFix("url:windowsdefender:", "Open"));
                 else if (on) f.Add(new Finding(Sev.Good, "Security", n + " is on and up to date", "", null));
             }
-            if (avs.Count > 0 && !anyOn) f.Add(new Finding(Sev.Bad, "Security", "No antivirus is switched on", "Open Windows Security and turn on real-time protection.", null));
+            if (avs.Count > 0 && !anyOn) f.Add(new Finding(Sev.Bad, "Security", "No antivirus is switched on", "Open Windows Security and turn on real-time protection.", null).WithFix("url:windowsdefender:", "Open"));
 
             if (Util.IsAdmin)
             {
                 var rps = Util.Wmi("SELECT CreationTime, Description FROM SystemRestore", @"root\default");
                 var last = rps.Select(o => Util.CimDate(Util.Prop(o, "CreationTime"))).Where(d => d.HasValue).Select(d => d.Value).DefaultIfEmpty(DateTime.MinValue).Max();
                 f.Add(last == DateTime.MinValue
-                    ? new Finding(Sev.Warn, "Safety", "No restore point", "Create one before big changes so you can undo them (Repair → Create a restore point).", "repair")
+                    ? new Finding(Sev.Warn, "Safety", "No restore point", "Create one before big changes so you can undo them.", "repair").WithFix("restore-point", "Create one")
                     : new Finding(Sev.Good, "Safety", "Last restore point: " + last.ToString("d"), "", null));
             }
 
@@ -141,21 +150,44 @@ namespace PCTuner
             if (hags is int)
                 f.Add((int)hags == 2
                     ? new Finding(Sev.Good, "Gaming", "Hardware-accelerated GPU scheduling is on", "", null)
-                    : new Finding(Sev.Info, "Gaming", "Hardware-accelerated GPU scheduling is off", "On modern graphics cards it can lower latency: Settings → System → Display → Graphics → Advanced.", null));
+                    : new Finding(Sev.Info, "Gaming", "Hardware-accelerated GPU scheduling is off", "On modern graphics cards it can lower input lag. Needs a restart." + (Util.IsAdmin ? "" : " Turning it on needs administrator."), "tidy").WithFix(Util.IsAdmin ? "tweak:hags" : null, Util.IsAdmin ? "Turn on" : null));
             object gm = Util.RegVal(RegistryHive.CurrentUser, RegistryView.Registry64, @"Software\Microsoft\GameBar", "AutoGameModeEnabled");
             if (gm is int && (int)gm == 0)
-                f.Add(new Finding(Sev.Info, "Gaming", "Game Mode is off", "Turn it on in Settings → Gaming → Game Mode so games get priority.", null));
+                f.Add(new Finding(Sev.Info, "Gaming", "Game Mode is off", "With Game Mode on, games get priority and Windows holds back background work while you play.", "tidy").WithFix("tweak:gamemode", "Turn on"));
 
             string hib = Path.Combine(Path.GetPathRoot(Util.W), "hiberfil.sys");
             try
             {
                 var hf = new FileInfo(hib);
                 if (hf.Exists && hf.Length > 8L * 1024 * 1024 * 1024)
-                    f.Add(new Finding(Sev.Info, "Storage", "Hibernation file uses " + Util.Size(hf.Length), "If you never hibernate, \"powercfg /h off\" (as administrator) frees it, but it also turns off Fast Startup.", null));
+                    f.Add(new Finding(Sev.Info, "Storage", "Hibernation file uses " + Util.Size(hf.Length), "If you never hibernate, turning hibernation off frees it (it also turns off Fast Startup)." + (Util.IsAdmin ? "" : " Needs administrator."), "tidy").WithFix(Util.IsAdmin ? "tweak:hibernate" : null, Util.IsAdmin ? "Turn off" : null));
             }
             catch { }
 
             return f;
+        }
+
+        // The last start-up's times from Windows' own boot measurements (needs administrator to read).
+        // Item1 = total ms, Item2 = ms until the desktop was ready, Item3 = when.
+        public static Tuple<int, int, DateTime> LastBoot()
+        {
+            if (!Util.IsAdmin) return null;
+            try
+            {
+                var q = new System.Diagnostics.Eventing.Reader.EventLogQuery("Microsoft-Windows-Diagnostics-Performance/Operational",
+                    System.Diagnostics.Eventing.Reader.PathType.LogName, "*[System[(EventID=100)]]") { ReverseDirection = true };
+                using (var r = new System.Diagnostics.Eventing.Reader.EventLogReader(q))
+                using (var e = r.ReadEvent())
+                {
+                    if (e == null) return null;
+                    string xml = e.ToXml();
+                    Func<string, int> get = n => { var m = Regex.Match(xml, "Name='" + n + "'>(\\d+)<"); return m.Success ? int.Parse(m.Groups[1].Value) : -1; };
+                    int total = get("BootTime"), main = get("MainPathBootTime");
+                    if (total <= 0) return null;
+                    return Tuple.Create(total, main > 0 ? main : total, e.TimeCreated ?? DateTime.Now);
+                }
+            }
+            catch { return null; }
         }
 
         public static string RestorePointScript()
@@ -179,7 +211,8 @@ namespace PCTuner
                 new ScanStep("Drivers", DriverCheck),
                 new ScanStep("Start-up apps", StartupCheck),
                 new ScanStep("Missing components", Components),
-                new ScanStep("Old driver packages", Packages)
+                new ScanStep("Old driver packages", Packages),
+                new ScanStep("Windows tidy-up", Tidy)
             };
         }
 
@@ -190,10 +223,10 @@ namespace PCTuner
             s.Targets = targets;
             long main = targets.Where(t => t.DefaultOn && !t.Blocked && t.Bytes > 0).Sum(t => t.Bytes);
             long extra = targets.Where(t => !t.DefaultOn && !t.Blocked && t.Bytes > 0).Sum(t => t.Bytes);
-            var top = targets.Where(t => t.DefaultOn && t.Bytes > 50L * 1024 * 1024).OrderByDescending(t => t.Bytes).Take(4).Select(t => t.Name + " " + Util.Size(t.Bytes));
+            var top = targets.Where(t => t.DefaultOn && !t.Blocked && t.Bytes > 50L * 1024 * 1024).OrderByDescending(t => t.Bytes).Take(4).Select(t => t.Name + " " + Util.Size(t.Bytes));
             var f = new List<Finding>();
             f.Add(new Finding(main > 1024L * 1024 * 1024 ? Sev.Warn : main > 100L * 1024 * 1024 ? Sev.Info : Sev.Good, "Cleaner",
-                Util.Size(main) + " of junk can be cleaned", (top.Any() ? "Biggest: " + string.Join(", ", top) + ". " : "") + "Open Cleaner to review and clean.", "cleaner"));
+                Util.Size(main) + " of junk can be cleaned", (top.Any() ? "Biggest: " + string.Join(", ", top) + ". " : "") + "Open Cleaner to review and clean.", "cleaner").WithFix(main > 100L * 1024 * 1024 ? "clean" : null, "Clean now"));
             if (extra > 500L * 1024 * 1024)
                 f.Add(new Finding(Sev.Info, "Cleaner", Util.Size(extra) + " more in optional caches", "Shader and developer caches. Not ticked by default because they get rebuilt or downloaded again.", "cleaner"));
             return f;
@@ -209,7 +242,7 @@ namespace PCTuner
             s.Updates = u;
             if (u.Count == 0) return new List<Finding> { new Finding(Sev.Good, "Apps", "All apps are up to date", "Checked with winget.", "programs") };
             return new List<Finding> { new Finding(Sev.Warn, "Apps", Util.Plural(u.Count, "app has an update", "apps have updates"),
-                string.Join(", ", u.Take(6).Select(x => x.Name)) + (u.Count > 6 ? " and more" : "") + ". Update them in Programs → App updates.", "programs:1") };
+                string.Join(", ", u.Take(6).Select(x => x.Name)) + (u.Count > 6 ? " and more" : "") + ". Update them in Programs → App updates.", "programs:1").WithFix(OfflineKit.HasWinget ? "update-apps" : null, "Update all") };
         }
 
         static List<Finding> WindowsUpdate(ScanState s)
@@ -274,6 +307,15 @@ namespace PCTuner
             return f;
         }
 
+static List<Finding> Tidy(ScanState s)
+        {
+            var off = Tweaks.All.Where(t => t.Recommended && !t.Hidden).Where(t => { try { return t.IsOn() == false; } catch { return false; } }).ToList();
+            if (off.Count == 0) return new List<Finding> { new Finding(Sev.Good, "Windows", "Ads, tips and background extras are tidied up", "", "tidy") };
+            var can = off.Where(t => !t.Admin || Util.IsAdmin).ToList();
+            return new List<Finding> { new Finding(off.Count >= 4 ? Sev.Warn : Sev.Info, "Windows", Util.Plural(off.Count, "recommended tidy-up is", "recommended tidy-ups are") + " off",
+                string.Join(", ", off.Take(4).Select(t => t.Name)) + (off.Count > 4 ? "…" : "") + ". Each one can be undone in History.", "tidy").WithFix(can.Count > 0 ? "tidy" : null, "Apply " + can.Count) };
+        }
+
         static List<Finding> Packages(ScanState s)
         {
             var drv = s.Drivers ?? Drivers.InstalledDrivers();
@@ -284,7 +326,7 @@ namespace PCTuner
             long bytes = old.Where(x => x.Bytes > 0).Sum(x => x.Bytes);
             return new List<Finding> { new Finding(bytes > 1024L * 1024 * 1024 ? Sev.Warn : Sev.Info, "Drivers",
                 Util.Plural(old.Count, "old driver version is", "old driver versions are") + " stored (" + Util.Size(bytes) + ")",
-                "Windows keeps old copies after driver updates. Remove them in Drivers → Old driver packages.", "drivers:3") };
+                "Windows keeps old copies after driver updates. Windows won't remove a driver that's in use." + (Util.IsAdmin ? "" : " Removing them needs administrator."), "drivers:3").WithFix(Util.IsAdmin ? "old-packages" : null, "Remove") };
         }
     }
 

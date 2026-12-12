@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace PCTuner
@@ -16,34 +18,39 @@ namespace PCTuner
         readonly Dictionary<string, NavItem> nav = new Dictionary<string, NavItem>();
         public readonly List<string> Keys = new List<string>();
         public string Current;
+        readonly Button updateBtn;
+        readonly LinkLabel versionLink;
+        Updater.Release latest;
+
+        static string WindowFile { get { return Path.Combine(Util.AppDir, "window.txt"); } }
 
         public MainForm()
         {
             using (var g = CreateGraphics()) Ui.Scale = g.DpiX / 96f;
             Text = "Cantos PC Tuner" + (Util.IsAdmin ? "" : "  —  limited mode (not running as administrator)");
             BackColor = Theme.Bg; ForeColor = Theme.Text; Font = Theme.Base;
+            Theme.TitleBar(this);
             AutoScaleMode = AutoScaleMode.None;
-            Size = new Size(Ui.S(1340), Ui.S(860));
-            MinimumSize = new Size(Ui.S(1040), Ui.S(660));
-            StartPosition = FormStartPosition.CenterScreen;
+            FitToScreen();
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             content = new Panel { BackColor = Theme.Bg };
             var side = new Panel { Dock = DockStyle.Left, Width = Ui.S(226), BackColor = Theme.Side, Padding = new Padding(Ui.S(12), Ui.S(18), Ui.S(12), Ui.S(12)) };
-            navHost = new Panel { BackColor = Theme.Side };
+            navHost = new Panel { BackColor = Theme.Side, AutoScroll = true };
 
-            var brand = new Panel { Dock = DockStyle.Top, Height = Ui.S(78), BackColor = Theme.Side };
+            var brand = new Panel { Dock = DockStyle.Top, Height = Ui.S(70), BackColor = Theme.Side };
             var b1 = Ui.Lbl("Cantos PC Tuner", Theme.Brand, Theme.Text); b1.Location = new Point(Ui.S(8), 0);
             var b2 = Ui.Lbl("Clean · Fix · Speed up", Theme.Base, Theme.Muted); b2.Location = new Point(Ui.S(10), Ui.S(32));
             brand.Controls.Add(b1); brand.Controls.Add(b2);
 
-            var foot = new Panel { Dock = DockStyle.Bottom, Height = Ui.S(Util.IsAdmin ? 64 : 112), BackColor = Theme.Side };
+            var foot = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Theme.Side, Padding = new Padding(Ui.S(4), Ui.S(6), 0, 0) };
+            updateBtn = Ui.Btn("Update available", async (s, e) => await DoUpdate(), true);
+            updateBtn.Visible = false;
+            updateBtn.Margin = new Padding(0, 0, 0, Ui.S(10));
+            foot.Controls.Add(updateBtn);
             var adm = Ui.Lbl(Util.IsAdmin ? "● Running as administrator" : "● Limited mode", Theme.Base, Util.IsAdmin ? Theme.Good : Theme.Warn);
-            adm.Location = new Point(Ui.S(8), Ui.S(4));
+            adm.Margin = new Padding(0, 0, 0, Ui.S(6));
             foot.Controls.Add(adm);
-            var logLink = new LinkLabel { Text = "Open the action log", AutoSize = true, LinkColor = Theme.Muted, ActiveLinkColor = Theme.Text, Location = new Point(Ui.S(8), Ui.S(30)), Font = Theme.Base };
-            logLink.Click += (s, e) => { if (System.IO.File.Exists(Util.LogFile)) Util.Open(Util.LogFile); else MessageBox.Show(this, "Nothing has been changed yet.", "Cantos PC Tuner"); };
-            foot.Controls.Add(logLink);
             if (!Util.IsAdmin)
             {
                 var up = Ui.Btn("Restart as administrator", (s, e) =>
@@ -51,9 +58,12 @@ namespace PCTuner
                     try { Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = true, Verb = "runas" }); Application.Exit(); }
                     catch { }
                 }, true);
-                up.Location = new Point(Ui.S(6), Ui.S(58));
+                up.Margin = new Padding(0, 0, 0, Ui.S(8));
                 foot.Controls.Add(up);
             }
+            versionLink = new LinkLabel { Text = "v" + Updater.CurrentText + " · Check for updates", AutoSize = true, LinkColor = Theme.Muted, ActiveLinkColor = Theme.Text, Font = Theme.Base, Margin = new Padding(0, 0, 0, Ui.S(4)) };
+            versionLink.Click += async (s, e) => await CheckUpdate(true);
+            foot.Controls.Add(versionLink);
 
             Ui.Layout(side, navHost, brand, foot);
             Ui.Layout(this, content, side);
@@ -62,12 +72,104 @@ namespace PCTuner
             AddPage("cleaner", "", "Cleaner", new CleanerPage());
             AddPage("programs", "", "Programs", new ProgramsPage());
             AddPage("startup", "", "Start-up apps", new StartupPage());
+            AddPage("tidy", "", "Windows tidy-up", new TidyPage());
             AddPage("drivers", "", "Drivers", new DriversPage());
             AddPage("disk", "", "Disk space", new DiskPage());
             AddPage("repair", "", "Repair", new RepairPage());
+            AddPage("history", "", "History", new HistoryPage());
 
             Load += (s, e) => Go("overview");
+            Shown += async (s, e) => { if (Program.Testing) return; Updater.CleanupOld(); AutoClean.RefreshCopy(); await CheckUpdate(false); };
+            FormClosing += (s, e) => SaveWindow();
         }
+
+        // ---- Window size: fit the screen it opens on, and remember the last size ----
+
+        void FitToScreen()
+        {
+            Rectangle wa = Screen.FromPoint(Cursor.Position).WorkingArea;
+            MinimumSize = new Size(Math.Min(Ui.S(900), wa.Width), Math.Min(Ui.S(600), wa.Height));
+            var want = new Size(Math.Min(Ui.S(1340), (int)(wa.Width * 0.92)), Math.Min(Ui.S(860), (int)(wa.Height * 0.92)));
+            StartPosition = FormStartPosition.Manual;
+            Size = want;
+            Location = new Point(wa.Left + (wa.Width - want.Width) / 2, wa.Top + (wa.Height - want.Height) / 2);
+            try
+            {
+                if (Program.Testing || !File.Exists(WindowFile)) return;
+                var p = File.ReadAllText(WindowFile).Split(',').Select(x => int.Parse(x.Trim())).ToArray();
+                var r = new Rectangle(p[0], p[1], p[2], p[3]);
+                // Only reuse it if it's still mostly on a screen that exists now (monitors change, flash drives move).
+                var scr = Screen.AllScreens.FirstOrDefault(sc => sc.WorkingArea.IntersectsWith(r));
+                if (scr == null) return;
+                var a = scr.WorkingArea;
+                r.Width = Math.Max(MinimumSize.Width, Math.Min(r.Width, a.Width));
+                r.Height = Math.Max(MinimumSize.Height, Math.Min(r.Height, a.Height));
+                r.X = Math.Max(a.Left, Math.Min(r.X, a.Right - r.Width));
+                r.Y = Math.Max(a.Top, Math.Min(r.Y, a.Bottom - r.Height));
+                Bounds = r;
+                if (p.Length > 4 && p[4] == 1) WindowState = FormWindowState.Maximized;
+            }
+            catch { }
+        }
+
+        void SaveWindow()
+        {
+            if (Program.Testing) return;
+            try
+            {
+                var r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+                Directory.CreateDirectory(Util.AppDir);
+                File.WriteAllText(WindowFile, r.X + "," + r.Y + "," + r.Width + "," + r.Height + "," + (WindowState == FormWindowState.Maximized ? 1 : 0));
+            }
+            catch { }
+        }
+
+        // ---- Updates from GitHub ----
+
+        async Task CheckUpdate(bool manual)
+        {
+            if (manual) versionLink.Text = "Checking for updates…";
+            Updater.Release r = null;
+            string err = null;
+            try { r = await Task.Run(() => Updater.Latest()); }
+            catch (Exception ex) { err = ex.Message; }
+            versionLink.Text = "v" + Updater.CurrentText + " · Check for updates";
+            if (r != null && Updater.IsNewer(r))
+            {
+                latest = r;
+                updateBtn.Text = "Update to " + r.Tag;
+                updateBtn.Visible = true;
+                if (manual) await DoUpdate();
+            }
+            else if (manual)
+                MessageBox.Show(this, err != null ? "Couldn't check for updates:\n" + err
+                    : r == null ? Net.NoInternet + " (or GitHub didn't answer). Try again later."
+                    : "You have the newest version (" + Updater.CurrentText + ").", "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        async Task DoUpdate()
+        {
+            if (latest == null) return;
+            if (pages.Values.Any(p => p.Busy)) { MessageBox.Show(this, "Wait until the current task finishes, then update.", "Cantos PC Tuner"); return; }
+            string notes = (latest.Notes ?? "").Trim();
+            if (notes.Length > 900) notes = notes.Substring(0, 900) + "…";
+            if (MessageBox.Show(this, "Update Cantos PC Tuner from " + Updater.CurrentText + " to " + latest.Tag + "?\n\n" + notes + "\n\nIt downloads from GitHub, replaces this copy (" + Application.ExecutablePath + ") and opens again.",
+                    "Update", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            updateBtn.Enabled = false; updateBtn.Text = "Updating…";
+            string err = await Task.Run(() => Updater.Install(latest));
+            if (err == null)
+            {
+                SaveWindow();
+                try { Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = true }); } catch { }
+                Application.Exit();
+                return;
+            }
+            updateBtn.Enabled = true; updateBtn.Text = "Update to " + latest.Tag;
+            if (MessageBox.Show(this, "The update didn't finish:\n" + err + "\n\nOpen the download page instead?", "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                Util.Open(latest.Page ?? ("https://github.com/" + Updater.Repo + "/releases/latest"));
+        }
+
+        // ---- Pages ----
 
         void AddPage(string key, string glyph, string text, Page p)
         {

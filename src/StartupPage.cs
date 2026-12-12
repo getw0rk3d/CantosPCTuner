@@ -43,6 +43,11 @@ namespace PCTuner
             else { var t = Run("Reading start-up apps…", Reload); }
         }
 
+        protected override void OnShowAgain()
+        {
+            if (!Busy && Main.State.Startup == null) { var t = Run("Reading start-up apps…", Reload); }
+        }
+
         async Task Reload()
         {
             items = await Task.Run(() => StartupMgr.List());

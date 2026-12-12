@@ -1,0 +1,179 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Microsoft.Win32;
+
+namespace PCTuner
+{
+    // One change Cantos PC Tuner made, and how to undo it.
+    class HistoryEntry
+    {
+        public string Id;
+        public DateTime When;
+        public string Area, Title, Detail;
+        public string UndoKind = "";   // "" (can't be undone), "reg-folder", "tweak", "startup", "startup-run", "startup-task", "recycle"
+        public string UndoData = "";
+        public string Hint = "";       // shown when it can't be undone, e.g. "Install it again from the Microsoft Store"
+        public bool Undone;
+
+        public bool CanUndo { get { return !Undone && UndoKind.Length > 0; } }
+    }
+
+    // The change history, kept in %LOCALAPPDATA%\CantosPCTuner\history.txt on the PC that was changed.
+    // Append-only: one line per change, and an "undone" line when a change is undone.
+    static class History
+    {
+        static readonly object gate = new object();
+        public static string FilePath { get { return Path.Combine(Util.AppDir, "history.txt"); } }
+        public static string BackupDir { get { return Path.Combine(Util.AppDir, "Backups"); } }
+
+        public static HistoryEntry Add(string area, string title, string detail, string undoKind = "", string undoData = "", string hint = "")
+        {
+            var e = new HistoryEntry
+            {
+                Id = DateTime.Now.Ticks.ToString() + new Random().Next(1000, 9999),
+                When = DateTime.Now, Area = area ?? "", Title = title ?? "", Detail = detail ?? "",
+                UndoKind = undoKind ?? "", UndoData = undoData ?? "", Hint = hint ?? ""
+            };
+            Write("add", e.Id, e.When.ToString("o"), e.Area, e.Title, e.Detail, e.UndoKind, e.UndoData, e.Hint);
+            Util.Log(area + ": " + title + (string.IsNullOrEmpty(detail) ? "" : " — " + detail));
+            return e;
+        }
+
+        static void Write(params string[] fields)
+        {
+            try
+            {
+                lock (gate)
+                {
+                    Directory.CreateDirectory(Util.AppDir);
+                    File.AppendAllText(FilePath, string.Join("\t", fields.Select(f => Uri.EscapeDataString(f ?? ""))) + "\n", new UTF8Encoding(false));
+                }
+            }
+            catch { }
+        }
+
+        public static List<HistoryEntry> Load()
+        {
+            var list = new List<HistoryEntry>();
+            var byId = new Dictionary<string, HistoryEntry>();
+            string[] lines;
+            lock (gate)
+            {
+                try { lines = File.Exists(FilePath) ? File.ReadAllLines(FilePath, Encoding.UTF8) : new string[0]; }
+                catch { lines = new string[0]; }
+            }
+            foreach (var line in lines)
+            {
+                var f = line.Split('\t').Select(x => { try { return Uri.UnescapeDataString(x); } catch { return x; } }).ToArray();
+                if (f.Length >= 9 && f[0] == "add")
+                {
+                    DateTime w; DateTime.TryParse(f[2], null, System.Globalization.DateTimeStyles.RoundtripKind, out w);
+                    var e = new HistoryEntry { Id = f[1], When = w, Area = f[3], Title = f[4], Detail = f[5], UndoKind = f[6], UndoData = f[7], Hint = f[8] };
+                    list.Add(e); byId[e.Id] = e;
+                }
+                else if (f.Length >= 2 && f[0] == "undone")
+                {
+                    HistoryEntry e;
+                    if (byId.TryGetValue(f[1], out e)) e.Undone = true;
+                }
+            }
+            list.Reverse();
+            return list;
+        }
+
+        // Undoes one change. Returns null when it worked, or what went wrong.
+        public static string Undo(HistoryEntry e)
+        {
+            if (!e.CanUndo) return "This change can't be undone here." + (e.Hint.Length > 0 ? " " + e.Hint : "");
+            string err = null;
+            try
+            {
+                switch (e.UndoKind)
+                {
+                    case "reg-folder": err = ImportRegFolder(e.UndoData); break;
+                    case "tweak": err = Tweaks.Restore(e.UndoData); break;
+                    case "startup": err = UndoStartupToggle(e.UndoData); break;
+                    case "startup-run": err = UndoStartupRun(e.UndoData); break;
+                    case "startup-task": err = UndoStartupTask(e.UndoData); break;
+                    case "recycle": Util.Open("shell:RecycleBinFolder"); return "OPENED";
+                    default: err = "Unknown kind of change."; break;
+                }
+            }
+            catch (Exception ex) { err = ex.Message; }
+            if (err == null)
+            {
+                Write("undone", e.Id, DateTime.Now.ToString("o"));
+                e.Undone = true;
+                Util.Log("Undid: " + e.Title);
+            }
+            return err;
+        }
+
+        static string ImportRegFolder(string dir)
+        {
+            if (!Directory.Exists(dir)) return "The backup folder is gone: " + dir;
+            var files = Directory.GetFiles(dir, "*.reg");
+            if (files.Length == 0) return "There are no registry backups in " + dir + ". Removed files and folders are in the Recycle Bin.";
+            var failed = new List<string>();
+            foreach (var f in files)
+            {
+                var r = Util.Run(Util.Sys("reg.exe"), "import \"" + f + "\"", 60000);
+                if (r.Code != 0) failed.Add(Path.GetFileName(f) + ": " + (r.Err + r.Out).Trim());
+            }
+            return failed.Count == 0 ? null : "Some keys couldn't be put back (run as administrator?):\n" + string.Join("\n", failed);
+        }
+
+        // ---- Start-up apps ----
+
+        public static string StartupData(StartupItem i, bool wasEnabled)
+        {
+            return string.Join("|", i.Kind, ((int)i.Hive).ToString(), i.ApprovedSub ?? "", i.ApprovedName ?? "", i.TaskPath ?? "", i.Name ?? "", wasEnabled ? "1" : "0");
+        }
+
+        static string UndoStartupToggle(string data)
+        {
+            var p = data.Split('|');
+            if (p.Length < 7) return "Bad history entry.";
+            var item = new StartupItem { Kind = p[0], Hive = (RegistryHive)int.Parse(p[1]), ApprovedSub = p[2], ApprovedName = p[3], TaskPath = p[4], Name = p[5] };
+            return StartupMgr.SetEnabled(item, p[6] == "1", false);
+        }
+
+        // A deleted Run value: hive|path|name|command (base64)
+        public static string RunData(StartupItem i)
+        {
+            return string.Join("|", ((int)i.Hive).ToString(), i.RunPath, Convert.ToBase64String(Encoding.UTF8.GetBytes(i.Name)), Convert.ToBase64String(Encoding.UTF8.GetBytes(i.Command ?? "")));
+        }
+
+        static string UndoStartupRun(string data)
+        {
+            var p = data.Split('|');
+            if (p.Length < 4) return "Bad history entry.";
+            string name = Encoding.UTF8.GetString(Convert.FromBase64String(p[2])), cmd = Encoding.UTF8.GetString(Convert.FromBase64String(p[3]));
+            using (var b = RegistryKey.OpenBaseKey((RegistryHive)int.Parse(p[0]), RegistryView.Registry64))
+            using (var k = b.CreateSubKey(p[1]))
+                k.SetValue(name, cmd, RegistryValueKind.String);
+            return null;
+        }
+
+        // A deleted scheduled task: its exported XML file|task path
+        static string UndoStartupTask(string data)
+        {
+            int bar = data.LastIndexOf('|');
+            if (bar < 0) return "Bad history entry.";
+            string xml = data.Substring(0, bar), task = data.Substring(bar + 1);
+            if (!File.Exists(xml)) return "The task backup is gone: " + xml;
+            var r = Util.Run(Util.Sys("schtasks.exe"), "/Create /TN \"" + task + "\" /XML \"" + xml + "\" /F", 30000);
+            return r.Code == 0 ? null : (r.Err + r.Out).Trim();
+        }
+
+        public static string NewBackupFolder()
+        {
+            string d = Path.Combine(BackupDir, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
+            Directory.CreateDirectory(d);
+            return d;
+        }
+    }
+}

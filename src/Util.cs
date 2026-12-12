@@ -19,10 +19,12 @@ namespace PCTuner
     {
         public Sev Sev;
         public string Area, Title, Detail, Page;
+        public string Fix, FixText;   // a one-click fix the Overview can run (see OverviewPage.DoFix)
         public Finding(Sev sev, string area, string title, string detail, string page)
         {
             Sev = sev; Area = area; Title = title; Detail = detail ?? ""; Page = page;
         }
+        public Finding WithFix(string fix, string text) { Fix = fix; FixText = text; return this; }
     }
 
     class ProcResult
@@ -51,7 +53,8 @@ namespace PCTuner
         public static readonly string PD = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
         public static readonly string PF = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         public static readonly string PF86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-        public static readonly string AppDir = Path.Combine(L, "CantosPCTuner");
+        // CANTOSPCTUNER_DATA moves history, backups and logs elsewhere (used by --selftest).
+        public static readonly string AppDir = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CANTOSPCTUNER_DATA")) ? Environment.GetEnvironmentVariable("CANTOSPCTUNER_DATA") : Path.Combine(L, "CantosPCTuner");
         public static readonly string LogFile = Path.Combine(AppDir, "actions.log");
         static readonly object logLock = new object();
 

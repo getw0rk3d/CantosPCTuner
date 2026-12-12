@@ -41,15 +41,7 @@ namespace PCTuner
                 if (d == null) { SetStatus("Select a device in the bottom list first."); return; }
                 Util.Open("https://www.bing.com/search?q=" + Uri.EscapeDataString(d.HardwareId + " driver"));
             }));
-            Act(bar0, "Scan for hardware changes", async () =>
-            {
-                var r = await Task.Run(() => Util.Run(Util.Sys("pnputil.exe"), "/scan-devices", 120000));
-                await LoadMain();
-                SetStatus("Rescanned hardware. " + (r.Out.Trim().Split('\n').LastOrDefault() ?? ""));
-            }, false, "Scanning for hardware changes…");
-            bar0.Controls.Add(Ui.Btn("Device Manager", (s, e) => Util.Open("devmgmt.msc")));
-            Act(bar0, "Install drivers from a folder…", AddDrivers, false, "Installing drivers from the folder…");
-            Act(bar0, "Back up drivers…", BackupDrivers, false, "Backing up drivers…");
+            bar0.Controls.Add(Ui.Btn("More driver tools ›", (s, e) => tabs.Select(5)));
 
             gKeys = Ui.Grid();
             gKeys.MultiSelect = false;
@@ -150,6 +142,25 @@ namespace PCTuner
             Ui.Layout(p4, gRt, bar4, note4, cRt);
             tabs.Add("Missing components", p4);
 
+            // --- Driver tools ---
+            var cards = new FlowLayoutPanel { BackColor = Theme.Bg, AutoScroll = true, WrapContents = true, Padding = new Padding(0, Ui.S(4), 0, 0) };
+            cards.Controls.Add(Card("Back up drivers", "Saves every driver this PC uses (not Windows' built-in ones) to a folder, for example the flash drive. Use it before resetting Windows.", "Back up…", BackupDrivers, "Backing up drivers…", true));
+            cards.Controls.Add(Card("Install drivers from a folder", "Adds drivers from a backup or an unzipped download. Works without internet. Windows only uses a driver that fits a device.", "Install…", AddDrivers, "Installing drivers from the folder…", true));
+            cards.Controls.Add(Card("Scan for hardware changes", "Makes Windows look for new or reconnected devices and set them up.", "Scan", async () =>
+            {
+                var r = await Task.Run(() => Util.Run(Util.Sys("pnputil.exe"), "/scan-devices", 120000));
+                await LoadMain();
+                SetStatus("Rescanned hardware. " + (r.Out.Trim().Split('\n').LastOrDefault() ?? ""));
+            }, "Scanning for hardware changes…", false));
+            cards.Controls.Add(Card("Offline drivers folder", "Drivers kept next to this program (Offline\\Drivers) for PCs without internet. Put unzipped drivers here.", "Open", () =>
+            {
+                try { Directory.CreateDirectory(OfflineKit.DriversDir); Util.Open(OfflineKit.DriversDir); } catch (Exception ex) { SetStatus("Can't open it: " + ex.Message); }
+                return Task.FromResult(0);
+            }, null, false));
+            cards.Controls.Add(Card("Optional driver updates", "Drivers Windows Update offers but doesn't install by itself. Useful when a device is missing a driver.", "Open", () => { Util.Open("ms-settings:windowsupdate-optionalupdates"); return Task.FromResult(0); }, null, false));
+            cards.Controls.Add(Card("Device Manager", "Every device and its driver. Right-click a device to update, roll back or uninstall its driver.", "Open", () => { Util.Open("devmgmt.msc"); return Task.FromResult(0); }, null, false));
+            tabs.Add("Driver tools", cards);
+
             tabs.Changed += i =>
             {
                 if (Busy) return;
@@ -160,6 +171,20 @@ namespace PCTuner
         }
 
         public override void ShowTab(int i) { tabs.Select(i); }
+
+        Control Card(string title, string desc, string button, Func<Task> work, string busy, bool admin)
+        {
+            var p = new Panel { Width = Ui.S(330), Height = Ui.S(140), BackColor = Theme.Panel, Margin = new Padding(0, 0, Ui.S(12), Ui.S(12)) };
+            var name = Ui.Lbl(title, Theme.Bold, Theme.Text); name.Location = new Point(Ui.S(14), Ui.S(10));
+            var d = new Label { Text = desc, Font = Theme.Base, ForeColor = Theme.Muted, Location = new Point(Ui.S(14), Ui.S(34)), Size = new Size(Ui.S(302), Ui.S(58)), BackColor = Color.Transparent };
+            Button b;
+            if (busy != null) b = Act(p, button, work, true, busy);
+            else { b = Ui.Btn(button, async (s, e) => await work()); p.Controls.Add(b); }
+            b.Location = new Point(Ui.S(14), Ui.S(96));
+            if (admin && !Util.IsAdmin) { var a = Ui.Lbl("needs administrator", Theme.Base, Theme.Warn); a.Location = new Point(Ui.S(130), Ui.S(104)); p.Controls.Add(a); }
+            p.Controls.Add(name); p.Controls.Add(d);
+            return p;
+        }
 
         protected override void OnFirstShow()
         {
@@ -307,6 +332,7 @@ namespace PCTuner
                 cPkg.Line(p.Published + " (" + p.Original + " " + p.Version + "): " + (r.Code == 0 ? "removed" : "kept — " + (r.Out + r.Err).Trim().Split('\n').Last().Trim()));
                 Util.Log("pnputil /delete-driver " + p.Published + " -> " + r.Code);
             }
+            History.Add("Drivers", "Removed " + Util.Plural(sel.Count, "old driver package", "old driver packages"), string.Join(", ", sel.Select(p => p.Original + " " + p.Version).Take(8)), "", "", "Old versions aren't used; Windows Update or the maker's installer brings drivers back if ever needed.");
             await LoadPkgs();
         }
 
@@ -392,6 +418,7 @@ namespace PCTuner
                 if (good) ok++;
                 cRt.Line(good ? "✓ Done" + (code == 3010 || code == 1641 ? " (restart to finish)" : "") : "✗ Finished with code " + code);
                 Util.Log("Install " + r.Name + " -> " + code);
+                if (good) History.Add("Drivers", "Installed " + r.Name, saved != null ? "From the Offline folder" : "From Microsoft", "", "", "Uninstall it in Programs if you don't want it.");
             }
             await LoadRt();
             SetStatus("Installed " + ok + " of " + sel.Count + ". " + (ok < sel.Count ? "See the log below for the others." : ""));
@@ -452,7 +479,7 @@ namespace PCTuner
             if (infs == 0) { Tell("There are no driver files (.inf) in\n" + dir + "\n\nIf the maker's driver is a .zip, unzip it first. If it's an .exe installer, just run it."); return; }
             if (!Ask("Add the " + Util.Plural(infs, "driver", "drivers") + " in\n" + dir + "\nto Windows?\n\nWindows only installs a driver on a device it fits, and only if it's newer or better than the current one.")) return;
             var r = await Task.Run(() => Util.Run(Util.Sys("pnputil.exe"), "/add-driver \"" + Path.Combine(dir, "*.inf") + "\" /subdirs /install", 1800000));
-            Util.Log("pnputil /add-driver " + dir + " -> " + r.Code);
+            History.Add("Drivers", "Added drivers from a folder", dir + " (code " + r.Code + ")", "", "", "Roll a driver back in Device Manager → the device → Driver → Roll Back Driver.");
             await LoadMain();
             using (var d = new TextDialog("Install drivers from a folder", "Folder: " + dir + "\n\n" + PnpSummary(r) + "\n\n" +
                    (r.Code == 3010 ? "Restart the PC to finish.\n\n" : "") + "Full output:\n" + (r.Out + r.Err).Trim()))
@@ -467,7 +494,7 @@ namespace PCTuner
             string target = Path.Combine(dir, Environment.MachineName + " " + DateTime.Now.ToString("yyyy-MM-dd HHmm"));
             Directory.CreateDirectory(target);
             var r = await Task.Run(() => Util.Run(Util.Sys("pnputil.exe"), "/export-driver * \"" + target + "\"", 1800000));
-            Util.Log("pnputil /export-driver -> " + target + " -> " + r.Code);
+            History.Add("Drivers", "Backed up drivers", target + " (code " + r.Code + ")", "", "", "A backup changes nothing on the PC.");
             long size = await Task.Run(() => Fs.DirSize(target, CancellationToken.None));
             SetStatus("Saved drivers to " + target + " (" + Util.Size(size) + ").");
             using (var d = new TextDialog("Back up drivers", "Saved to: " + target + "  (" + Util.Size(size) + ")\n\n" + PnpSummary(r) +

@@ -11,7 +11,7 @@ namespace PCTuner
 {
     class Tool
     {
-        public string Name, Desc, File, Args, Script, Launch;
+        public string Name, Desc, File, Args, Script, Launch, Confirm, After;
         public Encoding Enc;
         public bool Admin;
     }
@@ -36,6 +36,9 @@ namespace PCTuner
                 new Tool { Name = "Clean up old Windows updates", Desc = "Removes replaced update files from the component store (WinSxS). Often frees several GB.", File = "dism.exe", Args = "/Online /Cleanup-Image /StartComponentCleanup", Admin = true },
                 new Tool { Name = "Check drive C: for errors", Desc = "Scans the file system for errors while Windows runs (read-only scan).", File = "chkdsk.exe", Args = "C: /scan", Admin = true },
                 new Tool { Name = "Optimize drives", Desc = "Sends TRIM to SSDs and defragments hard drives — what Windows does weekly, now.", File = "defrag.exe", Args = "/C /O /H /U", Admin = true },
+                new Tool { Name = "Fix network problems", Desc = "Resets DNS, the IP address, Winsock and TCP/IP. Fixes most \"connected, no internet\" problems. Restart after.", File = "cmd.exe", Args = "/c ipconfig /flushdns & netsh winsock reset & netsh int ip reset & ipconfig /release & ipconfig /renew", Admin = true,
+                    Confirm = "Reset the network settings?\n\nThe internet drops for a moment while the address is renewed. Wi-Fi passwords and saved networks stay.\n\nIf this PC uses a fixed (static) IP address or custom DNS servers, write them down: you'll need to set them again.\n\nRestart the PC afterwards to finish.",
+                    After = "Restart the PC to finish the network reset." },
                 new Tool { Name = "Flush the DNS cache", Desc = "Fixes websites that won't load after a network or DNS change.", File = "ipconfig.exe", Args = "/flushdns" },
                 new Tool { Name = "Turn TRIM on for SSDs", Desc = "Only needed if the Overview says TRIM is off.", File = "fsutil.exe", Args = "behavior set DisableDeleteNotify 0", Admin = true },
                 new Tool { Name = "Check memory (RAM)", Desc = "Windows Memory Diagnostic. Asks to restart and tests RAM before Windows starts.", Launch = "mdsched.exe" },
@@ -68,6 +71,7 @@ namespace PCTuner
         async Task RunTool(Tool t)
         {
             if (t.Admin && !Util.IsAdmin) { Tell("\"" + t.Name + "\" needs administrator rights. Use \"Restart as administrator\" at the bottom left."); return; }
+            if (t.Confirm != null && !Ask(t.Confirm, t.Name)) return;
             cts = new CancellationTokenSource();
             var ct = cts.Token;
             console.Line("");
@@ -78,7 +82,8 @@ namespace PCTuner
             else
                 code = await Task.Run(() => Util.RunStream(Util.Sys(t.File), t.Args, t.Enc, (l, p) => { if (l.Trim().Length > 0 || !p) console.Line(l, p); }, ct));
             console.Line(code == -2 ? "■ Stopped." : code == 0 ? "✓ Finished." : "Finished with code " + code + ".");
-            Util.Log("Repair tool " + t.Name + " -> " + code);
+            if (code != -2) History.Add("Repair", "Ran: " + t.Name, code == 0 ? "Finished." : "Finished with code " + code + ".", "", "", t.After ?? "Repair tools fix Windows' own files and settings; there's nothing to undo.");
+            if (code == 0 && t.After != null) console.Line(t.After);
             SetStatus(t.Name + (code == 0 ? " finished." : code == -2 ? " was stopped." : " finished with code " + code + " — see the output."));
         }
     }

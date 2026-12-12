@@ -463,10 +463,10 @@ namespace PCTuner
             }
         }
 
-        public static void RemoveLeftovers(List<Leftover> items, Action<string> log)
+        // Returns the folder with the registry backups.
+        public static string RemoveLeftovers(List<Leftover> items, Action<string> log)
         {
-            string backup = Path.Combine(Util.AppDir, "Backups", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
-            Directory.CreateDirectory(backup);
+            string backup = History.NewBackupFolder();
             int regN = 0;
 
             foreach (var it in items.Where(i => i.Kind == "Service"))
@@ -489,7 +489,16 @@ namespace PCTuner
                     {
                         if (k != null)
                         {
-                            File.AppendAllText(Path.Combine(backup, "startup.txt"), it.Path + " = " + Util.RegStr(k, it.ValueName) + Environment.NewLine);
+                            string val = Util.RegStr(k, it.ValueName);
+                            File.AppendAllText(Path.Combine(backup, "startup.txt"), it.Path + " = " + val + Environment.NewLine);
+                            // A .reg copy too, so History's Undo puts the entry back.
+                            if (val != null && (it.Hive == RegistryHive.CurrentUser || it.Hive == RegistryHive.LocalMachine))
+                            {
+                                Func<string, string> esc = x => x.Replace("\\", "\\\\").Replace("\"", "\\\"");
+                                File.WriteAllText(Path.Combine(backup, "startup" + (++regN) + ".reg"),
+                                    "Windows Registry Editor Version 5.00\r\n\r\n[" + (it.Hive == RegistryHive.CurrentUser ? "HKEY_CURRENT_USER" : "HKEY_LOCAL_MACHINE") + "\\" + it.SubPath + "]\r\n\"" +
+                                    esc(it.ValueName) + "\"=\"" + esc(val) + "\"\r\n", System.Text.Encoding.Unicode);
+                            }
                             k.DeleteValue(it.ValueName, false);
                         }
                     }
@@ -513,6 +522,7 @@ namespace PCTuner
             }
             foreach (var it in items) Util.Log("Leftover removed: " + it.Kind + " " + it.Path);
             log("Backups of removed registry keys are in " + backup);
+            return backup;
         }
 
         public static string RemovePath(string path)

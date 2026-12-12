@@ -11,16 +11,21 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyTitle("Cantos PC Tuner")]
 [assembly: System.Reflection.AssemblyDescription("Cleans, uninstalls, checks drivers and repairs Windows")]
 [assembly: System.Reflection.AssemblyProduct("Cantos PC Tuner")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
 
 namespace PCTuner
 {
     static class Program
     {
+        public static bool Testing;   // snapshot runs: don't read or save the window size
+
         [STAThread]
         static int Main(string[] args)
         {
+            if (args.Contains("--auto-clean")) return AutoClean.Run();
+            string selftest = Arg(args, "--selftest");
+            if (selftest != null) return SelfTest.Run(selftest);
             string report = Arg(args, "--report");
             if (report != null) return Report.Write(report);
             string lo = Arg(args, "--leftovers");
@@ -50,7 +55,7 @@ namespace PCTuner
                 Util.Log("UI error: " + e.Exception);
                 MessageBox.Show(e.Exception.Message, "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             };
-            if (snap != null) { Snapshot(snap, args.Contains("--scan-disk")); return 0; }
+            if (snap != null) { Testing = true; Snapshot(snap, args.Contains("--scan-disk"), Arg(args, "--size")); return 0; }
             Application.Run(new MainForm());
             return 0;
         }
@@ -62,10 +67,16 @@ namespace PCTuner
         }
 
         // Test aid: opens every page off-screen and saves a picture of each.
-        static void Snapshot(string dir, bool scanDisk)
+        static void Snapshot(string dir, bool scanDisk, string size)
         {
             Directory.CreateDirectory(dir);
             var f = new MainForm { StartPosition = FormStartPosition.Manual, Location = new Point(-30000, -30000), ShowInTaskbar = false };
+            if (size != null)
+            {
+                var wh = size.Split('x');
+                f.MinimumSize = new Size(100, 100);
+                f.Size = new Size(int.Parse(wh[0]), int.Parse(wh[1]));
+            }
             f.Show();
             Wait(1000);
             if (scanDisk)
@@ -93,6 +104,9 @@ namespace PCTuner
             WaitIdle(f.Get<Page>("drivers"), 180000);
             Wait(800);
             Save(f, Path.Combine(dir, "drivers-components.png"));
+            f.Go("drivers:5");
+            Wait(800);
+            Save(f, Path.Combine(dir, "drivers-tools.png"));
             f.Go("overview");
             WaitIdle(f.Get<Page>("overview"), 420000);
             Wait(800);

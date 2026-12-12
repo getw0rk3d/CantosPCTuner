@@ -11,22 +11,45 @@ namespace PCTuner
 {
     static class Theme
     {
-        public static readonly Color Bg = Color.FromArgb(22, 23, 28);
-        public static readonly Color Side = Color.FromArgb(15, 16, 20);
-        public static readonly Color Panel = Color.FromArgb(30, 32, 39);
-        public static readonly Color PanelAlt = Color.FromArgb(34, 36, 44);
-        public static readonly Color Panel2 = Color.FromArgb(44, 46, 56);
-        public static readonly Color Hover = Color.FromArgb(56, 59, 71);
-        public static readonly Color Border = Color.FromArgb(46, 48, 58);
-        public static readonly Color Text = Color.FromArgb(232, 234, 240);
-        public static readonly Color Muted = Color.FromArgb(150, 155, 170);
-        public static readonly Color Accent = Color.FromArgb(56, 132, 255);
-        public static readonly Color AccentHover = Color.FromArgb(86, 152, 255);
-        public static readonly Color Good = Color.FromArgb(64, 200, 110);
-        public static readonly Color Info = Color.FromArgb(110, 170, 255);
-        public static readonly Color Warn = Color.FromArgb(255, 180, 50);
-        public static readonly Color Bad = Color.FromArgb(255, 95, 95);
-        public static readonly Color Select = Color.FromArgb(38, 62, 110);
+        // Follows Windows' "app mode" (Settings → Personalization → Colors). Read once at start.
+        public static readonly bool Light = ReadLight();
+
+        public static readonly Color Bg = Light ? Color.FromArgb(243, 244, 247) : Color.FromArgb(22, 23, 28);
+        public static readonly Color Side = Light ? Color.FromArgb(231, 233, 238) : Color.FromArgb(15, 16, 20);
+        public static readonly Color Panel = Light ? Color.FromArgb(255, 255, 255) : Color.FromArgb(30, 32, 39);
+        public static readonly Color PanelAlt = Light ? Color.FromArgb(247, 248, 250) : Color.FromArgb(34, 36, 44);
+        public static readonly Color Panel2 = Light ? Color.FromArgb(225, 228, 235) : Color.FromArgb(44, 46, 56);
+        public static readonly Color Hover = Light ? Color.FromArgb(210, 215, 225) : Color.FromArgb(56, 59, 71);
+        public static readonly Color Border = Light ? Color.FromArgb(222, 225, 231) : Color.FromArgb(46, 48, 58);
+        public static readonly Color Text = Light ? Color.FromArgb(24, 26, 32) : Color.FromArgb(232, 234, 240);
+        public static readonly Color Muted = Light ? Color.FromArgb(92, 98, 112) : Color.FromArgb(150, 155, 170);
+        public static readonly Color Accent = Light ? Color.FromArgb(0, 99, 220) : Color.FromArgb(56, 132, 255);
+        public static readonly Color AccentHover = Light ? Color.FromArgb(28, 122, 240) : Color.FromArgb(86, 152, 255);
+        public static readonly Color Good = Light ? Color.FromArgb(14, 135, 64) : Color.FromArgb(64, 200, 110);
+        public static readonly Color Info = Light ? Color.FromArgb(0, 105, 210) : Color.FromArgb(110, 170, 255);
+        public static readonly Color Warn = Light ? Color.FromArgb(186, 104, 0) : Color.FromArgb(255, 180, 50);
+        public static readonly Color Bad = Light ? Color.FromArgb(205, 35, 35) : Color.FromArgb(255, 95, 95);
+        public static readonly Color Select = Light ? Color.FromArgb(204, 224, 255) : Color.FromArgb(38, 62, 110);
+        public static readonly Color ConsoleBg = Light ? Color.FromArgb(250, 250, 252) : Color.FromArgb(12, 13, 16);
+        public static readonly Color ConsoleText = Light ? Color.FromArgb(35, 38, 46) : Color.FromArgb(200, 205, 215);
+
+        static bool ReadLight()
+        {
+            string force = Environment.GetEnvironmentVariable("CANTOSPCTUNER_THEME");
+            if (force == "light") return true;
+            if (force == "dark") return false;
+            object v = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0);
+            return v is int && (int)v == 1;
+        }
+
+        [DllImport("dwmapi.dll")]
+        static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+        // Dark title bar to match the dark theme (Windows 10 2004+ / 11).
+        public static void TitleBar(Form f)
+        {
+            f.HandleCreated += (s, e) => { try { int on = Light ? 0 : 1; DwmSetWindowAttribute(f.Handle, 20, ref on, 4); } catch { } };
+        }
         public static readonly Font Base = new Font("Segoe UI", 9.75f);
         public static readonly Font Bold = new Font("Segoe UI Semibold", 9.75f);
         public static readonly Font Title = new Font("Segoe UI Semibold", 20f);
@@ -254,12 +277,13 @@ namespace PCTuner
 
         public void Activate()
         {
-            if (shownOnce) return;
+            if (shownOnce) { OnShowAgain(); return; }
             shownOnce = true;
             OnFirstShow();
         }
 
         protected virtual void OnFirstShow() { }
+        protected virtual void OnShowAgain() { }
 
         public virtual void ShowTab(int i) { }
 
@@ -363,7 +387,7 @@ namespace PCTuner
         public ConsoleBox(int height = 180)
         {
             Dock = DockStyle.Bottom; Height = Ui.S(height);
-            BackColor = Color.FromArgb(12, 13, 16); ForeColor = Color.FromArgb(200, 205, 215);
+            BackColor = Theme.ConsoleBg; ForeColor = Theme.ConsoleText;
             Font = Theme.Mono; ReadOnly = true; BorderStyle = BorderStyle.None; WordWrap = true;
             ScrollBars = RichTextBoxScrollBars.Vertical; DetectUrls = false;
         }
@@ -442,11 +466,51 @@ namespace PCTuner
         public void Set(string v, Color c) { val.Text = v; val.ForeColor = c; }
     }
 
+    // The health score: a ring that fills up to the score, with the number in the middle.
+    class ScoreRing : Panel
+    {
+        int? score;
+        string word = "Scanning…";
+
+        public ScoreRing(EventHandler click)
+        {
+            Size = new Size(Ui.S(186), Ui.S(88)); BackColor = Theme.Panel;
+            Margin = new Padding(0, 0, Ui.S(12), Ui.S(12)); Cursor = Cursors.Hand;
+            DoubleBuffered = true; ResizeRedraw = true;
+            Click += click;
+        }
+
+        public int? Score { get { return score; } }
+
+        public void Set(int? s, string w) { score = s; word = w; Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            int d = Height - Ui.S(18), th = Ui.S(7);
+            var r = new Rectangle(Ui.S(12), (Height - d) / 2, d, d);
+            Color c = score == null ? Theme.Muted : score >= 85 ? Theme.Good : score >= 70 ? Theme.Info : score >= 50 ? Theme.Warn : Theme.Bad;
+            using (var back = new Pen(Theme.Panel2, th)) g.DrawEllipse(back, r);
+            if (score != null && score > 0)
+                using (var p = new Pen(c, th) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round })
+                    g.DrawArc(p, r, -90, 360f * score.Value / 100f);
+            var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            using (var b = new SolidBrush(Theme.Text)) g.DrawString(score == null ? "…" : score.Value.ToString(), Theme.Brand, b, r, fmt);
+            int x = r.Right + Ui.S(12);
+            using (var b = new SolidBrush(c)) g.DrawString(word, Theme.Bold, b, x, Height / 2 - Ui.S(22));
+            using (var b = new SolidBrush(Theme.Muted)) g.DrawString("health score", Theme.Sub, b, x, Height / 2 + Ui.S(1));
+        }
+    }
+
     class TextDialog : Form
     {
         public TextDialog(string title, string body)
         {
             Text = title; BackColor = Theme.Bg; ForeColor = Theme.Text; Font = Theme.Base;
+            Theme.TitleBar(this);
             Size = new Size(Ui.S(760), Ui.S(520)); StartPosition = FormStartPosition.CenterParent;
             MinimizeBox = false; ShowInTaskbar = false; Padding = new Padding(Ui.S(14));
             var box = new ConsoleBox { Dock = DockStyle.Fill, Text = body };

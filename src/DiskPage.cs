@@ -27,6 +27,7 @@ namespace PCTuner
         readonly ComboBox drive;
         readonly DataGridView gDirs, gFiles;
         readonly Label where;
+        readonly TreeMap map;
         DirNode root, current;
         List<BigFile> bigFiles = new List<BigFile>();
         Dictionary<string, long> byExt = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
@@ -35,7 +36,16 @@ namespace PCTuner
 
         public DiskPage() : base("Disk space", "Scans a whole drive and shows the biggest folders and files, so you can see what's filling it")
         {
-            drive = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = Ui.S(200), Font = Theme.Sub, BackColor = Theme.Panel2, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat, Margin = new Padding(0, Ui.S(5), Ui.S(10), 0) };
+            drive = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = Ui.S(240), Font = Theme.Sub, BackColor = Theme.Panel2, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat, Margin = new Padding(0, Ui.S(5), Ui.S(10), 0),
+                                   DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = Ui.S(22) };
+            drive.DrawItem += (s, e) =>
+            {
+                if (e.Index < 0) return;
+                bool sel = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
+                using (var b = new SolidBrush(sel ? Theme.Select : Theme.Panel2)) e.Graphics.FillRectangle(b, e.Bounds);
+                TextRenderer.DrawText(e.Graphics, drive.Items[e.Index].ToString(), drive.Font, new Rectangle(e.Bounds.X + Ui.S(4), e.Bounds.Y, e.Bounds.Width - Ui.S(4), e.Bounds.Height), Theme.Text,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            };
             foreach (var d in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
                 drive.Items.Add(d.Name + "  " + (string.IsNullOrEmpty(d.VolumeLabel) ? "" : d.VolumeLabel + "  ") + "(" + Util.Size(d.TotalSize - d.TotalFreeSpace) + " used)");
             if (drive.Items.Count > 0) drive.SelectedIndex = 0;
@@ -64,6 +74,15 @@ namespace PCTuner
                 if (n != null && n.Children.Count > 0) Show(n);
             };
             gDirs.CellPainting += PaintShare;
+            gDirs.SelectionChanged += (s, e) => { map.Selected = Ui.Selected<DirNode>(gDirs).FirstOrDefault(); map.Invalidate(); };
+            map = new TreeMap { Dock = DockStyle.Top, Height = Ui.S(170) };
+            map.Picked += n =>
+            {
+                foreach (DataGridViewRow r in gDirs.Rows)
+                    if (r.Tag == n) { gDirs.ClearSelection(); r.Selected = true; gDirs.CurrentCell = r.Cells[0]; break; }
+            };
+            map.Opened += n => { if (n.Children.Count > 0) Show(n); };
+            var mapGap = new Panel { Dock = DockStyle.Top, Height = Ui.S(10), BackColor = Theme.Bg };
             gFiles = Ui.Grid();
             gFiles.MultiSelect = false;
             Ui.Col(gFiles, "Biggest files on the drive", 46);
@@ -75,7 +94,7 @@ namespace PCTuner
             split.Panel1.Controls.Add(gDirs);
             split.Panel2.Controls.Add(gFiles);
             split.Panel1.BackColor = Theme.Bg; split.Panel2.BackColor = Theme.Bg;
-            Ui.Layout(Body, split, where);
+            Ui.Layout(Body, split, where, map, mapGap);
             Body.Resize += (s, e) => { if (Body.Width > Ui.S(400)) split.SplitterDistance = (int)(Body.Width * 0.52); };
         }
 
@@ -189,6 +208,7 @@ namespace PCTuner
                 int i = gDirs.Rows.Add(c.Name, new Sz(c.Size), "", c.Files.ToString("N0"));
                 gDirs.Rows[i].Tag = c;
             }
+            map.Show(n);
         }
 
         async Task DeleteSelected()
@@ -203,8 +223,8 @@ namespace PCTuner
             bool isDir = Directory.Exists(p);
             if (!Ask("Move this " + (isDir ? "folder" : "file") + " to the Recycle Bin?\n\n" + p)) return;
             bool ok = await Task.Run(() => Fs.ToRecycleBin(p));
-            Util.Log((ok ? "Recycled " : "Could not recycle ") + p);
-            if (!ok) { Tell("Couldn't delete it (it may be in use)."); return; }
+            if (!ok) { Util.Log("Could not recycle " + p); Tell("Couldn't delete it (it may be in use)."); return; }
+            History.Add("Disk space", "Moved to the Recycle Bin: " + Path.GetFileName(p.TrimEnd('\\')), p, "recycle", "", "Restore it from the Recycle Bin.");
             var n = Ui.Selected<DirNode>(gDirs).FirstOrDefault();
             if (isDir && n != null && n.Path.Equals(p, StringComparison.OrdinalIgnoreCase))
             {

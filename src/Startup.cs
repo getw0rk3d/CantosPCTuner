@@ -128,8 +128,9 @@ namespace PCTuner
             }
         }
 
-        public static string SetEnabled(StartupItem i, bool on)
+        public static string SetEnabled(StartupItem i, bool on, bool record = true)
         {
+            bool was = i.Enabled;
             if (i.Kind == "Task")
             {
                 var r = Util.Run(Util.Sys("schtasks.exe"), "/Change /TN \"" + i.TaskPath + "\" " + (on ? "/ENABLE" : "/DISABLE"), 30000);
@@ -145,23 +146,35 @@ namespace PCTuner
                     k.SetValue(i.ApprovedName, data, RegistryValueKind.Binary);
             }
             i.Enabled = on;
-            Util.Log((on ? "Enabled" : "Disabled") + " start-up item " + i.Name + " (" + i.Where + ")");
+            if (record) History.Add("Start-up", (on ? "Turned on " : "Turned off ") + i.Name, i.Where, "startup", History.StartupData(i, was));
+            else Util.Log((on ? "Enabled" : "Disabled") + " start-up item " + i.Name + " (" + i.Where + ")");
             return null;
         }
 
         public static string Delete(StartupItem i)
         {
-            Util.Log("Deleted start-up item " + i.Name + " (" + i.Where + "): " + i.Command);
             if (i.Kind == "Task")
             {
+                // Keep a copy of the task so the delete can be undone.
+                string xml = Path.Combine(History.NewBackupFolder(), "task.xml");
+                int cut = i.TaskPath.LastIndexOf('\\');
+                string folder = cut >= 0 ? i.TaskPath.Substring(0, cut + 1) : "\\", name = cut >= 0 ? i.TaskPath.Substring(cut + 1) : i.TaskPath;
+                Util.PS("Export-ScheduledTask -TaskPath '" + folder.Replace("'", "''") + "' -TaskName '" + name.Replace("'", "''") + "' | Out-File -Encoding Unicode -LiteralPath '" + xml.Replace("'", "''") + "'", 60000);
                 var r = Util.Run(Util.Sys("schtasks.exe"), "/Delete /TN \"" + i.TaskPath + "\" /F", 30000);
-                return r.Code == 0 ? null : (r.Err + r.Out).Trim();
+                if (r.Code != 0) return (r.Err + r.Out).Trim();
+                History.Add("Start-up", "Deleted start-up task " + i.Name, i.Command, File.Exists(xml) ? "startup-task" : "", xml + "|" + i.TaskPath);
+                return null;
             }
             if (i.Kind == "Folder")
-                return Fs.ToRecycleBin(i.FilePath) ? null : "Could not move the shortcut to the Recycle Bin.";
+            {
+                if (!Fs.ToRecycleBin(i.FilePath)) return "Could not move the shortcut to the Recycle Bin.";
+                History.Add("Start-up", "Deleted start-up shortcut " + i.Name, i.FilePath, "recycle", "", "It's in the Recycle Bin: restore it from there.");
+                return null;
+            }
             using (var b = RegistryKey.OpenBaseKey(i.Hive, RegistryView.Registry64))
             using (var k = b.OpenSubKey(i.RunPath, true))
                 if (k != null) k.DeleteValue(i.Name, false);
+            History.Add("Start-up", "Deleted start-up entry " + i.Name, i.Command, "startup-run", History.RunData(i));
             return null;
         }
     }
