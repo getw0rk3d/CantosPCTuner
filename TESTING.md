@@ -50,6 +50,10 @@ Everything here is read-only or works on throwaway data, so it's safe to run on 
   43. Leftover folders: Windows' own folders, a game company's folder (Activision for Call of Duty) and a program's own folder aren't listed, an unknown one is, and one a service runs from is "in use". Nothing is moved;
   44. the DNS speed test's question for a name, byte by byte. No network is used.
   45. End task: a copy of ping started by the test is left alone when its start time doesn't match the list (a reused process number), then ended when it does.
+  46. Running now's disk figures: what Windows' process list says this program read and wrote, against the documented per-process counter before and after writing and reading 4 MB;
+  47. Sleep and wake from sample events (power button, network card, a wake timer with its task, unknown, which isn't counted as waking by itself, a keyboard), device kinds in English and Spanish, and the wake timer setting from powercfg's answer. Nothing is changed.
+  48. Launcher play dates from sample files: Steam's account file (a game entry with another block inside it), its install record (0 = never played), library folders, Battle.net's per-game date (an account name next to it is never read), which program is which game, and "not opened in 6 months" only for games with a launcher's own record (an Epic game and the Battle.net app itself stay out);
+  49. Start later: the scheduled task built for a registry entry (its own arguments, with & and quotes escaped), an all-users entry (every user's sign-in) and a Start-up folder shortcut. Task Scheduler checks each one in validate-only mode, which never registers it, and the test confirms no such task exists afterwards;
 
   The registry parts use `HKCU\Software\CantosPCTuner-SelfTest`, which is deleted afterwards. GitHub Actions runs the self-test on every build.
 - `CantosPCTuner.exe --report <file>` runs the full scan and writes it to a text file.

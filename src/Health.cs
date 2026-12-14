@@ -63,6 +63,17 @@ namespace PCTuner
                 }
             }
 
+            // Woke up by itself (a network card, a timer, unknown) at least twice in the last week: Open shows what can wake it.
+            try
+            {
+                var wakes = Sleep.Wakes(40);
+                int self = wakes.Count(w => w.ByItself && w.Woke >= DateTime.Now.AddDays(-7));
+                if (self >= 2)
+                    f.Add(new Finding(Sev.Info, A, L.F("The PC woke up by itself {0} this week", Util.Plural(self, "time", "times")),
+                        Sleep.ByItselfSummary(wakes, 7) + " " + L.T("If you didn't wake it from another device, see what can wake it."), "dialog:sleep"));
+            }
+            catch (Exception ex) { Util.Log("Sleep check: " + ex.Message); }
+
             var lb = LastBoot();
             if (lb != null)
             {

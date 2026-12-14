@@ -23,7 +23,8 @@ namespace PCTuner
         public DateTime? LastOpened;   // when Windows last saw it opened (LastUse); null = no record
         public int Opens;
         public bool StartsItself;
-        public bool Launcher;          // a game Steam, Epic, Battle.net… opens: Windows doesn't record its use      // a start-up app or an automatic service of it: in use without being opened
+        public bool Launcher;          // a game Steam, Epic, Battle.net… opens: Windows doesn't record its use
+        public string PlayedIn;        // "Steam" or "Battle.net" when LastOpened is that launcher's own record of the last play
     }
 
     class Leftover

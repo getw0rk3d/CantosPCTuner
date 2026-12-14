@@ -41,11 +41,13 @@ namespace PCTuner
             cpu.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             var mem = Ui.Tip(Ui.Col(gRun, "Memory", 10), "Memory it uses for itself (the private working set), like Task Manager's Memory column.");
             mem.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+            var dsk = Ui.Tip(Ui.Col(gRun, "Disk", 9), "Reading and writing over the last 2 seconds: files on the drives, and for some apps network transfers too. A program that keeps the disk busy makes everything else wait.");
+            dsk.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             var cnt = Ui.Tip(Ui.Col(gRun, "Copies", 7), "How many processes it runs. Browsers, chat apps and game launchers run many.");
             cnt.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
-            Ui.Col(gRun, "Publisher", 15);
+            Ui.Col(gRun, "Publisher", 13);
             Ui.Tip(Ui.Tr(Ui.Col(gRun, "Can it be closed?", L.Es ? 27 : 22)), "Open apps close like clicking their X. A background helper is part of an app and starts again with it. Windows' own processes, services, security software and hardware tools are best left running.");
-            Ui.Col(gRun, "Program file", 22);
+            Ui.Col(gRun, "Program file", 18);
             // Processor ties (an idle PC shows 0.0% for most) are ordered by memory, the bigger first.
             gRun.SortCompare += (s, e) =>
             {
@@ -101,7 +103,7 @@ namespace PCTuner
                 DataGridViewRow r;
                 if (!runRows.TryGetValue(a.Key, out r))
                 {
-                    int i = gRun.Rows.Add(a.Name, a.Cpu, new Sz(a.Memory), a.Count, a.Company, L.T(a.Advice), a.Path ?? a.Exe);
+                    int i = gRun.Rows.Add(a.Name, a.Cpu, new Sz(a.Memory), new Rate(a.Disk), a.Count, a.Company, L.T(a.Advice), a.Path ?? a.Exe);
                     r = gRun.Rows[i];
                     runRows[a.Key] = r;
                 }
@@ -109,14 +111,16 @@ namespace PCTuner
                 {
                     r.Cells[1].Value = a.Cpu;
                     r.Cells[2].Value = new Sz(a.Memory);
-                    r.Cells[3].Value = a.Count;
-                    r.Cells[5].Value = L.T(a.Advice);
+                    r.Cells[3].Value = new Rate(a.Disk);
+                    r.Cells[4].Value = a.Count;
+                    r.Cells[6].Value = L.T(a.Advice);
                 }
                 r.Tag = a;
                 bool quiet = a.Windows || a.Path == null;
                 r.Cells[0].Style.ForeColor = quiet ? Theme.Muted : Theme.Text;
                 r.Cells[1].Style.ForeColor = a.Cpu >= 25 ? Theme.Warn : quiet ? Theme.Muted : Theme.Text;
-                r.Cells[5].Style.ForeColor = a.HasWindow && !a.Windows ? Theme.Good : a.Kind == "Security" || a.Kind == "Hardware" ? Theme.Warn : Theme.Muted;
+                r.Cells[3].Style.ForeColor = a.Disk >= 20 * 1048576 ? Theme.Warn : quiet || a.Disk <= 0 ? Theme.Muted : Theme.Text;
+                r.Cells[6].Style.ForeColor = a.HasWindow && !a.Windows ? Theme.Good : a.Kind == "Security" || a.Kind == "Hardware" ? Theme.Warn : Theme.Muted;
             }
             foreach (var gone in runRows.Keys.Where(k => !keep.Contains(k)).ToList())
             {
@@ -138,8 +142,10 @@ namespace PCTuner
             var mem = Running.Memory();
             var top = apps.Where(a => !a.Windows).OrderByDescending(a => a.Memory).FirstOrDefault();
             string memText = mem[0] > 0 ? L.F("memory {0}% used ({1} of {2})", (int)Math.Round(100.0 * mem[1] / mem[0]), Util.Size(mem[1]), Util.Size(mem[0])) : "";
+            var disk = apps.OrderByDescending(a => a.Disk).FirstOrDefault();
+            string busy = disk != null && disk.Disk >= 1048576 ? " " + L.F("Busiest disk: {0} ({1}).", disk.Name, new Rate(disk.Disk)) : "";
             SetStatus(L.F("Processor {0}% busy, {1}. Most memory: {2} ({3}). {4} programs running.", cpu.ToString("0"), memText,
-                top == null ? "—" : top.Name, top == null ? "" : Util.Size(top.Memory), apps.Count));
+                top == null ? "—" : top.Name, top == null ? "" : Util.Size(top.Memory), apps.Count) + busy);
         }
 
         List<RunningApp> PickedRunning(out string refusal)

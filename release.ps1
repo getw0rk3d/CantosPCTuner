@@ -41,12 +41,10 @@ $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 
 if (-not $Notes) {
     $Notes = @"
 **What's new in $ver**
-- Overview -> Open now takes you to the exact item: the program, device, drive, setting or security check the finding is about is selected and scrolled into view (for example "Microsoft Word 2010 no longer gets security fixes" opens Programs with Word selected)
-- Start-up apps -> Running now: what's using the processor and memory this minute, every program with its copies together, whether it's safe to close, and Close app (like its X, it can still ask to save) or End task. Windows' own processes can't be ended. Updates every 2 seconds while it's open. A "Memory is 85% used" finding opens it with the biggest program selected
-- Programs: a Last opened column and a "Not opened in 6 months" filter, from Windows' own record of what you open from Start, the taskbar or the desktop. Games a launcher opens (Steam, Epic, Battle.net...), programs that start by themselves, runtimes and anything installed in the last 6 months are never listed
-- Programs -> Leftover folders: folders in Program Files, ProgramData and AppData that no installed program matches and nothing has changed in 3 months. Nothing is ticked; what you tick goes to the Recycle Bin
-- Repair -> DNS server -> Test which is fastest: times your current server, Cloudflare, Google and Quad9 from your PC (it only asks; nothing changes)
-- Ctrl+1 to Ctrl+9 open the pages in the sidebar's order, Ctrl+0 opens Settings
+- Repair -> Sleep and wake: what woke the PC the last times it slept (power button, a network card, a wake timer and which task set it), which devices can wake it, and wake timers. Stop a device from waking it or turn wake timers off; History undoes both. The Overview says so when the PC woke up by itself twice or more in a week
+- Start-up apps -> Start later: an app starts 30 seconds, 1 minute or 2 minutes after you sign in instead of with everything else, so the desktop is ready sooner. History undoes it
+- Start-up apps -> Running now has a Disk column: how much each program reads and writes per second, and the busiest one in the summary
+- Programs -> Not opened in 6 months now includes Steam and Battle.net games, from the launcher's own record of when you last played them (Epic keeps no such date, so its games still aren't listed)
 - Everything new is in Spanish too
 
 **Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit. If you have 1.1.0 or newer, the Update button at the bottom left installs this one.

@@ -15,6 +15,7 @@ namespace PCTuner
         public int Count;
         public double Cpu;        // % of all processor cores since the last look
         public long Memory;       // private working set: Task Manager's Memory column
+        public double Disk;       // bytes read + written per second since the last look (files, and for some apps the network too)
         public bool HasWindow, Windows, Self;
         public readonly List<int> Pids = new List<int>();
         public readonly List<long> Started = new List<long>();   // each copy's start time (FILETIME, UTC): a reused pid is never touched
@@ -55,12 +56,24 @@ namespace PCTuner
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
         [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
 
-        public class Proc { public int Pid; public long Created, Cpu100ns, PrivateWs; public string Image; }
+        public class Proc { public int Pid; public long Created, Cpu100ns, PrivateWs, IoRead, IoWrite; public string Image; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct IoCounters { public ulong ReadOps, WriteOps, OtherOps, ReadBytes, WriteBytes, OtherBytes; }
+        [DllImport("kernel32.dll")] static extern bool GetProcessIoCounters(IntPtr h, out IoCounters c);
+        [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+
+        // This program's own totals, the documented way (the self-test checks Snapshot's numbers against it).
+        public static long[] OwnIo()
+        {
+            IoCounters c;
+            return GetProcessIoCounters(GetCurrentProcess(), out c) ? new[] { (long)c.ReadBytes, (long)c.WriteBytes } : null;
+        }
 
         // pid + start time → its file (pids are reused), and file → what it says about itself.
         readonly Dictionary<string, string> paths = new Dictionary<string, string>();
         static readonly Dictionary<string, string[]> about = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
-        Dictionary<string, long> lastCpu = new Dictionary<string, long>();
+        Dictionary<string, long> lastCpu = new Dictionary<string, long>(), lastIo = new Dictionary<string, long>();
         DateTime lastAt = DateTime.MinValue;
         static readonly string WinDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
         static readonly int SelfPid = Process.GetCurrentProcess().Id;
@@ -89,6 +102,8 @@ namespace PCTuner
                             Created = Marshal.ReadInt64(e, 0x20),
                             Cpu100ns = Marshal.ReadInt64(e, 0x28) + Marshal.ReadInt64(e, 0x30),
                             Pid = (int)Marshal.ReadInt64(e, 0x50),
+                            IoRead = Marshal.ReadInt64(e, 0xE8),    // ReadTransferCount
+                            IoWrite = Marshal.ReadInt64(e, 0xF0),   // WriteTransferCount
                         };
                         int nameLen = Marshal.ReadInt16(e, 0x38) & 0xFFFF;
                         IntPtr nameBuf = Marshal.ReadIntPtr(e, 0x40);
@@ -151,6 +166,8 @@ namespace PCTuner
             var now = DateTime.UtcNow;
             double span = lastAt == DateTime.MinValue ? 0 : (now - lastAt).TotalSeconds * 1e7 * Environment.ProcessorCount;
             var cpuNow = new Dictionary<string, long>();
+            var ioNow = new Dictionary<string, long>();
+            double secs = lastAt == DateTime.MinValue ? 0 : (now - lastAt).TotalSeconds;
             var wins = WindowPids();
             var groups = new Dictionary<string, RunningApp>(StringComparer.OrdinalIgnoreCase);
             var seenPaths = new HashSet<string>();
@@ -162,6 +179,9 @@ namespace PCTuner
                 string path;
                 if (!paths.TryGetValue(id, out path)) { path = PathOf(p.Pid); paths[id] = path; }
                 cpuNow[id] = p.Cpu100ns;
+                ioNow[id] = p.IoRead + p.IoWrite;
+                long ioBefore;
+                double disk = secs > 0 && lastIo.TryGetValue(id, out ioBefore) ? Math.Max(0, (p.IoRead + p.IoWrite - ioBefore) / secs) : 0;
                 long before;
                 double cpu = span > 0 && lastCpu.TryGetValue(id, out before) ? Math.Max(0, (p.Cpu100ns - before) / span * 100) : 0;
                 string key = path ?? ("?" + p.Image);
@@ -187,11 +207,13 @@ namespace PCTuner
                 a.Started.Add(p.Created);
                 a.Cpu += cpu;
                 a.Memory += p.PrivateWs;
+                a.Disk += disk;
                 if (wins.Contains(p.Pid)) a.HasWindow = true;
                 if (p.Pid == SelfPid) a.Self = true;
             }
             foreach (var gone in paths.Keys.Where(k => !seenPaths.Contains(k)).ToList()) paths.Remove(gone);
             lastCpu = cpuNow;
+            lastIo = ioNow;
             lastAt = now;
             return groups.Values.ToList();
         }

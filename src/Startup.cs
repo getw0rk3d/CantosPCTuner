@@ -120,9 +120,11 @@ namespace PCTuner
             {
                 var f = line.TrimEnd('\r').Split('\t');
                 if (f.Length < 4) continue;
+                var later = Later.Parse(f[1]);   // one of ours: shown as the app it starts, a little after sign-in
                 list.Add(new StartupItem
                 {
-                    Name = f[1], Command = f[3], Where = "Scheduled task (at sign-in)", Kind = "Task",
+                    Name = later != null ? L.F("{0} ({1} after sign-in)", later.Item1, Later.Words(later.Item2)) : f[1], Command = f[3],
+                    Where = later != null ? "Started later (Cantos PC Tuner)" : "Scheduled task (at sign-in)", Kind = "Task",
                     TaskPath = f[0] + f[1], Enabled = !f[2].Equals("Disabled", StringComparison.OrdinalIgnoreCase)
                 });
             }

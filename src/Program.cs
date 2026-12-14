@@ -14,8 +14,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("Cantos PC Tuner")]
 [assembly: System.Reflection.AssemblyCompany("Cantos")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 getw0rk3d. MIT License.")]
-[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.6.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.0.0")]
 
 namespace PCTuner
 {
@@ -168,6 +168,7 @@ namespace PCTuner
             f.Get<ProgramsPage>("programs").ShowUnused(false);
             SaveRightClick(f, "programs:0", Path.Combine(dir, "programs-rightclick.png"));
             SaveRightClick(f, "startup:0", Path.Combine(dir, "startup-rightclick.png"));
+            SaveButtonMenu(f, "startup:0", "Start later", Path.Combine(dir, "startup-later.png"));
             f.Go("settings");
             Wait(400);
             f.Get<SettingsPage>("settings").ScrollToEnd();
@@ -262,7 +263,7 @@ namespace PCTuner
                 h.Close();
             }
             // Repair's two windows that read the PC (restore points need administrator to list anything).
-            foreach (var shot in new[] { Tuple.Create<Form, string, int>(new RestorePointsDialog(), "repair-restorepoints", 800), Tuple.Create<Form, string, int>(new DnsDialog(), "repair-dns", 6000) })
+            foreach (var shot in new[] { Tuple.Create<Form, string, int>(new RestorePointsDialog(), "repair-restorepoints", 800), Tuple.Create<Form, string, int>(new DnsDialog(), "repair-dns", 6000), Tuple.Create<Form, string, int>(new SleepDialog(), "repair-sleep", 4000) })
                 using (var d = shot.Item1)
                 {
                     d.StartPosition = FormStartPosition.Manual; d.Location = new Point(-30000, -30000);
@@ -387,6 +388,38 @@ namespace PCTuner
                 bmp.Save(path, ImageFormat.Png);
             }
             Util.Log("Snapshot: right-click menu " + (m == null ? "didn't open" : "with " + m.Items.Count + " items") + " on " + page);
+            if (m != null) m.Close();
+            Wait(300);
+        }
+
+        // Clicks a toolbar button that opens a menu (Start later) and saves the page with the menu drawn under it.
+        static void SaveButtonMenu(MainForm f, string page, string text, string path)
+        {
+            f.Go(page);
+            WaitIdle(f.Get<Page>(page.Split(':')[0]), 180000);
+            Wait(500);
+            Button b = null;
+            Action<Control> find = null;
+            find = c => { foreach (Control x in c.Controls) { if (b != null) return; var y = x as Button; if (y != null && y.Visible && y.Text == L.T(text)) { b = y; return; } find(x); } };
+            find(f.Get<Page>(page.Split(':')[0]));
+            if (b == null) { Util.Log("Snapshot: no button " + text + " on " + page); return; }
+            b.PerformClick();
+            Wait(500);
+            var m = Lookup.Shown;
+            using (var bmp = new Bitmap(f.Width, f.Height))
+            {
+                f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
+                if (m != null)
+                    using (var mb = new Bitmap(m.Width, m.Height))
+                    using (var gr = Graphics.FromImage(bmp))
+                    {
+                        m.DrawToBitmap(mb, new Rectangle(0, 0, m.Width, m.Height));
+                        var p = b.PointToScreen(new Point(0, b.Height));
+                        gr.DrawImage(mb, p.X - f.Left, p.Y - f.Top);
+                    }
+                bmp.Save(path, ImageFormat.Png);
+            }
+            Util.Log("Snapshot: " + text + " menu " + (m == null ? "didn't open" : "with " + m.Items.Count + " items"));
             if (m != null) m.Close();
             Wait(300);
         }

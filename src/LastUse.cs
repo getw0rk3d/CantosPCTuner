@@ -138,19 +138,19 @@ namespace PCTuner
                             }
             }
             catch { }
-            Apply(progs, Read(), other, auto);
+            Apply(progs, Read(), other, auto, Played.All());
         }
 
         // When each program was last opened, from the records: its own files (by folder or by its icon's file), a
         // shortcut to it or named like it, or an app id with a word of its name (Chrome → Google Chrome); plus the
         // other signs of use. A program with a file that starts by itself is marked, never "not opened".
-        public static void Apply(List<InstalledProgram> progs, List<Run> runs, List<Use> other, List<string> auto)
+        public static void Apply(List<InstalledProgram> progs, List<Run> runs, List<Use> other, List<string> auto, Dictionary<string, DateTime> played = null)
         {
             var ids = runs.Where(r => r.Path == null && r.Name.IndexOf('\\') < 0)
                           .Select(r => new { r, words = new HashSet<string>(Words(r.Name.Replace("!", "."))) }).ToList();
             foreach (var p in progs)
             {
-                p.LastOpened = null; p.Opens = 0; p.StartsItself = false;
+                p.LastOpened = null; p.Opens = 0; p.StartsItself = false; p.PlayedIn = null;
                 string loc = Programs.ValidLocation(p.InstallLocation) ?? Programs.GuessLocation(p);
                 p.Launcher = ByLauncher(p, loc);
                 string icon = Winget.IconExe(p.DisplayIcon);
@@ -161,9 +161,13 @@ namespace PCTuner
                 Action<DateTime, int> seen = (t, n) =>
                 {
                     if (p.Launcher && t < cut) return;
-                    if (!p.LastOpened.HasValue || t > p.LastOpened.Value) p.LastOpened = t;
+                    if (!p.LastOpened.HasValue || t > p.LastOpened.Value) { p.LastOpened = t; p.PlayedIn = null; }   // newer than the launcher's date
                     p.Opens += Math.Max(0, n);
                 };
+                // The launcher's own record of the last play (Steam, Battle.net) counts however old it is.
+                string launcher, key = Played.Key(p, out launcher);
+                DateTime last;
+                if (played != null && key != null && played.TryGetValue(key, out last)) { p.LastOpened = last; p.PlayedIn = launcher; }
                 foreach (var r in runs)
                 {
                     if (r.Path == null || p.Launcher) continue;
@@ -182,12 +186,13 @@ namespace PCTuner
         }
 
         // Listed under "Not opened in 6 months": a record older than that, installed (or reinstalled) before then,
-        // and nothing of it starts by itself. No record never counts.
+        // and nothing of it starts by itself. No record never counts. A launcher's game only with the launcher's own
+        // record; launchers rewrite its uninstall entry at every update, so only a real install date says it's new.
         public static bool NotIn6Months(InstalledProgram p)
         {
             var cut = DateTime.Now.AddMonths(-6);
-            var since = p.Installed ?? p.KeyTime;
-            return p.LastOpened.HasValue && p.LastOpened.Value < cut && !p.StartsItself && !p.Launcher && !Part.IsMatch(p.Name ?? "") && (!since.HasValue || since.Value < cut);
+            var since = p.PlayedIn != null ? p.Installed : p.Installed ?? p.KeyTime;
+            return p.LastOpened.HasValue && p.LastOpened.Value < cut && !p.StartsItself && (!p.Launcher || p.PlayedIn != null) && !Part.IsMatch(p.Name ?? "") && (!since.HasValue || since.Value < cut);
         }
     }
 }

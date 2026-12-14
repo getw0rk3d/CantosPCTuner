@@ -58,7 +58,7 @@ namespace PCTuner
             Ui.Col(gInst, "Version", 12);
             var sz = Ui.Tip(Ui.Col(gInst, "Size", 10), "The size the program tells Windows. Some don't say (—)."); sz.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             Ui.Col(gInst, "Installed", 11, "yyyy-MM-dd");
-            Ui.Tip(Ui.Col(gInst, "Last opened", 11, "yyyy-MM-dd"), "When Windows last saw it opened from Start, the taskbar or the desktop. — means no record: it may be started another way (by a launcher, a service or another program), or not at all.");
+            Ui.Tip(Ui.Col(gInst, "Last opened", 11, "yyyy-MM-dd"), "When Windows last saw it opened from Start, the taskbar or the desktop; for Steam and Battle.net games, when you last played them there. — means no record: it may be started another way (by a launcher, a service or another program), or not at all.");
             Ui.Tip(Ui.Tr(Ui.Col(gInst, "Type", 11)), "64-bit or 32-bit: installed for everyone on this PC. Your account: installed only for you.");
             Lookup.Attach(gInst, r => { var p = r.Tag as InstalledProgram; return p == null ? null : new Lookup.Item { Name = p.Name, Path = Programs.ValidLocation(p.InstallLocation), Hint = Lookup.Clean(p.Publisher) }; });
             gInst.CellDoubleClick += async (s, e) => { if (e.RowIndex >= 0 && e.ColumnIndex > 0) await Run("Uninstalling…", Uninstall); };
@@ -68,7 +68,8 @@ namespace PCTuner
                 var p = Ui.Selected<InstalledProgram>(gInst).FirstOrDefault();
                 if (p == null) return;
                 var with = Programs.Together(p, programs);
-                string opened = p.LastOpened.HasValue ? " " + L.F("Last opened {0}.", p.LastOpened.Value.ToString("d", L.Culture)) : "";
+                string opened = !p.LastOpened.HasValue ? "" : p.PlayedIn != null ? " " + L.F("Last played {0} (from {1}).", p.LastOpened.Value.ToString("d", L.Culture), p.PlayedIn)
+                              : " " + L.F("Last opened {0}.", p.LastOpened.Value.ToString("d", L.Culture));
                 if (p.StartsItself) opened += " " + L.T("Part of it starts by itself with Windows.");
                 else if (p.Launcher && !p.LastOpened.HasValue) opened += " " + L.T("A launcher opens it (Steam, Epic, Battle.net…): check when you last played it there.");
                 SetStatus(with.Count == 0 ? (p.KeyTime.HasValue ? L.F("{0}: installed or last updated {1}.", p.Name, p.KeyTime.Value.ToString("g", L.Culture)) + opened : opened.Trim())
@@ -181,7 +182,7 @@ namespace PCTuner
             long bytes = old.Where(p => p.SizeBytes > 0).Sum(p => p.SizeBytes);
             SetStatus(trackingOff ? L.T("Windows isn't recording which programs you open, so dates stop at when that was turned off. Turn it on in Settings → Privacy & security → General: \"Let Windows improve Start and search results by tracking app launches\".")
                 : old.Count == 0 ? L.T("Every program with a record was opened in the last 6 months.")
-                : L.F("{0} not opened in 6 months (about {1}). Games a launcher opens and programs that start by themselves aren't listed.", Util.Plural(old.Count, "program", "programs"), Util.Size(bytes)));
+                : L.F("{0} not opened in 6 months (about {1}). Not listed: apps that start by themselves, games with no play date.", Util.Plural(old.Count, "program", "programs"), Util.Size(bytes)));
         }
 
         InstalledProgram Pick()

@@ -47,6 +47,19 @@ namespace PCTuner
         public override string ToString() { return V < 0 ? "—" : Util.Size(V); }
     }
 
+    // Bytes per second, shown like Task Manager's Disk column ("0 MB/s", "0.1 MB/s", "12.4 MB/s"); sorts by the number.
+    class Rate : IComparable
+    {
+        public readonly double V;
+        public Rate(double v) { V = v; }
+        public int CompareTo(object o) { var r = o as Rate; return r == null ? 1 : V.CompareTo(r.V); }
+        public override string ToString()
+        {
+            double mb = V / 1048576;
+            return L.F("{0} MB/s", V <= 0 ? "0" : mb < 0.1 ? (0.1).ToString("0.0", L.Culture) : mb.ToString(mb < 100 ? "0.0" : "0", L.Culture));
+        }
+    }
+
     // A grid cell that shows text but sorts by a number (start-up impact: High > Medium > Low).
     class Rank : IComparable
     {

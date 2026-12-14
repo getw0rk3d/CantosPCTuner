@@ -238,6 +238,7 @@ namespace PCTuner
         public void Open(Finding f)
         {
             if (f == null || f.Page == null) return;
+            if (f.Page == "dialog:sleep") { Go("repair"); SleepDialog.Open(this); return; }   // a window of its own, opened from Repair
             Go(f.Page.Contains(":") ? f.Page : f.Page + ":0", f.Item);
         }
 

@@ -98,10 +98,13 @@ namespace PCTuner
                     case "startup": err = UndoStartupToggle(e.UndoData); break;
                     case "startup-run": err = UndoStartupRun(e.UndoData); break;
                     case "startup-task": err = UndoStartupTask(e.UndoData); break;
+                    case "startup-later": err = Later.Undo(e.UndoData); break;
                     case "service": err = Background.UndoService(e.UndoData); break;
                     case "ctx": err = Background.UndoCtx(e.UndoData); break;
                     case "wu-pause": err = WinUpdate.Restore(e.UndoData); break;
                     case "dns": err = Dns.Restore(e.UndoData); break;
+                    case "wake-device": err = Sleep.UndoDevice(e.UndoData); break;
+                    case "wake-timers": err = Sleep.UndoTimers(e.UndoData); break;
                     case "recycle": Util.Open("shell:RecycleBinFolder"); return "OPENED";
                     default: err = "Unknown kind of change."; break;
                 }
@@ -136,6 +139,8 @@ namespace PCTuner
         {
             return string.Join("|", i.Kind, ((int)i.Hive).ToString(), i.ApprovedSub ?? "", i.ApprovedName ?? "", i.TaskPath ?? "", i.Name ?? "", wasEnabled ? "1" : "0");
         }
+
+        internal static string UndoStartupToggleData(string data) { return UndoStartupToggle(data); }
 
         static string UndoStartupToggle(string data)
         {

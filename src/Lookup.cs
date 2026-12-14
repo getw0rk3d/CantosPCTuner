@@ -138,7 +138,7 @@ namespace PCTuner
             try { exists = !string.IsNullOrEmpty(it.Path) && (File.Exists(it.Path) || Directory.Exists(it.Path)); } catch { }
             string name = Clean(it.Name) ?? term;
             if (term == null && !exists) return null;
-            var m = new ContextMenuStrip { ShowImageMargin = false, Font = Theme.Base, BackColor = Theme.Panel2, ForeColor = Theme.Text, Renderer = new ToolStripProfessionalRenderer(new Colors()) };
+            var m = NewMenu();
             if (term != null) Add(m, L.F("Search online: what is {0}?", term.Length > 48 ? term.Substring(0, 47) + "…" : term), () => Search(it), true);
             if (exists)
             {
@@ -151,7 +151,13 @@ namespace PCTuner
             return m;
         }
 
-        static void Add(ContextMenuStrip m, string text, Action act, bool bold)
+        // The app's menu look, for other pop-up menus too.
+        internal static ContextMenuStrip NewMenu()
+        {
+            return new ContextMenuStrip { ShowImageMargin = false, Font = Theme.Base, BackColor = Theme.Panel2, ForeColor = Theme.Text, Renderer = new ToolStripProfessionalRenderer(new Colors()) };
+        }
+
+        internal static void Add(ContextMenuStrip m, string text, Action act, bool bold)
         {
             var i = new ToolStripMenuItem(text) { ForeColor = Theme.Text, Padding = new Padding(Ui.S(4), Ui.S(3), Ui.S(4), Ui.S(3)) };
             if (bold) i.Font = Theme.Bold;

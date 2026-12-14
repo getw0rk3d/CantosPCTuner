@@ -642,6 +642,96 @@ namespace PCTuner
                           grp != null && grp.CanEnd && wrong == 1 && aliveAfterWrong && right == 0 && ended);
                 }
 
+                // 46. Running now's disk figures: Windows' process list says what this program read and wrote, matching the
+                //     documented per-process counter before and after (4 MB written and read back in between).
+                var io1 = Running.OwnIo();
+                string ioFile = Path.Combine(data, "io-test.bin");
+                File.WriteAllBytes(ioFile, new byte[4 * 1048576]);
+                File.ReadAllBytes(ioFile);
+                var mine = Running.Snapshot().FirstOrDefault(p => p.Pid == System.Diagnostics.Process.GetCurrentProcess().Id);
+                var io2 = Running.OwnIo();
+                Check("running now disk: read " + (mine == null ? -1 : mine.IoRead) + " between " + io1[0] + " and " + io2[0] + ", written " + (mine == null ? -1 : mine.IoWrite) + " between " + io1[1] + " and " + io2[1]
+                      + ", shown as " + new Rate(1.5 * 1048576) + " / " + new Rate(1000) + " / " + new Rate(0),
+                      mine != null && io1 != null && io2 != null && mine.IoRead >= io1[0] && mine.IoRead <= io2[0] && mine.IoWrite >= io1[1] + 4 * 1048576 && mine.IoWrite <= io2[1]
+                      && new Rate(1.5 * 1048576).ToString() == L.F("{0} MB/s", (1.5).ToString("0.0", L.Culture)) && new Rate(0).ToString() == L.F("{0} MB/s", "0"));
+
+                // 47. Sleep and wake: Windows' wake events from samples (power button, network card, timer, unknown), device kinds,
+                //     and the wake timer setting from powercfg's answer. Nothing is changed.
+                Func<string, string, int, string, string, string> wx = (sl, wk, type, text, ctx) =>
+                    "<Event><EventData><Data Name='SleepTime'>" + sl + "</Data><Data Name='WakeTime'>" + wk + "</Data><Data Name='WakeSourceType'>" + type +
+                    "</Data><Data Name='WakeSourceText'>" + text + "</Data><Data Name='WakeTimerOwner'></Data><Data Name='WakeTimerContext'>" + ctx + "</Data></Event>";
+                string wokeAt = DateTime.UtcNow.AddHours(-1).ToString("o"), sleptAt = DateTime.UtcNow.AddHours(-3).ToString("o");
+                var wk1 = Sleep.FromXml(wx(sleptAt, wokeAt, 1, "", ""));
+                var wk2 = Sleep.FromXml(wx(sleptAt, wokeAt, 5, "Realtek PCIe 2.5GbE Family Controller", ""));
+                var wk3 = Sleep.FromXml(wx(sleptAt, wokeAt, 3, "", "Windows will execute &apos;NT TASK\\Microsoft\\Windows\\UpdateOrchestrator\\Reboot&apos; scheduled task"));
+                var wk4 = Sleep.FromXml(wx(sleptAt, wokeAt, 0, "", ""));
+                var wk5 = Sleep.FromXml(wx(sleptAt, wokeAt, 5, "HID Keyboard Device (002)", ""));
+                var wkAll = new List<WakeEvent> { wk1, wk2, wk3, wk4, wk5 };
+                string wsum = Sleep.ByItselfSummary(wkAll, 7);
+                var tm = Sleep.ParseTimers("Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\r\n  Possible Setting Index: 000\r\n  Current AC Power Setting Index: 0x00000001\r\n  Current DC Power Setting Index: 0x00000002\r\n");
+                Check("sleep and wake: " + wk1.Who + " / " + wk2.Who + " / " + wk3.Who + " (" + wk3.Detail + ") / " + wk4.Who + " / " + wk5.Who + "; " + wsum + "; timers " + (tm == null ? "null" : tm[0] + "/" + tm[1]),
+                      wk1.Who == "Power button" && !wk1.ByItself && wk2.Who == "Network card" && wk2.ByItself && wk3.Who == "Wake timer" && wk3.ByItself && wk3.Detail.Contains("'NT TASK")
+                      && !wk4.ByItself && wk5.Who == "Keyboard or mouse" && !wk5.ByItself && Math.Abs((wk1.Woke - wk1.Slept).TotalHours - 2) < 0.01
+                      && wsum != null && wsum.Contains("2") && !wsum.Contains("unknown") && tm != null && tm[0] == 1 && tm[1] == 2 && Sleep.ParseTimers("no numbers") == null
+                      && Sleep.DeviceKind("Intel(R) USB 3.1 eXtensible Host Controller - 1.10 (Microsoft)") == "USB controller" && Sleep.DeviceKind("Infrared receiver") == "Device"
+                      && Sleep.DeviceKind("ACPI Wake Alarm") == "Wake alarm" && Sleep.DeviceKind("Controlador de red Realtek") == "Network card");
+
+                // 48. Launcher play dates: Steam's account file (a game's entry with other blocks inside it), its install
+                //     record (0 = never played), library folders, Battle.net's per-game date (nothing else read), which
+                //     program is which game, and "not opened in 6 months" for a game only with a launcher's record.
+                long oldUnix = (long)(DateTime.UtcNow.AddMonths(-9) - new DateTime(1970, 1, 1)).TotalSeconds, newUnix = (long)(DateTime.UtcNow.AddDays(-3) - new DateTime(1970, 1, 1)).TotalSeconds;
+                string vdf = "\"UserLocalConfigStore\"\n{\n\t\"Software\"\n\t{\n\t\t\"Valve\"\n\t\t{\n\t\t\t\"Steam\"\n\t\t\t{\n\t\t\t\t\"apps\"\n\t\t\t\t{\n"
+                           + "\t\t\t\t\t\"1240440\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"cloud\"\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\"last_sync_state\"\t\t\"synchronized\"\n\t\t\t\t\t\t}\n\t\t\t\t\t\t\"LastPlayed\"\t\t\"" + oldUnix + "\"\n\t\t\t\t\t\t\"Playtime\"\t\t\"500\"\n\t\t\t\t\t}\n"
+                           + "\t\t\t\t\t\"999\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"LastPlayed\"\t\t\"" + newUnix + "\"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\t\"LastPlayed\"\t\t\"" + newUnix + "\"\n\t\t\t}\n\t\t}\n\t}\n}\n";
+                var lc = Played.FromLocalConfig(vdf);
+                var acf1 = Played.FromManifest("\"AppState\"\n{\n\t\"appid\"\t\t\"2437170\"\n\t\"name\"\t\t\"Game\"\n\t\"LastPlayed\"\t\t\"0\"\n}");
+                var acf2 = Played.FromManifest("\"AppState\"\n{\n\t\"appid\"\t\t\"386360\"\n\t\"LastPlayed\"\t\t\"" + oldUnix + "\"\n}");
+                var libsFound = Played.Libraries("\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\SteamLibrary\"\n\t}\n}");
+                var bn = Played.FromBattleNet("{\"Client\":{\"SavedAccountNames\":\"someone@example.com\"},\"Games\":{\"battle_net\":{},\"auks\":{\"LastActioned\":\"" + newUnix + "\",\"LastPlayed\":\"" + oldUnix + "\"},\"zeus\":{\"LastPlayed\":\"0\"}}}");
+                string pf86 = Path.Combine(data, "Program Files (x86)");
+                Func<string, string, string, InstalledProgram> game = (nm, unStr, loc) => { Directory.CreateDirectory(loc); return new InstalledProgram { Name = nm, UninstallString = unStr, InstallLocation = loc, Publisher = "Game Maker", KeyTime = DateTime.Now.AddDays(-2) }; };
+                var gSteam = game("Old Steam Game", "\"" + pf86 + "\\Steam\\steam.exe\" steam://uninstall/1240440", Path.Combine(pf86, "Steam\\steamapps\\common\\Old Steam Game"));
+                var gNew = game("New Steam Game", "\"" + pf86 + "\\Steam\\steam.exe\" steam://uninstall/999", Path.Combine(pf86, "Steam\\steamapps\\common\\New Steam Game"));
+                var gBnet = game("Big Shooter", "\"" + pf86 + "\\Battle.net\\Blizzard Uninstaller.exe\" --lang=enUS --uid=auks --displayname=\"Big Shooter\"", Path.Combine(pf86, "Big Shooter"));
+                var gEpic = game("Epic Game", "\"" + pf86 + "\\Epic Games\\Launcher\\uninstall.exe\" Epic Game", Path.Combine(pf86, "Epic Games\\Epic Game"));
+                var gBnetApp = game("Battle.net", "\"" + pf86 + "\\Battle.net\\Battle.net Uninstaller.exe\" --lang=enUS --uid=battle.net --displayname=\"Battle.net\"", Path.Combine(pf86, "Battle.net"));
+                var games = new List<InstalledProgram> { gSteam, gNew, gBnet, gEpic, gBnetApp };
+                var playedAll = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+                foreach (var kv in lc) playedAll["steam:" + kv.Key] = kv.Value;
+                foreach (var kv in bn) playedAll[kv.Key] = kv.Value;
+                LastUse.Apply(games, new List<LastUse.Run>(), new List<LastUse.Use>(), new List<string>(), playedAll);
+                string lnch;
+                Check("launcher play dates: account file " + string.Join(",", lc.Keys) + ", install records " + (acf1 == null ? "none" : acf1.Item1) + "/" + (acf2 == null ? "none" : acf2.Item1)
+                      + ", libraries " + string.Join(" + ", libsFound) + ", Battle.net " + string.Join(",", bn.Keys) + "; not opened in 6 months: "
+                      + string.Join(", ", games.Where(LastUse.NotIn6Months).Select(g => g.Name + " (" + g.PlayedIn + ")")),
+                      lc.Count == 2 && lc.ContainsKey("1240440") && Math.Abs((lc["1240440"] - DateTime.Now.AddMonths(-9)).TotalDays) < 1 && acf1 == null && acf2 != null && acf2.Item1 == "386360"
+                      && libsFound.Count == 2 && libsFound[1] == "D:\\SteamLibrary" && bn.Count == 1 && bn.ContainsKey("bnet:auks")
+                      && Played.Key(gBnetApp, out lnch) == null && Played.Key(gBnet, out lnch) == "bnet:auks" && lnch == "Battle.net"
+                      && gSteam.Launcher && gSteam.PlayedIn == "Steam" && LastUse.NotIn6Months(gSteam) && !LastUse.NotIn6Months(gNew) && LastUse.NotIn6Months(gBnet)
+                      && gEpic.Launcher && !gEpic.LastOpened.HasValue && !LastUse.NotIn6Months(gEpic) && !LastUse.NotIn6Months(gBnetApp));
+
+                // 49. Start later: the task for a registry entry (its own arguments, & escaped), an all-users entry (every
+                //     user's sign-in) and a Start-up folder shortcut; Task Scheduler checks each without registering it
+                //     (validate only), and afterwards no such task exists. The name reads laterName as the app and the delay.
+                string meSid = System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
+                var stRun = new StartupItem { Name = "Chat & Talk", Kind = "Run", Hive = Microsoft.Win32.RegistryHive.CurrentUser, Enabled = true,
+                                              Command = "\"C:\\Users\\Someone\\AppData\\Local\\Chat\\Update.exe\" --processStart \"Chat.exe\" --a=1&b=2" };
+                var stAll = new StartupItem { Name = "Cloud Drive", Kind = "Run", Hive = Microsoft.Win32.RegistryHive.LocalMachine, Enabled = true, Command = "C:\\Program Files\\Cloud\\cloud.exe /background" };
+                var stLnk = new StartupItem { Name = "Notes", Kind = "Folder", Hive = Microsoft.Win32.RegistryHive.CurrentUser, Enabled = true, FilePath = "C:\\Users\\Someone\\Start Menu\\Programs\\Startup\\Notes.lnk", Command = "C:\\Notes\\notes.exe" };
+                string xRun = Later.Xml(stRun, 60, meSid), xAll = Later.Xml(stAll, 120, meSid), xLnk = Later.Xml(stLnk, 30, meSid);
+                string nRun = Later.TaskName(stRun.Name, 60);
+                string vRun = Later.Validate(nRun, xRun), vAll = Later.Validate(Later.TaskName(stAll.Name, 120), xAll), vLnk = Later.Validate(Later.TaskName(stLnk.Name, 30), xLnk);
+                var laterName = Later.Parse(nRun);
+                bool notMade = Util.Run(Util.Sys("schtasks.exe"), "/Query /TN \"\\" + nRun + "\"", 30000).Code != 0;
+                Check("start later: task check " + (vRun ?? "OK") + " / all users " + (vAll ?? "OK") + " / shortcut " + (vLnk ?? "OK") + "; name " + nRun + " reads back as " + (laterName == null ? "?" : laterName.Item1 + ", " + laterName.Item2 + " s")
+                      + "; registered afterwards: " + (notMade ? "no" : "YES") + "; turned-off entry: " + Later.Check(new StartupItem { Name = "X", Kind = "Run", Enabled = false, Command = "x.exe" }),
+                      vRun == null && vLnk == null && (vAll == null || !Util.IsAdmin) && notMade && laterName != null && laterName.Item1 == "Chat & Talk" && laterName.Item2 == 60
+                      && xRun.Contains("<Delay>PT60S</Delay>") && xRun.Contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>") && xRun.Contains("<UserId>" + meSid + "</UserId>")
+                      && xRun.Contains("<Arguments>--processStart &quot;Chat.exe&quot; --a=1&amp;b=2</Arguments>") && xRun.Contains("<WorkingDirectory>C:\\Users\\Someone\\AppData\\Local\\Chat</WorkingDirectory>")
+                      && xAll.Contains("<GroupId>S-1-5-32-545</GroupId>") && !xAll.Contains("<UserId>") && xAll.Contains("<Arguments>/background</Arguments>")
+                      && xLnk.Contains("explorer.exe</Command>") && xLnk.Contains("Notes.lnk&quot;</Arguments>") && Later.Parse("Some other task") == null
+                      && Later.Check(new StartupItem { Name = "X", Kind = "Run", Enabled = false, Command = "x.exe" }) != null && Later.Check(new StartupItem { Name = "T", Kind = "Task", Enabled = true }) != null);
+
                 // 8. The update check reads the newest GitHub release (read-only; skipped offline).
                 if (Net.Online())
                 {
