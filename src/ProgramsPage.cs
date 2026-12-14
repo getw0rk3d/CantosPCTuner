@@ -35,7 +35,7 @@ namespace PCTuner
             barI.Controls.Add(search);
             Act(barI, "Uninstall", Uninstall, true, "Uninstalling…");
             Act(barI, "Uninstall ticked", UninstallTicked, false, "Uninstalling…");
-            Act(barI, "Force remove", ForceRemove, false, "Force removing…");
+            Ui.Advanced(Act(barI, "Force remove", ForceRemove, false, "Force removing…"));
             Act(barI, "Refresh", LoadInst, false, "Reading installed programs…");
             recent = Ui.Chk("Installed in the last 30 days");
             recent.CheckedChanged += (s, e) => FillInst();
@@ -52,9 +52,9 @@ namespace PCTuner
             Ui.Col(gInst, "Name", 32);
             Ui.Col(gInst, "Publisher", 21);
             Ui.Col(gInst, "Version", 13);
-            var sz = Ui.Col(gInst, "Size", 10); sz.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+            var sz = Ui.Tip(Ui.Col(gInst, "Size", 10), "The size the program tells Windows. Some don't say (—)."); sz.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             Ui.Col(gInst, "Installed", 11, "yyyy-MM-dd");
-            Ui.Tr(Ui.Col(gInst, "Type", 13));
+            Ui.Tip(Ui.Tr(Ui.Col(gInst, "Type", 13)), "64-bit or 32-bit: installed for everyone on this PC. Your account: installed only for you.");
             Lookup.Attach(gInst, r => { var p = r.Tag as InstalledProgram; return p == null ? null : new Lookup.Item { Name = p.Name, Path = Programs.ValidLocation(p.InstallLocation), Hint = Lookup.Clean(p.Publisher) }; });
             gInst.CellDoubleClick += async (s, e) => { if (e.RowIndex >= 0 && e.ColumnIndex > 0) await Run("Uninstalling…", Uninstall); };
             gInst.SelectionChanged += (s, e) =>

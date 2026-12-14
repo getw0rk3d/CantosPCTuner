@@ -29,10 +29,10 @@ namespace PCTuner
             Act(bar, "Refresh", LoadSvc, false, "Reading services…");
             gSvc = Ui.Grid();
             Ui.Tr(Ui.Col(gSvc, "Status", L.Es ? 13 : 9));
-            Ui.Tr(Ui.Col(gSvc, "Starts", L.Es ? 21 : 14));
+            Ui.Tip(Ui.Tr(Ui.Col(gSvc, "Starts", L.Es ? 21 : 14)), "With Windows: starts at every boot. When needed: only when a program asks for it. Off: never.");
             Ui.Col(gSvc, "Name", L.Es ? 23 : 26);
             Ui.Col(gSvc, "Publisher", 18);
-            Ui.Tr(Ui.Col(gSvc, "Kind", L.Es ? 12 : 9));
+            Ui.Tip(Ui.Tr(Ui.Col(gSvc, "Kind", L.Es ? 12 : 9)), "Security (antivirus, firewall, VPN) and Hardware (sound, graphics, touchpad): leave these alone. Updater: usually fine set to When needed.");
             Ui.Col(gSvc, "What it does", L.Es ? 32 : 40);
             Lookup.Attach(gSvc, 2, -1, L.T("Windows service"));
             var hint = Ui.Hint("Other companies' background services (Windows' own aren't listed). \"Start only when needed\" is the safe choice: the service still starts when its program asks for it. Leave audio, graphics, touchpad, VPN and antivirus services as they are. Changes take effect at the next restart and can be undone in History.");
@@ -187,7 +187,7 @@ namespace PCTuner
             gMenu = Ui.Grid();
             Ui.Tr(Ui.Col(gMenu, "Status", 11));
             Ui.Col(gMenu, "Entry", 24);
-            Ui.Col(gMenu, "Shows on", 20);
+            Ui.Tip(Ui.Col(gMenu, "Shows on", 20), "Where the entry appears when you right-click: files, folders, the desktop or a drive.");
             Ui.Col(gMenu, "Publisher", 16);
             Ui.Tr(Ui.Col(gMenu, "Kind", 10));
             Ui.Col(gMenu, "File", 40);

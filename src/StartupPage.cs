@@ -22,7 +22,7 @@ namespace PCTuner
             var bar0 = Ui.Toolbar();
             Act(bar0, "Turn off", () => Toggle(false), true, "Turning off…");
             Act(bar0, "Turn on", () => Toggle(true), false, "Turning on…");
-            Act(bar0, "Delete entry", Delete, false, "Deleting…");
+            Ui.Advanced(Act(bar0, "Delete entry", Delete, false, "Deleting…"));
             Act(bar0, "Refresh", Reload, false, "Reading start-up apps…");
             bar0.Controls.Add(Ui.Btn("Start-up times", (s, e) => BootHistoryDialog.Open(this)));
             bar0.Controls.Add(Ui.Btn("Open file location", (s, e) =>
@@ -34,19 +34,19 @@ namespace PCTuner
             }));
 
             grid = Ui.Grid();
-            Ui.Col(grid, "Status", 8);
-            Ui.Col(grid, "Start-up impact", 13);
+            Ui.Col(grid, "Status", L.Es ? 13 : 8);
+            Ui.Tip(Ui.Col(grid, "Start-up impact", 13), "How much it slows down signing in, measured the way Task Manager does: High = more than 1 second of processor time or 3 MB read from the disk. Needs administrator.");
             Ui.Col(grid, "Name", 22);
             Ui.Col(grid, "Publisher", 18);
-            Ui.Tr(Ui.Col(grid, "Starts from", 16));
+            Ui.Tip(Ui.Tr(Ui.Col(grid, "Starts from", 16)), "Where Windows finds it: a registry entry (for everyone or just your account), a Start-up folder, or a scheduled task.");
             Ui.Col(grid, "Command", 50);
             Lookup.Attach(grid, 2, 5, null, 3);
             var hint = Ui.Hint("Turning an app off works like Task Manager's Startup tab and can be undone. Keep antivirus, audio and touchpad tools, and anything you want running as soon as you sign in.");
             Ui.Layout(p0, grid, bar0, hint);
             tabs.Add("Start-up apps", p0);
-            tabs.Add("Background services", BuildServices());
-            tabs.Add("Scheduled tasks", BuildTasks());
-            tabs.Add("Right-click menu", BuildMenu());
+            tabs.Add("Background services", BuildServices(), true);
+            tabs.Add("Scheduled tasks", BuildTasks(), true);
+            tabs.Add("Right-click menu", BuildMenu(), true);
             tabs.Changed += i =>
             {
                 if (Busy) return;

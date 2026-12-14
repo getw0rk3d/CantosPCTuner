@@ -178,10 +178,10 @@ namespace PCTuner
             Ui.Col(gHealth, "Type", 12);
             var sz = Ui.Col(gHealth, "Size", 9); sz.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             Ui.Tr(Ui.Col(gHealth, "Health", 10));
-            var w = Ui.Col(gHealth, "Wear", 7); w.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
-            var t = Ui.Col(gHealth, "Temperature", 11); t.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
-            Ui.Col(gHealth, "Powered on", L.Es ? 21 : 17);
-            Ui.Col(gHealth, "Errors", 8);
+            var w = Ui.Tip(Ui.Col(gHealth, "Wear", 7), "How much of an SSD's rated life is used up. 100% means it reached its rating; most drives keep working well past it."); w.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+            var t = Ui.Tip(Ui.Col(gHealth, "Temperature", 11), "Now, and the highest the drive allows. Under 50 °C is comfortable; most SSDs slow down above 70 °C."); t.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+            Ui.Tip(Ui.Col(gHealth, "Powered on", L.Es ? 21 : 17), "How long the drive has been running in total, as it counts it.");
+            Ui.Tip(Ui.Col(gHealth, "Errors", 8), "Read and write errors the drive couldn't correct. Anything above 0 is a reason to back up.");
             Ui.Col(gHealth, "Change over time", L.Es ? 28 : 32);
             var hint = Ui.Hint("Wear is how much of an SSD's rated writing life is used up; most drives work well past 100%, but plan a replacement by then. Each check is saved, so the change over time shows here.");
             Ui.Layout(p, gHealth, bar, hint);

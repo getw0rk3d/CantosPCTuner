@@ -216,6 +216,7 @@ namespace PCTuner
             g.AlternatingRowsDefaultCellStyle.BackColor = Theme.PanelAlt;
             g.RowTemplate.Height = S(30);
             typeof(DataGridView).GetProperty("DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(g, true, null);
+            foreach (Control sb in g.Controls) if (sb is ScrollBar) DarkScroll(sb);   // its own scroll bars stayed white in dark mode
             g.CurrentCellDirtyStateChanged += (s, e) =>
             {
                 if (g.IsCurrentCellDirty && g.CurrentCell is DataGridViewCheckBoxCell) g.CommitEdit(DataGridViewDataErrorContexts.Commit);
@@ -240,6 +241,33 @@ namespace PCTuner
             return g;
         }
 
+        // ---- Simple mode (Settings → Look): tools that change Windows deeply are hidden ----
+        static readonly HashSet<Control> advanced = new HashSet<Control>();   // hidden in Simple mode
+        static readonly HashSet<Control> areas = new HashSet<Control>();      // advanced tabs: their button and what's on them
+
+        // Marks a tool (a button, a card) as advanced: hidden while Simple mode is on.
+        public static T Advanced<T>(T c) where T : Control { advanced.Add(c); if (Settings.Simple) c.Visible = false; return c; }
+        public static void AdvancedArea(Control c) { areas.Add(c); }
+
+        // Shows or hides every advanced tool at once (Settings → Look changes it straight away).
+        public static void ApplySimple()
+        {
+            bool hide = Settings.Simple;
+            foreach (var c in advanced) c.Visible = !hide;
+            foreach (var t in TabStrip.All) t.RefreshButtons();
+        }
+
+        // Hidden right now because it, or something it sits in, is an advanced tool (Find a tool leaves these out).
+        public static bool HiddenBySimple(Control c)
+        {
+            if (!Settings.Simple) return false;
+            for (var p = c; p != null; p = p.Parent) if (advanced.Contains(p) || areas.Contains(p)) return true;
+            return false;
+        }
+
+        // What a column means, shown when the mouse rests on its header.
+        public static T Tip<T>(T c, string tip) where T : DataGridViewColumn { c.ToolTipText = L.T(tip); return c; }
+
         // A column whose text is translated as it's drawn (findings, notes, advice); names, paths and commands aren't.
         public static DataGridViewTextBoxColumn Tr(DataGridViewTextBoxColumn c) { c.Tag = "tr"; return c; }
 
@@ -251,6 +279,9 @@ namespace PCTuner
                 SortMode = DataGridViewColumnSortMode.Automatic, MinimumWidth = S(40)
             };
             if (format != null) c.DefaultCellStyle.Format = format;
+            // A date is never cut short ("2026-04…"): the column keeps room for the whole date.
+            if (format != null && format.StartsWith("yyyy"))
+                c.MinimumWidth = TextRenderer.MeasureText(new DateTime(2026, 12, 28, 23, 58, 0).ToString(format), Theme.Base).Width + S(16);
             g.Columns.Add(c);
             return c;
         }
@@ -297,6 +328,10 @@ namespace PCTuner
         {
             fill.Dock = DockStyle.Fill;
             host.Controls.Add(fill);
+            // A list with the right-click menu gets the details panel beside it (docked just behind the list,
+            // so the bars above and below keep the full width).
+            var pick = Lookup.PickerOf(fill as DataGridView);
+            if (pick != null) host.Controls.Add(new DetailsPane((DataGridView)fill, pick));
             for (int i = edges.Length - 1; i >= 0; i--) host.Controls.Add(edges[i]);
         }
 
@@ -468,6 +503,10 @@ namespace PCTuner
     {
         readonly List<Button> btns = new List<Button>();
         readonly List<Control> pages = new List<Control>();
+        readonly HashSet<int> adv = new HashSet<int>();
+        public static readonly List<TabStrip> All = new List<TabStrip>();
+        public IList<Button> Buttons { get { return btns; } }
+        public IList<Control> Pages { get { return pages; } }
         readonly Control host;
         public event Action<int> Changed;
         public int Index { get; private set; }
@@ -478,9 +517,11 @@ namespace PCTuner
             Dock = DockStyle.Top; AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
             WrapContents = true; BackColor = Theme.Bg; Padding = new Padding(0, 0, 0, Ui.S(6));
             host.Controls.Add(this);
+            All.Add(this);
         }
 
-        public void Add(string text, Control page)
+        // advanced: hidden in Simple mode, except while it's the open tab (a link from the Overview can still lead there).
+        public void Add(string text, Control page, bool advanced = false)
         {
             text = L.T(text);
             int idx = btns.Count;
@@ -492,11 +533,18 @@ namespace PCTuner
             b.Margin = new Padding(0, 0, Ui.S(4), Ui.S(4));
             btns.Add(b); pages.Add(page); Controls.Add(b);
             Ui.Style(b, idx == Index);
+            if (advanced) { adv.Add(idx); Ui.AdvancedArea(b); Ui.AdvancedArea(page); RefreshButtons(); }
+        }
+
+        public void RefreshButtons()
+        {
+            foreach (int i in adv) btns[i].Visible = !Settings.Simple || i == Index;
         }
 
         public void Select(int i)
         {
             Index = i;
+            RefreshButtons();
             for (int j = 0; j < pages.Count; j++) { pages[j].Visible = j == i; Ui.Style(btns[j], j == i); }
             if (Changed != null) Changed(i);
         }
@@ -514,6 +562,7 @@ namespace PCTuner
             BackColor = Theme.ConsoleBg; ForeColor = Theme.ConsoleText;
             Font = Theme.Mono; ReadOnly = true; BorderStyle = BorderStyle.None; WordWrap = true;
             ScrollBars = RichTextBoxScrollBars.Vertical; DetectUrls = false;
+            Ui.DarkScroll(this);
         }
 
         public void Line(string s, bool progress = false)

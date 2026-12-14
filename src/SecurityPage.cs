@@ -71,7 +71,7 @@ namespace PCTuner
             Ui.Col(gExt, "Extension", 28);
             Ui.Col(gExt, "Browser", 26);
             Ui.Tr(Ui.Col(gExt, "Where it's from", 32));
-            Ui.Tr(Ui.Col(gExt, "Can read", 14));
+            Ui.Tip(Ui.Tr(Ui.Col(gExt, "Can read", 14)), "Which websites the extension can see and change. All websites is normal for ad blockers and password managers, and a lot of trust for anything else.");
             Ui.Tr(Ui.Col(gExt, "Status", 8));
             Ui.Col(gExt, "Version", 10);
             Lookup.Attach(gExt, 1, -1, L.T("browser extension"));
@@ -100,7 +100,7 @@ namespace PCTuner
             Ui.Col(gUse, "App", 30);
             Ui.Tr(Ui.Col(gUse, "Used", 13));
             var lu = Ui.Tr(Ui.Col(gUse, "Last used", 16)); lu.SortMode = DataGridViewColumnSortMode.NotSortable;
-            Ui.Tr(Ui.Col(gUse, "Allowed", 10));
+            Ui.Tip(Ui.Tr(Ui.Col(gUse, "Allowed", 10)), "Whether Windows still lets it use the camera, microphone or location (Open privacy settings to change it).");
             Ui.Col(gUse, "Program file", 40);
             Lookup.Attach(gUse, 0, 4, null);
             var hint2 = Ui.Hint("Windows records every app that turns on the camera or microphone or asks where you are. Something you don't recognise, or \"In use now\" when you aren't on a call, is worth a look: block it in the privacy settings.");

@@ -14,6 +14,7 @@ namespace PCTuner
         public string Name, Desc, File, Args, Script, Launch, Confirm, After;
         public Encoding Enc;
         public bool Admin, RestorePointFirst;
+        public bool Advanced;   // hidden in Simple mode
         public Func<string> Custom;   // runs in-process and returns the text to show (records its own History)
         public Action<IWin32Window> Dialog;   // opens its own window
     }
@@ -36,13 +37,13 @@ namespace PCTuner
                 new Tool { Name = "Restore points", Desc = "See the restore points Windows has, delete old ones, or open System Restore to go back to one.", Dialog = RestorePointsDialog.Open, Admin = true },
                 new Tool { Name = "Check Windows files (SFC)", Desc = "Finds and repairs damaged or missing Windows system files. 5–15 minutes.", File = "sfc.exe", Args = "/scannow", Enc = Encoding.Unicode, Admin = true },
                 new Tool { Name = "Repair the Windows image (DISM)", Desc = "Repairs the store SFC fixes files from. Run it if SFC can't fix everything, then run SFC again. Needs internet; 10–20 minutes.", File = "dism.exe", Args = "/Online /Cleanup-Image /RestoreHealth", Admin = true },
-                new Tool { Name = "Clean up old Windows updates", Desc = "Removes replaced update files from the component store (WinSxS). Often frees several GB.", File = "dism.exe", Args = "/Online /Cleanup-Image /StartComponentCleanup", Admin = true },
+                new Tool { Advanced = true, Name = "Clean up old Windows updates", Desc = "Removes replaced update files from the component store (WinSxS). Often frees several GB.", File = "dism.exe", Args = "/Online /Cleanup-Image /StartComponentCleanup", Admin = true },
                 new Tool { Name = "Check drive C: for errors", Desc = "Scans the file system for errors while Windows runs (read-only scan).", File = "chkdsk.exe", Args = "C: /scan", Admin = true },
                 new Tool { Name = "Optimize drives", Desc = "Sends TRIM to SSDs and defragments hard drives — what Windows does weekly, now.", File = "defrag.exe", Args = "/C /O /H /U", Admin = true },
-                new Tool { Name = "Fix network problems", Desc = "Resets DNS, the IP address, Winsock and TCP/IP. Fixes most \"connected, no internet\" problems. Restart after.", File = "cmd.exe", Args = "/c ipconfig /flushdns & netsh winsock reset & netsh int ip reset & ipconfig /release & ipconfig /renew", Admin = true, RestorePointFirst = true,
+                new Tool { Advanced = true, Name = "Fix network problems", Desc = "Resets DNS, the IP address, Winsock and TCP/IP. Fixes most \"connected, no internet\" problems. Restart after.", File = "cmd.exe", Args = "/c ipconfig /flushdns & netsh winsock reset & netsh int ip reset & ipconfig /release & ipconfig /renew", Admin = true, RestorePointFirst = true,
                     Confirm = "Reset the network settings?\n\nThe internet drops for a moment while the address is renewed. Wi-Fi passwords and saved networks stay.\n\nIf this PC uses a fixed (static) IP address or custom DNS servers, write them down: you'll need to set them again.\n\nRestart the PC afterwards to finish.",
                     After = "Restart the PC to finish the network reset." },
-                new Tool { Name = "DNS server", Desc = "Switch to Cloudflare, Google or Quad9 when sites load slowly or fail to open, or back to automatic. History can undo it.", Dialog = DnsDialog.Open, Admin = true },
+                new Tool { Advanced = true, Name = "DNS server", Desc = "Switch to Cloudflare, Google or Quad9 when sites load slowly or fail to open, or back to automatic. History can undo it.", Dialog = DnsDialog.Open, Admin = true },
                 new Tool { Name = "Flush the DNS cache", Desc = "Fixes websites that won't load after a network or DNS change.", File = "ipconfig.exe", Args = "/flushdns" },
                 new Tool { Name = "Turn TRIM on for SSDs", Desc = "Only needed if the Overview says TRIM is off.", File = "fsutil.exe", Args = "behavior set DisableDeleteNotify 0", Admin = true },
                 new Tool { Name = "Check memory (RAM)", Desc = "Windows Memory Diagnostic. Asks to restart and tests RAM before Windows starts.", Launch = "mdsched.exe" },
@@ -53,6 +54,7 @@ namespace PCTuner
             };
 
             var cards = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Bg, WrapContents = true, Padding = new Padding(0, 0, 0, Ui.S(6)) };
+            Ui.DarkScroll(cards);
             foreach (var t in tools) cards.Controls.Add(Card(t));
             Ui.EvenCards(cards);
             console = new ConsoleBox(230);
@@ -73,6 +75,8 @@ namespace PCTuner
             if (t.Launch != null || t.Dialog != null) p.Controls.Add(b);
             if (t.Admin && !Util.IsAdmin) { var a = Ui.Lbl("needs administrator", Theme.Base, Theme.Warn); a.Location = new Point(Ui.S(110), Ui.S(92) + grow); a.Anchor = AnchorStyles.Left | AnchorStyles.Bottom; p.Controls.Add(a); }
             p.Controls.Add(name); p.Controls.Add(desc);
+            Finder.Name(p, t.Name, t.Desc);
+            if (t.Advanced) Ui.Advanced(p);
             return p;
         }
 

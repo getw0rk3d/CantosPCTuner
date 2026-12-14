@@ -69,7 +69,7 @@ namespace PCTuner
             gDirs.MultiSelect = false;
             Ui.Col(gDirs, "Folder (double-click to open)", 44);
             var s1 = Ui.Col(gDirs, "Size", 12); s1.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
-            var pc = Ui.Col(gDirs, "Share", 14); pc.DefaultCellStyle.Font = new Font("Segoe UI", 8f);
+            var pc = Ui.Tip(Ui.Col(gDirs, "Share", 14), "How much of the folder above this one it takes up."); pc.DefaultCellStyle.Font = new Font("Segoe UI", 8f);
             var fc = Ui.Col(gDirs, "Files", 10); fc.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             Lookup.Attach(gDirs, r => { var d = r.Tag as DirNode; return d == null ? null : new Lookup.Item { Path = d.Path, Hint = L.T("folder") }; });
             gDirs.CellDoubleClick += (s, e) =>
@@ -104,7 +104,7 @@ namespace PCTuner
             pMap.Resize += (s, e) => { if (pMap.Width > Ui.S(400)) split.SplitterDistance = (int)(pMap.Width * 0.52); };
             tabs.Add("Drive map", pMap);
             tabs.Add("Duplicates & old downloads", BuildDupes());
-            tabs.Add("Unlock & delete", BuildUnlock());
+            tabs.Add("Unlock & delete", BuildUnlock(), true);
             tabs.Add("Drive health", BuildHealth());
         }
 

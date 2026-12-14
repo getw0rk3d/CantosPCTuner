@@ -543,15 +543,27 @@ namespace PCTuner
                 string tail = L.Es ? " qué es" : " what is it";
                 var it1 = new Lookup.Item { Name = "SuperF4", Path = Lookup.PathIn("\"C:\\Users\\someone\\AppData\\Roaming\\SuperF4\\SuperF4.exe\" -tray"), Hint = "Some Maker" };
                 string q1 = Lookup.Query(it1), url1 = Lookup.SearchUrl(it1);
+                Settings.SearchEngine = "duckduckgo"; string urlDdg = Lookup.SearchUrl(it1);
+                Settings.SearchEngine = "nonsense"; string engBad = Settings.SearchEngine;
+                Settings.Set("searchEngine", null);
                 string q2 = Lookup.Query(new Lookup.Item { Path = "D:\\Games\\SteamLibrary\\" });
                 string q3 = Lookup.Query(new Lookup.Item { Name = "Corsair iCUE5 Software", Hint = "Corsair" });
                 string q4 = Lookup.Query(new Lookup.Item { Name = "  Battle.net ", Hint = "Blizzard Entertainment" });
                 Check("search online: " + q1 + " | " + q2 + " | " + q3 + " | " + q4,
                       it1.Path == "C:\\Users\\someone\\AppData\\Roaming\\SuperF4\\SuperF4.exe" &&
-                      q1 == "\"SuperF4.exe\" Some Maker" + tail && !url1.Contains("someone") && url1.StartsWith("https://www.google.com/search?q=") &&
+                      q1 == "\"SuperF4.exe\" Some Maker" + tail && !url1.Contains("someone") && url1.StartsWith("https://www.google.com/search?q=") && urlDdg == "https://duckduckgo.com/?q=" + url1.Substring(url1.IndexOf("?q=") + 3) && engBad == "google" &&
                       q2 == "\"SteamLibrary\"" + tail && q3 == "\"Corsair iCUE5 Software\"" + tail && q4 == "\"Battle.net\" Blizzard Entertainment" + tail &&
                       Lookup.PathIn("HKLM\\SOFTWARE\\Corsair") == null && Lookup.PathIn(L.T("Store app")) == null && Lookup.PathIn("") == null &&
                       Lookup.Query(new Lookup.Item { Path = "C:\\" }) == null && Lookup.Query(new Lookup.Item { Name = "—" }) == null);
+
+                // 39. Find a tool ignores case and accents; Simple mode hides an advanced tool and what's on it, and only while it's on.
+                var advHost = new System.Windows.Forms.Panel(); var advBtn = Ui.Advanced(new System.Windows.Forms.Button()); var advChild = new System.Windows.Forms.Label(); advBtn.Controls.Add(advChild); advHost.Controls.Add(advBtn);
+                bool simpleWas = Settings.Simple;
+                Settings.Simple = false; Ui.ApplySimple(); bool shownOff = !Ui.HiddenBySimple(advChild) && !Ui.HiddenBySimple(advHost);
+                Settings.Simple = true; Ui.ApplySimple(); bool hiddenOn = Ui.HiddenBySimple(advChild) && Ui.HiddenBySimple(advBtn) && !Ui.HiddenBySimple(advHost);
+                Settings.Simple = simpleWas; Ui.ApplySimple();
+                string fold = Finder.Fold("Configuración DNS — Ñandú");
+                Check("find a tool + simple mode: " + fold + ", hidden only in Simple " + (shownOff && hiddenOn), fold == "configuracion dns — nandu" && shownOff && hiddenOn);
 
                 // 8. The update check reads the newest GitHub release (read-only; skipped offline).
                 if (Net.Online())

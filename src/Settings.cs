@@ -135,6 +135,19 @@ namespace PCTuner
         public static bool WeeklyApps { get { return Bool("weeklyApps", false); } set { SetBool("weeklyApps", value); } }
         public static bool WeeklyCheck { get { return Bool("weeklyCheck", true); } set { SetBool("weeklyCheck", value); } }
 
+        // Simple mode hides the tools that change Windows deeply (Ui.Advanced). Off unless chosen.
+        public static bool Simple { get { return Bool("simple", false); } set { SetBool("simple", value); } }
+
+        // The details panel beside lists (DetailsPane). On unless switched off.
+        public static bool Details { get { return Bool("details", true); } set { SetBool("details", value); } }
+
+        // Right-click → Search online: "google", "bing" or "duckduckgo" (Lookup.Engines).
+        public static string SearchEngine
+        {
+            get { string v = Get("searchEngine", "google"); return Lookup.Engines.Any(e => e[0] == v) ? v : "google"; }
+            set { Set("searchEngine", value); }
+        }
+
         public static bool WelcomeShown { get { return Bool("welcomeShown", false); } set { SetBool("welcomeShown", value); } }
 
         // When this program last made a restore point (several changes in a row share one).

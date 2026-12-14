@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
@@ -14,6 +15,10 @@ namespace PCTuner
     {
         public class Item { public string Name, Path, Hint; }
         public static ContextMenuStrip Shown;   // the open menu, for the snapshot picture
+        static readonly System.Collections.Generic.Dictionary<DataGridView, Func<DataGridViewRow, Item>> pickers = new System.Collections.Generic.Dictionary<DataGridView, Func<DataGridViewRow, Item>>();
+
+        // How a list's rows are read (the details panel beside it uses the same), or null for a list without the menu.
+        public static Func<DataGridViewRow, Item> PickerOf(DataGridView g) { Func<DataGridViewRow, Item> p; return g != null && pickers.TryGetValue(g, out p) ? p : null; }
 
         // nameCol / pathCol: the columns with the name and the file, folder or command (-1 = none).
         // hint: a word or two that tells the search what kind of thing it is; hintCol: a column to use for it instead (the publisher).
@@ -24,6 +29,8 @@ namespace PCTuner
 
         public static void Attach(DataGridView g, Func<DataGridViewRow, Item> pick)
         {
+            pickers[g] = pick;
+            g.Disposed += (s, e) => pickers.Remove(g);
             // A right-click picks the row under the mouse first, like in File Explorer.
             g.CellMouseDown += (s, e) =>
             {
@@ -108,10 +115,20 @@ namespace PCTuner
             return q + (L.Es ? " qué es" : " what is it");
         }
 
+        // Settings → Search online: key, name, search address (the query is added to the end).
+        public static readonly string[][] Engines =
+        {
+            new[] { "google", "Google", "https://www.google.com/search?q=" },
+            new[] { "bing", "Bing", "https://www.bing.com/search?q=" },
+            new[] { "duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q=" },
+        };
+
+        public static string EngineName { get { return Engines.First(e => e[0] == Settings.SearchEngine)[1]; } }
+
         public static string SearchUrl(Item it)
         {
             string q = Query(it);
-            return q == null ? null : "https://www.google.com/search?q=" + Uri.EscapeDataString(q);
+            return q == null ? null : Engines.First(e => e[0] == Settings.SearchEngine)[2] + Uri.EscapeDataString(q);
         }
 
         static ContextMenuStrip Menu(Control owner, Item it)
@@ -143,7 +160,7 @@ namespace PCTuner
         }
 
         // Opened as the signed-in user, not as administrator, so the browser isn't running elevated.
-        static void Search(Item it)
+        public static void Search(Item it)
         {
             string url = SearchUrl(it);
             if (url == null) return;
@@ -154,13 +171,13 @@ namespace PCTuner
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         static extern bool SHObjectProperties(IntPtr hwnd, uint type, string name, string page);
 
-        static void Properties(Control owner, string path)
+        public static void Properties(Control owner, string path)
         {
             if (!SHObjectProperties(owner.FindForm() != null ? owner.FindForm().Handle : IntPtr.Zero, 0x2 /* SHOP_FILEPATH */, path, null))
                 Util.Log("Properties didn't open for " + path);
         }
 
-        static void Copy(string s)
+        public static void Copy(string s)
         {
             try { Clipboard.SetDataObject(s, true, 5, 100); } catch (Exception ex) { Util.Log("Copy failed: " + ex.Message); }
         }

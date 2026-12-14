@@ -14,8 +14,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("Cantos PC Tuner")]
 [assembly: System.Reflection.AssemblyCompany("Cantos")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 getw0rk3d. MIT License.")]
-[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.0.0")]
 
 namespace PCTuner
 {
@@ -166,6 +166,56 @@ namespace PCTuner
             f.Get<SettingsPage>("settings").ScrollToEnd();
             Wait(600);
             Save(f, Path.Combine(dir, "settings-bottom.png"));
+            // Find a tool: the matches for a word, then where the best one leads.
+            f.Go("cleaner");
+            Wait(400);
+            f.FindTest(L.Es ? "dns" : "dns");
+            Wait(400);
+            SaveOver(f, f.FindList, Path.Combine(dir, "find.png"));
+            f.FindTest(L.Es ? "servicios" : "services");
+            Wait(400);
+            SaveOver(f, f.FindList, Path.Combine(dir, "find-services.png"));
+            f.FindTest("dns", true);
+            Wait(500);
+            Save(f, Path.Combine(dir, "find-opened.png"));
+            f.FindTest(L.Es ? "modo sencillo" : "simple mode", true);   // Settings → Look, with the new switches
+            Wait(700);
+            Save(f, Path.Combine(dir, "settings-look.png"));
+            // Simple mode: the same pages with the advanced tools hidden (the test's own settings folder).
+            Settings.Simple = true;
+            f.SimpleChanged();
+            foreach (var shot in new[] { new[] { "startup:0", "simple-startup" }, new[] { "repair", "simple-repair" }, new[] { "drivers:3", "simple-drivers-history" } })
+            {
+                f.Go(shot[0]);
+                Wait(800);
+                Save(f, Path.Combine(dir, shot[1] + ".png"));
+            }
+            f.FindTest("dns");
+            Wait(400);
+            SaveOver(f, f.FindList, Path.Combine(dir, "simple-find.png"));
+            f.FindTest("");
+            Settings.Simple = false;
+            f.SimpleChanged();
+            // The details panel beside lists shows when the window is wider than 1280 (it opens at 1340).
+            var was = f.Size;
+            f.Size = new Size(Ui.S(1440), Ui.S(800));
+            foreach (var shot in new[] { new[] { "startup:0", "startup", "details-startup" }, new[] { "programs:0", "programs", "details-programs" }, new[] { "cleaner", "cleaner", "details-cleaner" },
+                                         new[] { "startup:1", "startup", "details-services" }, new[] { "drivers:3", "drivers", "details-drivers-history" } })
+            {
+                f.Go(shot[0]);
+                WaitIdle(f.Get<Page>(shot[1]), 180000);
+                Wait(900);
+                Save(f, Path.Combine(dir, shot[2] + ".png"));
+            }
+            // Switched off in Settings (while Drivers is open): gone from the other pages too.
+            Settings.Details = false;
+            DetailsPane.ApplyAll();
+            f.Go("programs:0");
+            Wait(600);
+            Save(f, Path.Combine(dir, "details-off.png"));
+            Settings.Details = true;
+            DetailsPane.ApplyAll();
+            f.Size = was;
             using (var w = new WelcomeDialog { StartPosition = FormStartPosition.Manual, Location = new Point(-30000, -30000) })
             {
                 w.Show(f);
@@ -361,6 +411,25 @@ namespace PCTuner
             Wait(600);
             var end = DateTime.Now.AddMilliseconds(maxMs);
             while (p.Busy && DateTime.Now < end) { Application.DoEvents(); Thread.Sleep(30); }
+        }
+
+        // DrawToBitmap draws a floating control under the page it sits on, so it's drawn again on top.
+        static void SaveOver(Form f, Control over, string path)
+        {
+            using (var bmp = new Bitmap(f.Width, f.Height))
+            {
+                f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
+                if (over.Visible)
+                    using (var ob = new Bitmap(over.Width, over.Height))
+                    using (var gr = Graphics.FromImage(bmp))
+                    {
+                        over.DrawToBitmap(ob, new Rectangle(0, 0, over.Width, over.Height));
+                        var p = over.PointToScreen(Point.Empty);
+                        gr.DrawImage(ob, p.X - f.Left, p.Y - f.Top);
+                    }
+                bmp.Save(path, ImageFormat.Png);
+            }
+            Util.Log("Snapshot: " + Path.GetFileName(path) + (over.Visible ? "" : " (nothing floating)"));
         }
 
         static void Save(Form f, string path)

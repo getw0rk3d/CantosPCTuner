@@ -21,6 +21,8 @@ namespace PCTuner
         readonly Button updateBtn;
         readonly LinkLabel versionLink;
         Updater.Release latest;
+        readonly Finder finder;
+        readonly FinderBox findBox;
 
         static string WindowFile { get { return Path.Combine(Util.AppDir, "window.txt"); } }
 
@@ -37,6 +39,7 @@ namespace PCTuner
             content = new Panel { BackColor = Theme.Bg };
             var side = new Panel { Dock = DockStyle.Left, Width = Ui.S(226), BackColor = Theme.Side, Padding = new Padding(Ui.S(12), Ui.S(18), Ui.S(12), Ui.S(12)) };
             navHost = new Panel { BackColor = Theme.Side, AutoScroll = true };
+            Ui.DarkScroll(navHost);
 
             var brand = new Panel { Dock = DockStyle.Top, Height = Ui.S(70), BackColor = Theme.Side };
             var b1 = Ui.Lbl("Cantos PC Tuner", Theme.Brand, Theme.Text); b1.Location = new Point(Ui.S(8), 0);
@@ -65,7 +68,9 @@ namespace PCTuner
             versionLink.Click += async (s, e) => await CheckUpdate(true);
             foot.Controls.Add(versionLink);
 
-            Ui.Layout(side, navHost, brand, foot);
+            finder = new Finder(this);
+            findBox = new FinderBox(this, finder);
+            Ui.Layout(side, navHost, brand, findBox, foot);
             Ui.Layout(this, content, side);
 
             AddPage("overview", "", "Overview", new OverviewPage());
@@ -95,7 +100,9 @@ namespace PCTuner
         public void ShowWelcome()
         {
             bool settings;
-            using (var w = new WelcomeDialog()) { w.ShowDialog(this); settings = w.OpenSettings; }
+            bool simple;
+            using (var w = new WelcomeDialog()) { w.ShowDialog(this); settings = w.OpenSettings; simple = w.Simple; }
+            if (simple != Settings.Simple) { Settings.Simple = simple; SimpleChanged(); Util.Log("Simple mode " + (simple ? "on" : "off") + " (welcome window)"); }
             if (settings) Go("settings");
         }
 
@@ -243,5 +250,24 @@ namespace PCTuner
         }
 
         public T Get<T>(string key) where T : Page { return (T)pages[key]; }
+        public Page PageOf(string key) { return pages[key]; }
+
+        // Ctrl+F: Find a tool, from anywhere in the window.
+        protected override bool ProcessCmdKey(ref Message msg, System.Windows.Forms.Keys keyData)
+        {
+            if (keyData == (System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.F)) { findBox.Start(); return true; }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        // Simple mode switched in Settings: tools appear or disappear at once; a hidden tab can't stay open.
+        public void SimpleChanged()
+        {
+            Ui.ApplySimple();
+            finder.Reset();
+        }
+
+        // Test aid (--snapshot): types into Find a tool and leaves the matches open, or opens the best match.
+        public void FindTest(string text, bool open = false) { findBox.Box.Text = text; if (open) findBox.PickFirst(); }
+        public Control FindList { get { return findBox.List; } }
     }
 }

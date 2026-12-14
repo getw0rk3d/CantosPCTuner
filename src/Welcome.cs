@@ -32,6 +32,8 @@ namespace PCTuner
     class WelcomeDialog : Form
     {
         public bool OpenSettings;
+        readonly CheckBox simple;
+        public bool Simple { get { return simple.Checked; } }
 
         public WelcomeDialog()
         {
@@ -72,6 +74,12 @@ namespace PCTuner
             }
 
             Say(flow, "Weekly maintenance, a restore point before big changes and more are in Settings.", Theme.Base, Theme.Text, 16, w);
+            simple = Ui.Chk("Simple mode: hide the tools that change Windows deeply");
+            simple.Margin = new Padding(0, Ui.S(12), 0, 0);
+            simple.Checked = Settings.Simple;
+            flow.Controls.Add(simple);
+            Say(flow, "For a first time or a shared PC. Switch it any time in Settings → Look.", Theme.Base, Theme.Muted, 0, w);
+            flow.Controls[flow.Controls.Count - 1].Margin = new Padding(Ui.S(18), 0, 0, 0);
 
             var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = Ui.S(52), FlowDirection = FlowDirection.RightToLeft, BackColor = Theme.Bg, Padding = new Padding(0, Ui.S(10), 0, 0) };
             var ok = Ui.Btn("Start", (s, e) => Close(), true);

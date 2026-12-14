@@ -14,10 +14,11 @@ namespace PCTuner
         readonly FlowLayoutPanel flow;
         readonly List<Control> sections = new List<Control>();
         readonly List<Label> wraps = new List<Label>();
-        readonly CheckBox weeklyOn, wClean, wApps, wCheck, restoreFirst, remember, checkUpdates;
+        readonly CheckBox weeklyOn, wClean, wApps, wCheck, restoreFirst, remember, checkUpdates, simple, details;
         readonly ComboBox day, hour;
         readonly Label weeklyNote, weeklyLast, themeNote;
         readonly RadioButton tAuto, tLight, tDark, lAuto, lEn, lEs;
+        readonly List<RadioButton> engines = new List<RadioButton>();
         readonly Button restartBtn;
         bool loading;
 
@@ -71,6 +72,24 @@ namespace PCTuner
             lEn = Radio(langs, ""); lEn.Text = "English";      // each language in its own words
             lEs = Radio(langs, ""); lEs.Text = "Español";
             foreach (var r in new[] { lAuto, lEn, lEs }) r.CheckedChanged += (s, e) => { var rb = (RadioButton)s; if (!loading && rb.Checked) SetLanguage(); };
+            simple = Check(look, "Simple mode",
+                "Hides the tools that change Windows deeply: Force remove, background services, scheduled tasks, the right-click menu editor, uninstalling or pausing Windows updates, Driver tools, Unlock & delete, and the network, DNS and update clean-up repairs. Everything else stays. Changes at once.");
+            simple.CheckedChanged += (s, e) =>
+            {
+                if (loading) return;
+                Settings.Simple = simple.Checked;
+                Main.SimpleChanged();
+                SetStatus(simple.Checked ? "Saved. Simple mode is on: advanced tools are hidden." : "Saved. All tools are shown.");
+            };
+            details = Check(look, "Details panel beside lists",
+                "Shows everything about the selected row: the full name and path, what each column means, what the file says about itself, and buttons to search for it online or open its folder. It steps aside when the window is too narrow.");
+            details.CheckedChanged += (s, e) =>
+            {
+                if (loading) return;
+                Settings.Details = details.Checked;
+                DetailsPane.ApplyAll();
+                SetStatus(details.Checked ? "Saved. The details panel shows beside lists." : "Saved. Lists use the full width.");
+            };
             themeNote = Wrap("", Theme.Base, Theme.Muted, 4, 0);
             look.Controls.Add(themeNote);
             restartBtn = Ui.Btn("Restart Cantos PC Tuner now", (s, e) => Main.Restart());
@@ -99,6 +118,16 @@ namespace PCTuner
             var forget = Ui.Btn("Forget my choices", (s, e) => Forget());
             forget.Margin = new Padding(Ui.S(20), Ui.S(8), 0, 0);
             ch.Controls.Add(forget);
+
+            // ---- Search online ----
+            var so = Section("Search online", "Right-click a row in any list and pick Search online to find out what it is. Only its name goes to the search engine, never the folder it's in.");
+            var er = Row(so);
+            foreach (var e in Lookup.Engines)
+            {
+                var rb = Radio(er, ""); rb.Text = e[1]; rb.Tag = e[0];   // brand names stay as they are
+                rb.CheckedChanged += (s, ev) => { var r = (RadioButton)s; if (!loading && r.Checked) { Settings.SearchEngine = (string)r.Tag; SetStatus(L.F("Saved. Search online uses {0}.", r.Text)); } };
+                engines.Add(rb);
+            }
 
             // ---- Updates ----
             var up = Section("Updates", null);
@@ -144,6 +173,9 @@ namespace PCTuner
             restoreFirst.Checked = Settings.RestorePointFirst;
             remember.Checked = Settings.RememberChoices;
             checkUpdates.Checked = Settings.CheckUpdates;
+            simple.Checked = Settings.Simple;
+            details.Checked = Settings.Details;
+            foreach (var rb in engines) rb.Checked = (string)rb.Tag == Settings.SearchEngine;
             loading = false;
             ThemeNote();
             WeeklyText(null);
@@ -255,6 +287,7 @@ namespace PCTuner
             if (sub != null) p.Controls.Add(Wrap(sub, Theme.Base, Theme.Muted, 4, 2));
             sections.Add(p);
             flow.Controls.Add(p);
+            Finder.Name(p, title, sub);
             return p;
         }
 

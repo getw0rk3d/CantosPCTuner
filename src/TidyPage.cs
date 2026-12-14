@@ -41,7 +41,7 @@ namespace PCTuner
             Ui.Tr(Ui.Col(grid, "Group", 16));
             Ui.Tr(Ui.Col(grid, "Setting", 30));
             Ui.Tr(Ui.Col(grid, "What it does", 58));
-            Ui.Tr(Ui.Col(grid, "Takes effect", 14));
+            Ui.Tip(Ui.Tr(Ui.Col(grid, "Takes effect", 14)), "When you'll see the change: at once, after signing out and in again, or after a restart.");
             Lookup.Attach(grid, 2, -1, "Windows");
             grid.RowTemplate.Height = Ui.S(34);
             grid.CellValueChanged += (s, e) => { if (!filling && e.ColumnIndex == 0) ShowPending(); };

@@ -42,12 +42,13 @@ Everything here is read-only or works on throwaway data, so it's safe to run on 
   35. start-up times read from sample Windows events, and their summary;
   36. programs installed together found (and not when too many were installed at once);
   37. the restore point list from a sample, the DNS choice in use, a Pi-hole-style home server, and the DNS change script refusing bad input. Nothing is changed;
-  38. the right-click online search: a program file's name from a command line, never its folder, and no search for things that aren't files.
+  38. the right-click online search: a program file's name from a command line, never its folder, no search for things that aren't files, and the search engine setting (Google, Bing, DuckDuckGo; anything else falls back to Google);
+  39. Find a tool's matching ignores case and accents, and Simple mode hides an advanced tool and everything on it only while it's on.
 
   The registry parts use `HKCU\Software\CantosPCTuner-SelfTest`, which is deleted afterwards. GitHub Actions runs the self-test on every build.
 - `CantosPCTuner.exe --report <file>` runs the full scan and writes it to a text file.
 - `CantosPCTuner.exe --leftovers <file> <name>` is a dry run of the leftover finder for programs matching *name*.
-- `CantosPCTuner.exe --snapshot <folder> [--size 1280x700] [--scan-disk]` saves a picture of every page, the extra tabs (Disk space, Set up a PC, Security, Start-up apps), the right-click menu on Programs and Start-up apps, the welcome note, the score history, Repair's Restore points and DNS server windows (restore points list only as administrator), and the error window (with a test error), then runs the `--dpi-test` steps into the same folder, optionally at a window size. With `--scan-disk` it scans the first drive instead.
+- `CantosPCTuner.exe --snapshot <folder> [--size 1280x700] [--scan-disk]` saves a picture of every page, the extra tabs (Disk space, Set up a PC, Security, Start-up apps), the right-click menu on Programs and Start-up apps, Find a tool (its matches for a word, and where a match leads), Settings → Look, three pages in Simple mode, the details panel beside five lists (at 1440x800, since it steps aside at 1280), the welcome note, the score history, Repair's Restore points and DNS server windows (restore points list only as administrator), and the error window (with a test error), then runs the `--dpi-test` steps into the same folder, optionally at a window size. With `--scan-disk` it scans the first drive instead.
 - `CantosPCTuner.exe --offline-test <folder> [files…]` saves a few runtime installers into *folder* and checks their signatures and quiet-install switches. It installs nothing.
 - `CantosPCTuner.exe --notify-test` shows the weekly maintenance notification with test text. It changes nothing.
 - `CantosPCTuner.exe --dpi-test <folder>` opens the window off-screen and sends it the message Windows sends when it moves to a 150% monitor and back, saving pictures and a list of every control's size at each step. Both lists at 100% should match.

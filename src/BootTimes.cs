@@ -89,8 +89,8 @@ namespace PCTuner
             var grid = Ui.Grid();
             grid.MultiSelect = false;
             Ui.Col(grid, "When", 30, "g");
-            var c1 = Ui.Col(grid, "Everything settled", 20); c1.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
-            var c2 = Ui.Col(grid, "Desktop ready", 20); c2.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            var c1 = Ui.Tip(Ui.Col(grid, "Everything settled", 20), "From pressing the power button until Windows and the start-up apps finished loading."); c1.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            var c2 = Ui.Tip(Ui.Col(grid, "Desktop ready", 20), "From pressing the power button until the desktop appeared and could be used."); c2.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
             Ui.Tr(Ui.Col(grid, "", 20));
             foreach (var p in Enumerable.Reverse(pts))
             {

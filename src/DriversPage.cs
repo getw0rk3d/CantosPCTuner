@@ -109,13 +109,13 @@ namespace PCTuner
             var p2b = new Panel { BackColor = Theme.Bg };
             var bar2b = Ui.Toolbar();
             Act(bar2b, "Refresh", LoadHist, false, "Reading Windows Update's history…");
-            Act(bar2b, "Uninstall selected update", UninstallUpdate, true, "Removing the update (can take several minutes)…");
+            Ui.Advanced(Act(bar2b, "Uninstall selected update", UninstallUpdate, true, "Removing the update (can take several minutes)…"));
             pauseFor = Ui.Combo(110);
             foreach (var w in new[] { "1 week", "2 weeks", "5 weeks" }) pauseFor.Items.Add(L.T(w));
             pauseFor.SelectedIndex = 0;
-            bar2b.Controls.Add(pauseFor);
-            Act(bar2b, "Pause updates", PauseUpdates, false, "Pausing updates…");
-            Act(bar2b, "Resume updates", ResumeUpdates, false, "Resuming updates…");
+            bar2b.Controls.Add(Ui.Advanced(pauseFor));
+            Ui.Advanced(Act(bar2b, "Pause updates", PauseUpdates, false, "Pausing updates…"));
+            Ui.Advanced(Act(bar2b, "Resume updates", ResumeUpdates, false, "Resuming updates…"));
             bar2b.Controls.Add(Ui.Btn("Open in Settings", (s, e) => Util.Open("ms-settings:windowsupdate-history")));
             showDefender = Ui.Chk("Show daily Defender updates");
             showDefender.CheckedChanged += (s, e) => FillHist();
@@ -126,7 +126,7 @@ namespace PCTuner
             gHist.MultiSelect = false;
             Ui.Col(gHist, "Date", 13, "yyyy-MM-dd HH:mm");
             Ui.Col(gHist, "Update", 52);
-            Ui.Col(gHist, "KB", 10);
+            Ui.Tip(Ui.Col(gHist, "KB", 10), "Microsoft's number for the update. Search it to read what the update changed.");
             Ui.Tr(Ui.Col(gHist, "Kind", 13));
             Ui.Tr(Ui.Col(gHist, "Result", 15));
             Lookup.Attach(gHist, r => r.Cells[0].Value == null ? null : new Lookup.Item { Name = Lookup.Clean(Lookup.Cell(r, 2)) ?? Lookup.Cell(r, 1) });
@@ -181,6 +181,7 @@ namespace PCTuner
 
             // --- Driver tools ---
             var cards = new FlowLayoutPanel { BackColor = Theme.Bg, AutoScroll = true, WrapContents = true, Padding = new Padding(0, Ui.S(4), 0, 0) };
+            Ui.DarkScroll(cards);
             cards.Controls.Add(Card("Back up drivers", "Saves every driver this PC uses (not Windows' built-in ones) to a folder, for example the flash drive. Use it before resetting Windows.", "Back up…", BackupDrivers, "Backing up drivers…", true));
             cards.Controls.Add(Card("Install drivers from a folder", "Adds drivers from a backup or an unzipped download. Works without internet. Windows only uses a driver that fits a device.", "Install…", AddDrivers, "Installing drivers from the folder…", true));
             cards.Controls.Add(Card("Scan for hardware changes", "Makes Windows look for new or reconnected devices and set them up.", "Scan", async () =>
@@ -197,7 +198,7 @@ namespace PCTuner
             cards.Controls.Add(Card("Optional driver updates", "Drivers Windows Update offers but doesn't install by itself. Useful when a device is missing a driver.", "Open", () => { Util.Open("ms-settings:windowsupdate-optionalupdates"); return Task.FromResult(0); }, null, false));
             cards.Controls.Add(Card("Device Manager", "Every device and its driver. Right-click a device to update, roll back or uninstall its driver.", "Open", () => { Util.Open("devmgmt.msc"); return Task.FromResult(0); }, null, false));
             Ui.EvenCards(cards);
-            tabs.Add("Driver tools", cards);
+            tabs.Add("Driver tools", cards, true);
 
             tabs.Changed += i =>
             {
@@ -224,6 +225,7 @@ namespace PCTuner
             b.Location = new Point(Ui.S(14), Ui.S(96) + grow); b.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
             if (admin && !Util.IsAdmin) { var a = Ui.Lbl("needs administrator", Theme.Base, Theme.Warn); a.Location = new Point(Ui.S(130), Ui.S(104) + grow); a.Anchor = AnchorStyles.Left | AnchorStyles.Bottom; p.Controls.Add(a); }
             p.Controls.Add(name); p.Controls.Add(d);
+            Finder.Name(p, title, desc);
             return p;
         }
 
@@ -338,7 +340,7 @@ namespace PCTuner
             int failed = hist.Count(h => h.Failed && h.Date > DateTime.Now.AddDays(-30) && !hist.Any(o => o.Title == h.Title && o.Date > h.Date && !o.Failed));
             SetStatus(hist.Count == 0 ? "Windows Update's history is empty." :
                 failed > 0 ? L.F("{0} in the last 30 days and didn't succeed later.", Util.Plural(failed, "update failed", "updates failed")) :
-                L.F("{0} in the history. Select one and press Uninstall if it caused a problem.", Util.Plural(hist.Count, "update", "updates")));
+                L.F(Settings.Simple ? "{0} in the history." : "{0} in the history. Select one and press Uninstall if it caused a problem.", Util.Plural(hist.Count, "update", "updates")));
         }
 
         void FillHist()
