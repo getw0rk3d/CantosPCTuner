@@ -732,6 +732,126 @@ namespace PCTuner
                       && xLnk.Contains("explorer.exe</Command>") && xLnk.Contains("Notes.lnk&quot;</Arguments>") && Later.Parse("Some other task") == null
                       && Later.Check(new StartupItem { Name = "X", Kind = "Run", Enabled = false, Command = "x.exe" }) != null && Later.Check(new StartupItem { Name = "T", Kind = "Task", Enabled = true }) != null);
 
+                // 50. Crashes and freezes from sample events in Windows' own format: a crash and a freeze of one program
+                //     grouped together, a freeze while closing, a blue screen recorded twice (kept once), 0x1000007E read
+                //     as 0x7E, a sudden power-off, the power button held, a graphics driver reset, and the summary line.
+                Func<string, string> ev = body => "<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><Provider Name='X'/></System><EventData>" + body + "</EventData></Event>";
+                Func<string, string, string> dn = (n, v) => "<Data Name='" + n + "'>" + v + "</Data>";
+                var cT0 = DateTime.Now.AddDays(-1);
+                string appPath = "C:\\Program Files\\Tool Maker\\Tool\\tool.exe";
+                var cList = new List<CrashEvent>
+                {
+                    Crashes.FromAppError(ev(dn("AppName", "tool.exe") + dn("AppVersion", "2.1.0.0") + dn("ModuleName", "KERNELBASE.dll") + dn("ExceptionCode", "e0434352") + dn("AppPath", appPath)), cT0),
+                    Crashes.FromAppError(ev(dn("AppName", "tool.exe") + dn("AppVersion", "2.1.0.0") + dn("ModuleName", "tool.dll") + dn("ExceptionCode", "c0000005") + dn("AppPath", appPath)), cT0.AddHours(2)),
+                    Crashes.FromHang(ev(dn("AppName", "tool.exe") + dn("ExeFileName", appPath) + dn("HangType", "Cross-thread")), cT0.AddHours(3)),
+                    Crashes.FromHang(ev(dn("AppName", "adb.exe") + dn("ExeFileName", "C:\\Sdk\\adb.exe") + dn("HangType", "Cross-thread;Quiesce")), cT0.AddHours(4)),
+                    Crashes.FromKernelPower(ev(dn("BugcheckCode", "159") + dn("SleepInProgress", "0") + dn("PowerButtonTimestamp", "0")), cT0.AddHours(5)),
+                    Crashes.FromBugCheck(ev(dn("param1", "0x0000009f (0x0000000000000003, 0xffffb00c1a2b3c40)") + dn("param2", "C:\\WINDOWS\\Minidump\\121426-01.dmp")), cT0.AddHours(5).AddMinutes(1)),
+                    Crashes.FromKernelPower(ev(dn("BugcheckCode", "268435582")), cT0.AddHours(6)),
+                    Crashes.FromKernelPower(ev(dn("BugcheckCode", "0") + dn("SleepInProgress", "0") + dn("PowerButtonTimestamp", "0") + dn("LongPowerButtonPressDetected", "false")), cT0.AddHours(7)),
+                    Crashes.FromKernelPower(ev(dn("BugcheckCode", "0") + dn("SleepInProgress", "0") + dn("PowerButtonTimestamp", "133456789") + dn("LongPowerButtonPressDetected", "true")), cT0.AddHours(8)),
+                    Crashes.FromDisplay("<Event><System><Provider Name='Display'/></System><EventData><Data>nvlddmkm</Data><Data></Data></EventData></Event>", cT0.AddHours(9), ""),
+                    Crashes.FromAppError(ev(dn("AppVersion", "1.0")), cT0),
+                };
+                var cTidy = Crashes.Tidy(cList.Where(c => c != null).ToList());
+                var cApps = Crashes.ByApp(cTidy);
+                var blues = cTidy.Where(c => c.Kind == "bluescreen").ToList();
+                string cSum = Crashes.Summary(cTidy, 30);
+                Check("crashes and freezes: " + cApps.Count + " programs (" + string.Join(", ", cApps.Select(c => c.Name + " " + c.Crashes + "/" + c.Hangs)) + "), blue screens "
+                      + string.Join(" + ", blues.Select(b => b.Code + " " + Crashes.StopName(b.Code))) + ", power-offs " + string.Join("/", cTidy.Where(c => c.Kind == "poweroff").Select(c => c.Detail == "" ? "plain" : c.Detail))
+                      + ", driver " + string.Join("", cTidy.Where(c => c.Kind == "gpu").Select(c => c.App)) + "; " + cSum,
+                      cList[10] == null && cApps.Count == 2 && cApps[0].Name == "tool.exe" && cApps[0].Crashes == 2 && cApps[0].Hangs == 1 && cApps[0].Path == appPath
+                      && cList[0].Code == "0xe0434352" && cList[3].Detail == "while closing"
+                      && blues.Count == 2 && blues.Any(b => b.Code == "0x0000009F" && b.Path.EndsWith(".dmp")) && blues.Any(b => Crashes.StopName(b.Code) == "SYSTEM_THREAD_EXCEPTION_NOT_HANDLED")
+                      && cTidy.Count(c => c.Kind == "poweroff") == 2 && cTidy.Any(c => c.Kind == "poweroff" && c.Detail == "button") && cTidy.Any(c => c.Kind == "gpu" && c.App == "nvlddmkm")
+                      && cTidy[0].When >= cTidy[cTidy.Count - 1].When && cSum.Contains("2") && Crashes.StopCode("0x1000007E") == 0x7E && Crashes.StopCode("0xC000021A") == 0xC000021A
+                      && Crashes.StopAdvice("0x00000116").Contains("graphics") && Crashes.AppAdvice(cApps[1]).Contains("being closed")
+                      && Crashes.ByApp(new List<CrashEvent> { new CrashEvent { Kind = "crash", App = "h.exe", Path = "C:\\Program Files\\WindowsApps\\Maker.App_5.38.0.0_x64__abc\\h.exe", When = cT0 },
+                                                             new CrashEvent { Kind = "crash", App = "h.exe", Path = "C:\\Program Files\\WindowsApps\\Maker.App_5.39.0.0_x64__abc\\h.exe", When = cT0.AddHours(1) } })
+                             .Select(c => c.Crashes + " " + c.Path).SingleOrDefault() == "2 C:\\Program Files\\WindowsApps\\Maker.App_5.39.0.0_x64__abc\\h.exe");
+
+                // 51. Why is it slow?: a made-up busy PC (processor, memory, disk, a full drive C:, a waiting restart, Power
+                //     saver, many start-up apps, a program that keeps crashing) gives each answer with where to fix it; a calm
+                //     PC gives only good news. Freezes while closing don't count.
+                long gb = 1073741824L;
+                var busyPc = Slow.Sample();
+                var calmPc = new SlowInput { Cpu = 7, MemTotal = 32 * gb, MemUsed = 11 * gb, DiskTotal = 200000, FreeC = 300 * gb, SizeC = 1000 * gb, UptimeDays = 0.4, Plan = "Balanced", StartupOn = 6, Overlay = "" };
+                var busyF = Slow.Judge(busyPc);
+                var calmF = Slow.Judge(calmPc);
+                Func<string, Finding> bf = w => busyF.FirstOrDefault(x => x.Title.Contains(w));
+                var effF = Slow.Judge(new SlowInput { Cpu = 5, MemTotal = 8 * gb, MemUsed = 2 * gb, FreeC = 100 * gb, SizeC = 200 * gb, Overlay = Slow.Efficiency, UptimeDays = 30, StartupOn = 3 });
+                Check("why is it slow: busy PC -> " + string.Join(" | ", busyF.Where(x => x.Sev >= Sev.Info).Select(x => x.Title + (x.Page != null ? " [" + x.Page + (x.Item != null ? " " + x.Item : "") + "]" : "") + (x.Fix != null ? " {" + x.Fix + "}" : "")))
+                      + "; calm PC -> " + Slow.Summary(calmF) + "; power mode -> " + string.Join(", ", effF.Where(x => x.Sev >= Sev.Info).Select(x => x.Title + " {" + x.Fix + "}")),
+                      bf("processor") != null && bf("processor").Sev == Sev.Warn && bf("processor").Page == "startup:4" && bf("processor").Item == "Big Game"
+                      && bf("Memory") != null && bf("Memory").Sev == Sev.Warn && bf("Memory").Item == "Browser" && bf("disk is busy") != null && bf("disk is busy").Item == "Launcher"
+                      && bf("almost full") != null && bf("almost full").Page == "cleaner" && bf("restart is waiting") != null && bf("restart is waiting").Fix == "restart" && bf("restart is waiting").Detail.Contains("21")
+                      && bf("Power plan") != null && bf("Power plan").Fix == "power-balanced" && bf("start with Windows") != null && bf("start with Windows").Page == "startup"
+                      && bf("flaky.exe") != null && bf("flaky.exe").Title.Contains("3") && bf("flaky.exe").Page == "dialog:crashes" && bf("tool.exe") == null
+                      && busyF[0].Sev == Sev.Warn && calmF.All(x => x.Sev == Sev.Good) && Slow.Summary(calmF).StartsWith("Nothing")
+                      && effF.Any(x => x.Fix == "url:ms-settings:powersleep") && effF.Any(x => x.Fix == "restart" && x.Title.Contains("30")));
+
+                // 52. Prefetch: a made-up Windows 10/11 Prefetch file, packed the way Windows packs it, unpacks; its program's
+                //     path comes from the volume serial (a drive that isn't here gives nothing), the newest of its run times
+                //     wins, and a cut-off 29-letter name still finds its file. In the Programs list, a launcher's game gets
+                //     its date from it however old it is ("from Windows"); any other program only when it's newer. An
+                //     installer, updater or crash reporter running isn't a use.
+                Func<uint, string, string[], DateTime[], byte[]> scca = (ver, exeName, files, runTimes) =>
+                {
+                    string names = string.Join("\0", files) + "\0";
+                    var raw = new byte[0x200 + names.Length * 2 + 16];
+                    Buffer.BlockCopy(BitConverter.GetBytes(ver), 0, raw, 0, 4);
+                    Buffer.BlockCopy(System.Text.Encoding.ASCII.GetBytes("SCCA"), 0, raw, 4, 4);
+                    var nb = System.Text.Encoding.Unicode.GetBytes(exeName);
+                    Buffer.BlockCopy(nb, 0, raw, 0x10, Math.Min(58, nb.Length));
+                    Buffer.BlockCopy(BitConverter.GetBytes(0x200), 0, raw, 0x64, 4);
+                    Buffer.BlockCopy(BitConverter.GetBytes(names.Length * 2), 0, raw, 0x68, 4);
+                    for (int ri = 0; ri < runTimes.Length; ri++) Buffer.BlockCopy(BitConverter.GetBytes(runTimes[ri].ToFileTime()), 0, raw, 0x80 + ri * 8, 8);
+                    Buffer.BlockCopy(System.Text.Encoding.Unicode.GetBytes(names), 0, raw, 0x200, names.Length * 2);
+                    return raw;
+                };
+                var pfDrives = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { { "1234abcd", "D:" } };
+                DateTime pfNew = DateTime.Now.AddDays(-2), pfOld = DateTime.Now.AddMonths(-9);
+                var pfRaw = scca(30, "ACSHADOWS.EXE", new[] { "\\VOLUME{01d7aaaaaaaaaaaa-1234abcd}\\WINDOWS\\SYSTEM32\\NTDLL.DLL", "\\VOLUME{01d7aaaaaaaaaaaa-1234abcd}\\GAMES\\AC SHADOWS\\ACSHADOWS.EXE" },
+                                 new[] { DateTime.Now.AddDays(-20), pfNew, DateTime.Now.AddDays(-9) });
+                var pfFile = Prefetch.Pack(pfRaw);
+                var pfBack = Prefetch.Unpack(pfFile);
+                var pfE = Prefetch.Parse(pfBack, pfDrives);
+                var pfLong = Prefetch.Parse(scca(31, "AVERYLONGPROGRAMNAMETHATISCUT", new[] { "\\VOLUME{01d7aaaaaaaaaaaa-1234abcd}\\TOOLS\\AVERYLONGPROGRAMNAMETHATISCUTOFF.EXE" }, new[] { pfOld }), pfDrives);
+                var pfGone = Prefetch.Parse(scca(30, "OLD.EXE", new[] { "\\VOLUME{01d7aaaaaaaaaaaa-99999999}\\OLD\\OLD.EXE" }, new[] { pfOld }), pfDrives);
+                var pfJunk = Prefetch.Unpack(new byte[] { (byte)'M', (byte)'A', (byte)'M', 4, 0, 1, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8 });
+                string pfRoot = Path.Combine(data, "Program Files (x86)");
+                Func<string, string, InstalledProgram> pfProg = (nm, folder) => { Directory.CreateDirectory(folder); return new InstalledProgram { Name = nm, InstallLocation = folder, UninstallString = "\"" + folder + "\\uninstall.exe\"", Publisher = "Maker", KeyTime = DateTime.Now.AddYears(-1) }; };
+                var pfEpic = pfProg("Shadow Game", Path.Combine(pfRoot, "Epic Games\\Shadow Game"));
+                var pfTool = pfProg("Plain Tool", Path.Combine(pfRoot, "Plain Tool"));
+                LastUse.Apply(new List<InstalledProgram> { pfEpic, pfTool }, new List<LastUse.Run>(),
+                              new List<LastUse.Use> { new LastUse.Use { Path = Path.Combine(pfRoot, "Plain Tool\\tool.exe"), When = DateTime.Now.AddDays(-30) } }, new List<string>(), null,
+                              new List<Prefetch.Entry> { new Prefetch.Entry { Exe = "SHADOW.EXE", Path = Path.Combine(pfRoot, "Epic Games\\Shadow Game\\bin\\Shadow.exe"), Last = pfOld },
+                                                         new Prefetch.Entry { Exe = "EASYANTICHEAT_EOS_SETUP.EXE", Path = Path.Combine(pfRoot, "Epic Games\\Shadow Game\\EasyAntiCheat\\EasyAntiCheat_EOS_Setup.exe"), Last = pfNew },
+                                                         new Prefetch.Entry { Exe = "TOOL.EXE", Path = Path.Combine(pfRoot, "Plain Tool\\tool.exe"), Last = pfNew } });
+                Check("prefetch: " + (pfFile == null ? "packing failed" : pfFile.Length + " bytes packed -> " + (pfBack == null ? "unpack failed" : pfBack.Length + " unpacked"))
+                      + " -> " + (pfE == null ? "nothing" : pfE.Path + " " + pfE.Last.ToString("g")) + "; cut-off name -> " + (pfLong == null ? "nothing" : pfLong.Path)
+                      + "; missing drive -> " + (pfGone == null ? "nothing" : pfGone.Path) + "; Epic game " + (pfEpic.LastOpened.HasValue ? pfEpic.LastOpened.Value.ToString("d") + " from " + pfEpic.PlayedIn : "no date")
+                      + ", tool " + (pfTool.LastOpened.HasValue ? pfTool.LastOpened.Value.ToString("d") : "no date"),
+                      pfFile != null && pfFile[0] == 'M' && pfBack != null && pfBack.SequenceEqual(pfRaw) && pfE != null && pfE.Path == "D:\\GAMES\\AC SHADOWS\\ACSHADOWS.EXE"
+                      && Math.Abs((pfE.Last - pfNew).TotalSeconds) < 1 && pfLong != null && pfLong.Path == "D:\\TOOLS\\AVERYLONGPROGRAMNAMETHATISCUTOFF.EXE" && pfGone == null && pfJunk == null
+                      && Prefetch.Parse(new byte[300], pfDrives) == null && Prefetch.Unpack(pfRaw) == pfRaw
+                      && pfEpic.Launcher && pfEpic.PlayedIn == "Windows" && pfEpic.LastOpened.HasValue && Math.Abs((pfEpic.LastOpened.Value - pfOld).TotalSeconds) < 1 && LastUse.NotIn6Months(pfEpic)
+                      && !pfTool.Launcher && pfTool.PlayedIn == null && pfTool.LastOpened.HasValue && Math.Abs((pfTool.LastOpened.Value - pfNew).TotalSeconds) < 1);
+
+                // 53. Storage Sense: "on" means on with a schedule (every day, week or month), not only when the drive runs
+                //     low; History's undo puts back each value exactly, including one that wasn't there (on the test key).
+                var ssT = Tweaks.Get("storage-sense");
+                string ssKey = Key + "\\StoragePolicy";
+                using (var k = Registry.CurrentUser.CreateSubKey(ssKey)) { k.SetValue("01", 0, RegistryValueKind.DWord); k.SetValue("2048", 30, RegistryValueKind.DWord); k.SetValue("04", 1, RegistryValueKind.DWord); }
+                string ssErr = Tweaks.Restore("id:storage-sense\nreg|" + (int)RegistryHive.CurrentUser + "|" + ssKey + "|01|dword|1\nreg|" + (int)RegistryHive.CurrentUser + "|" + ssKey + "|2048|dword|0\nreg|"
+                                              + (int)RegistryHive.CurrentUser + "|" + ssKey + "|04|absent\n");
+                object ss01, ss2048, ss04;
+                using (var k = Registry.CurrentUser.OpenSubKey(ssKey)) { ss01 = k.GetValue("01"); ss2048 = k.GetValue("2048"); ss04 = k.GetValue("04"); }
+                Check("storage sense: tweak " + (ssT == null ? "missing" : ssT.Group + (ssT.Admin ? ", administrator" : "")) + "; undo -> 01=" + ss01 + " 2048=" + ss2048 + " 04=" + (ss04 ?? "absent") + (ssErr != null ? " (" + ssErr + ")" : ""),
+                      ssT != null && !ssT.Admin && !ssT.Recommended && ssErr == null && (int)ss01 == 1 && (int)ss2048 == 0 && ss04 == null
+                      && Tweaks.StorageSenseScheduled(1, 30) && Tweaks.StorageSenseScheduled(1, 7) && Tweaks.StorageSenseScheduled(1, 1)
+                      && !Tweaks.StorageSenseScheduled(1, 0) && !Tweaks.StorageSenseScheduled(0, 30) && !Tweaks.StorageSenseScheduled(null, null) && !Tweaks.StorageSenseScheduled("1", 30));
+
                 // 8. The update check reads the newest GitHub release (read-only; skipped offline).
                 if (Net.Online())
                 {

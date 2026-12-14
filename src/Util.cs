@@ -222,7 +222,15 @@ namespace PCTuner
                 if (target.StartsWith("http", StringComparison.OrdinalIgnoreCase))
                     Process.Start(Path.Combine(W, "explorer.exe"), "\"" + target + "\"");
                 else
-                    Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+                {
+                    // "perfmon.exe /rel": Windows takes the whole text as a file name, so split off the arguments.
+                    string exe, args;
+                    SplitCommand(target, out exe, out args);
+                    var psi = args.Length > 0 && exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !File.Exists(target)
+                        ? new ProcessStartInfo(exe, args) : new ProcessStartInfo(target);
+                    psi.UseShellExecute = true;
+                    Process.Start(psi);
+                }
             }
             catch (Exception ex) { MessageBox.Show(ex.Message, "Cantos PC Tuner"); }
         }

@@ -48,6 +48,7 @@ namespace PCTuner
                 new Tool { Name = "Flush the DNS cache", Desc = "Fixes websites that won't load after a network or DNS change.", File = "ipconfig.exe", Args = "/flushdns" },
                 new Tool { Name = "Turn TRIM on for SSDs", Desc = "Only needed if the Overview says TRIM is off.", File = "fsutil.exe", Args = "behavior set DisableDeleteNotify 0", Admin = true },
                 new Tool { Name = "Check memory (RAM)", Desc = "Windows Memory Diagnostic. Asks to restart and tests RAM before Windows starts.", Launch = "mdsched.exe" },
+                new Tool { Name = "Crashes and freezes", Desc = "Which programs crashed or froze lately, blue screens and sudden power-offs, with what to do about each.", Dialog = CrashesDialog.Open },
                 new Tool { Name = "Reliability history", Desc = "A timeline of crashes, failed updates and hardware errors. Good for finding what's unstable.", Launch = "perfmon.exe /rel" },
                 new Tool { Name = "Windows Disk Cleanup", Desc = "Windows' own cleaner, including system files and old update packages.", Launch = "cleanmgr.exe" },
                 new Tool { Name = "Open Windows Update", Desc = "Install Windows updates and optional driver updates.", Launch = "ms-settings:windowsupdate" },

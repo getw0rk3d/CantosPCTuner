@@ -46,7 +46,7 @@ namespace PCTuner
             return l;
         }
 
-        static string Field(string xml, string name)
+        internal static string Field(string xml, string name)   // one named value of an event's data (also used by Crashes)
         {
             var m = Regex.Match(xml, "Name='" + name + "'>([^<]*)<");
             return m.Success ? WebUtility.HtmlDecode(m.Groups[1].Value).Trim() : "";

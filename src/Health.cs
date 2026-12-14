@@ -63,6 +63,28 @@ namespace PCTuner
                 }
             }
 
+            // Crashes: a blue screen in the last 2 weeks, a program that crashed 3 times this week, sudden power-offs or
+            // graphics driver resets twice in 2 weeks. Open shows the list.
+            try
+            {
+                var cr = Crashes.Read(14);
+                var blue = cr.Where(e => e.Kind == "bluescreen").ToList();
+                if (blue.Count > 0)
+                    f.Add(new Finding(Sev.Warn, A, L.F("Windows stopped with a blue screen {0} in the last 2 weeks", Util.Plural(blue.Count, "time", "times")),
+                        blue[0].Code + " " + Crashes.StopName(blue[0].Code) + ". " + L.T(Crashes.StopAdvice(blue[0].Code)), "dialog:crashes"));
+                var app = Crashes.ByApp(cr.Where(e => e.When >= DateTime.Now.AddDays(-7)).ToList()).FirstOrDefault(a => a.Crashes >= 3);
+                if (app != null)
+                    f.Add(new Finding(Sev.Info, A, L.F("{0} crashed {1} this week", app.Name, Util.Plural(app.Crashes, "time", "times")), L.T(Crashes.AppAdvice(app)), "dialog:crashes").About(app.Name));
+                int off = cr.Count(e => e.Kind == "poweroff" && e.Detail == ""), gpu = cr.Count(e => e.Kind == "gpu");
+                if (off >= 2)
+                    f.Add(new Finding(Sev.Info, A, L.F("The PC turned off without shutting down {0} in 2 weeks", Util.Plural(off, "time", "times")),
+                        L.T("If it wasn't a power cut, check the power cable and strip, and the temperatures."), "dialog:crashes"));
+                if (gpu >= 2)
+                    f.Add(new Finding(Sev.Info, A, L.F("The graphics driver stopped and recovered {0} in 2 weeks", Util.Plural(gpu, "time", "times")),
+                        L.T("Update the graphics driver from the card maker's site."), "dialog:crashes"));
+            }
+            catch (Exception ex) { Util.Log("Crash check: " + ex.Message); }
+
             // Woke up by itself (a network card, a timer, unknown) at least twice in the last week: Open shows what can wake it.
             try
             {

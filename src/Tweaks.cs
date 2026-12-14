@@ -58,6 +58,7 @@ namespace PCTuner
     {
         const string CDM = @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
         const string ADV = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+        const string SSP = @"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy";
         static readonly RegistryHive U = RegistryHive.CurrentUser, M = RegistryHive.LocalMachine;
 
         const string HighPerf = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", Ultimate = "e9a42b02-d5df-448d-aa00-03f14749eb61", Balanced = "381b4222-f694-41f0-9685-ff5bb260df2e";
@@ -147,6 +148,23 @@ namespace PCTuner
                 ReadCustom = () => { string g = ActiveScheme(); return g == null ? (bool?)null : g == HighPerf || g == Ultimate; },
                 ApplyCustom = on => SetScheme(on ? HighPerf : Balanced),
                 SnapshotCustom = () => "power|" + (ActiveScheme() ?? Balanced)
+            });
+            // Storage Sense with a schedule: "01" turns it on, "2048" is how often (1, 7 or 30 days; 0 = only when the drive
+            // runs low), "04" lets it delete temporary files. Turning this off only removes the schedule; the Recycle Bin and
+            // Downloads settings are never touched. History puts back the exact values from before.
+            var ssRegs = new[] { R(U, SSP, "01", 1, null), R(U, SSP, "2048", 30, null), R(U, SSP, "04", 1, null) };
+            l.Add(new Tweak
+            {
+                Id = "storage-sense", Group = S, Name = "Storage Sense: clean up every month", Admin = false,
+                Desc = "Windows deletes temporary files that apps aren't using once a month, not only when the drive runs low. What it does with the Recycle Bin and Downloads stays as you set it in Settings → System → Storage.",
+                ReadCustom = () => StorageSenseScheduled(Util.RegVal(U, RegistryView.Registry64, SSP, "01"), Util.RegVal(U, RegistryView.Registry64, SSP, "2048")),
+                ApplyCustom = on =>
+                {
+                    if (on) foreach (var r in ssRegs) WriteValue(r.Hive, r.Path, r.Name, r.On, null);
+                    else WriteValue(U, SSP, "2048", 0, null);
+                    return null;
+                },
+                SnapshotCustom = () => RegLines(ssRegs)
             });
             l.Add(new Tweak
             {
@@ -320,7 +338,20 @@ namespace PCTuner
             var sb = new StringBuilder("id:" + t.Id + "\n");
             if (t.SnapshotCustom != null) { sb.Append(t.SnapshotCustom()); return sb.ToString(); }
             if (t.ApplyCustom != null) { var on = t.IsOn(); sb.Append("cmd|" + (on == true ? "1" : "0")); return sb.ToString(); }
-            foreach (var r in t.Regs)
+            sb.Append(RegLines(t.Regs));
+            return sb.ToString();
+        }
+
+        // Storage Sense runs by itself on a schedule (every day, week or month), not only when the drive runs low.
+        public static bool StorageSenseScheduled(object on, object every)
+        {
+            return on is int && (int)on == 1 && every is int && ((int)every == 1 || (int)every == 7 || (int)every == 30);
+        }
+
+        static string RegLines(IEnumerable<RegSet> regs)
+        {
+            var sb = new StringBuilder();
+            foreach (var r in regs)
             {
                 object v = Util.RegVal(r.Hive, RegistryView.Registry64, r.Path, r.Name);
                 string head = "reg|" + (int)r.Hive + "|" + r.Path + "|" + r.Name + "|";

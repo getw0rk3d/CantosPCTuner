@@ -26,6 +26,15 @@ namespace PCTuner
         {
             Act(Bar, "Tune up", TuneUp, true, "Tuning up…");
             Act(Bar, "Scan again", Scan, false, "Scanning your PC…");
+            Bar.Controls.Add(Ui.Btn("Why is it slow?", async (s, e) =>
+            {
+                var f = SlowDialog.Open(this);
+                if (f == null) return;
+                // The Overview's own finding for the same fix, when it has one, so its row says "Fixed just now" too.
+                var same = f.Fix != null ? findings.FirstOrDefault(x => x.Fix == f.Fix) : null;
+                if (f.Fix != null) await Run(L.F("Fixing: {0}…", f.Title), () => DoFix(same ?? f));
+                else Main.Open(f);
+            }));
             Act(Bar, "Save report", SaveReport, false, "Writing the report…");
             Bar.Controls.Add(Ui.Btn("Clean junk", (s, e) => Main.Go("cleaner")));
             Bar.Controls.Add(Ui.Btn("Update apps", (s, e) => Main.Go("programs:1")));

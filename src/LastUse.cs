@@ -138,13 +138,13 @@ namespace PCTuner
                             }
             }
             catch { }
-            Apply(progs, Read(), other, auto, Played.All());
+            Apply(progs, Read(), other, auto, Played.All(), Prefetch.Read());   // Prefetch: administrator only (empty otherwise)
         }
 
         // When each program was last opened, from the records: its own files (by folder or by its icon's file), a
         // shortcut to it or named like it, or an app id with a word of its name (Chrome → Google Chrome); plus the
         // other signs of use. A program with a file that starts by itself is marked, never "not opened".
-        public static void Apply(List<InstalledProgram> progs, List<Run> runs, List<Use> other, List<string> auto, Dictionary<string, DateTime> played = null)
+        public static void Apply(List<InstalledProgram> progs, List<Run> runs, List<Use> other, List<string> auto, Dictionary<string, DateTime> played = null, List<Prefetch.Entry> pf = null)
         {
             var ids = runs.Where(r => r.Path == null && r.Name.IndexOf('\\') < 0)
                           .Select(r => new { r, words = new HashSet<string>(Words(r.Name.Replace("!", "."))) }).ToList();
@@ -181,6 +181,15 @@ namespace PCTuner
                         if (x.words.Count > 0 && x.words.All(w => nameWords.Contains(w) || w.All(char.IsDigit))) seen(x.r.Last, x.r.Count);
                 if (loc == null) continue;
                 foreach (var u in other) if (Programs.Under(u.Path, loc)) seen(u.When, 0);
+                // Windows' Prefetch record of any of its files running: for a launcher's game it counts however old it is,
+                // like the launcher's own record.
+                if (pf != null)
+                    foreach (var e in pf)
+                        if (Programs.Under(e.Path, loc) && !Prefetch.Chore(e.Exe))
+                        {
+                            if (!p.Launcher) seen(e.Last, 0);
+                            else if (!p.LastOpened.HasValue || e.Last > p.LastOpened.Value) { p.LastOpened = e.Last; p.PlayedIn = "Windows"; }
+                        }
                 p.StartsItself = auto.Any(f => Programs.Under(f, loc));
             }
         }

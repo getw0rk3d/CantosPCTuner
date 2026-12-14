@@ -41,10 +41,11 @@ $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 
 if (-not $Notes) {
     $Notes = @"
 **What's new in $ver**
-- Repair -> Sleep and wake: what woke the PC the last times it slept (power button, a network card, a wake timer and which task set it), which devices can wake it, and wake timers. Stop a device from waking it or turn wake timers off; History undoes both. The Overview says so when the PC woke up by itself twice or more in a week
-- Start-up apps -> Start later: an app starts 30 seconds, 1 minute or 2 minutes after you sign in instead of with everything else, so the desktop is ready sooner. History undoes it
-- Start-up apps -> Running now has a Disk column: how much each program reads and writes per second, and the busiest one in the summary
-- Programs -> Not opened in 6 months now includes Steam and Battle.net games, from the launcher's own record of when you last played them (Epic keeps no such date, so its games still aren't listed)
+- Repair -> Crashes and freezes: which programs crashed or stopped responding in the last 30 days, with what to do about each, plus blue screens (stop code and its usual cause), sudden power-offs and graphics driver resets. The Overview mentions a recent blue screen or a program that keeps crashing
+- Overview -> Why is it slow?: a 2-second look at what slows the PC down right now (processor, memory, disk, room on C:, restarts, power settings, start-up apps, crashes), each answer with where to fix it
+- Programs -> Last opened: run as administrator, it also reads Windows' Prefetch record, so games from Epic, Ubisoft, EA and other launchers get a date too
+- Windows tidy-up -> Storage Sense every month: Windows deletes temporary files apps aren't using once a month, not only when the drive runs low. History undoes it
+- Fixed: Repair -> Reliability history didn't open
 - Everything new is in Spanish too
 
 **Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit. If you have 1.1.0 or newer, the Update button at the bottom left installs this one.

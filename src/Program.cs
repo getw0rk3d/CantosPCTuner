@@ -14,8 +14,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("Cantos PC Tuner")]
 [assembly: System.Reflection.AssemblyCompany("Cantos")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 getw0rk3d. MIT License.")]
-[assembly: System.Reflection.AssemblyVersion("1.7.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.8.0.0")]
 
 namespace PCTuner
 {
@@ -263,7 +263,7 @@ namespace PCTuner
                 h.Close();
             }
             // Repair's two windows that read the PC (restore points need administrator to list anything).
-            foreach (var shot in new[] { Tuple.Create<Form, string, int>(new RestorePointsDialog(), "repair-restorepoints", 800), Tuple.Create<Form, string, int>(new DnsDialog(), "repair-dns", 6000), Tuple.Create<Form, string, int>(new SleepDialog(), "repair-sleep", 4000) })
+            foreach (var shot in new[] { Tuple.Create<Form, string, int>(new RestorePointsDialog(), "repair-restorepoints", 800), Tuple.Create<Form, string, int>(new DnsDialog(), "repair-dns", 6000), Tuple.Create<Form, string, int>(new SleepDialog(), "repair-sleep", 4000), Tuple.Create<Form, string, int>(new CrashesDialog(), "repair-crashes", 5000), Tuple.Create<Form, string, int>(new SlowDialog(), "overview-slow", 7000), Tuple.Create<Form, string, int>(new SlowDialog(Slow.Sample()), "overview-slow-busy", 3000) })
                 using (var d = shot.Item1)
                 {
                     d.StartPosition = FormStartPosition.Manual; d.Location = new Point(-30000, -30000);

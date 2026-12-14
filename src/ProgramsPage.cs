@@ -58,7 +58,7 @@ namespace PCTuner
             Ui.Col(gInst, "Version", 12);
             var sz = Ui.Tip(Ui.Col(gInst, "Size", 10), "The size the program tells Windows. Some don't say (—)."); sz.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             Ui.Col(gInst, "Installed", 11, "yyyy-MM-dd");
-            Ui.Tip(Ui.Col(gInst, "Last opened", 11, "yyyy-MM-dd"), "When Windows last saw it opened from Start, the taskbar or the desktop; for Steam and Battle.net games, when you last played them there. — means no record: it may be started another way (by a launcher, a service or another program), or not at all.");
+            Ui.Tip(Ui.Col(gInst, "Last opened", 11, "yyyy-MM-dd"), "When Windows last saw it opened from Start, the taskbar or the desktop; for Steam and Battle.net games, when you last played them there. As administrator it also reads Windows' Prefetch record, which covers games from other launchers too. — means no record: it may be started another way (by a launcher, a service or another program), or not at all.");
             Ui.Tip(Ui.Tr(Ui.Col(gInst, "Type", 11)), "64-bit or 32-bit: installed for everyone on this PC. Your account: installed only for you.");
             Lookup.Attach(gInst, r => { var p = r.Tag as InstalledProgram; return p == null ? null : new Lookup.Item { Name = p.Name, Path = Programs.ValidLocation(p.InstallLocation), Hint = Lookup.Clean(p.Publisher) }; });
             gInst.CellDoubleClick += async (s, e) => { if (e.RowIndex >= 0 && e.ColumnIndex > 0) await Run("Uninstalling…", Uninstall); };
