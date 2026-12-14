@@ -1,6 +1,9 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,7 +14,7 @@ namespace PCTuner
     class KitApp
     {
         public string Group, Name, Id, Desc, Match, StoreName;   // Match: the start of its name in Installed programs
-        public bool Installed;
+        public bool Installed, Store;   // Store: from the Microsoft Store (msstore source)
     }
 
     // Programs → Set up a PC: popular apps, installed in one go from their makers through winget.
@@ -49,9 +52,77 @@ namespace PCTuner
 
         public static string Args(KitApp a)
         {
-            return a.StoreName != null
+            return a.StoreName != null || a.Store
                 ? "install --id \"" + a.Id + "\" --source msstore -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity"
                 : Winget.InstallArgs(a.Id);
+        }
+
+        // ---------- Move to a new PC ----------
+        // "Save this PC's apps" is winget's own export, so the file also works with "winget import" by hand.
+
+        public static string ExportArgs(string file) { return "export -o \"" + file + "\" --accept-source-agreements"; }
+
+        // The apps in a saved list (winget export's JSON). Popular apps keep their names; others get one made from the id.
+        public static List<KitApp> ParseExport(string json)
+        {
+            var list = new List<KitApp>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var d = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(json);
+            object sources;
+            if (d == null || !d.TryGetValue("Sources", out sources) || !(sources is IEnumerable)) throw new FormatException(L.T("This isn't a list of apps saved by Cantos PC Tuner or winget."));
+            foreach (var so in (IEnumerable)sources)
+            {
+                var s = so as Dictionary<string, object>;
+                if (s == null) continue;
+                object det, pk, nm;
+                string source = s.TryGetValue("SourceDetails", out det) && det is Dictionary<string, object> && ((Dictionary<string, object>)det).TryGetValue("Name", out nm) ? (nm ?? "").ToString() : "winget";
+                if (!s.TryGetValue("Packages", out pk) || !(pk is IEnumerable)) continue;
+                foreach (var po in (IEnumerable)pk)
+                {
+                    var p = po as Dictionary<string, object>;
+                    object idv;
+                    if (p == null || !p.TryGetValue("PackageIdentifier", out idv) || idv == null) continue;
+                    string id = idv.ToString().Trim();
+                    if (!Winget.ValidId(id) || !seen.Add(id)) continue;
+                    var known = All.FirstOrDefault(a => a.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+                    bool store = source.Equals("msstore", StringComparison.OrdinalIgnoreCase);
+                    list.Add(new KitApp
+                    {
+                        Group = "From your saved list", Id = id, Store = store || (known != null && known.StoreName != null),
+                        Name = known != null ? known.Name : Pretty(id, store), Match = known != null ? known.Match : null, StoreName = known != null ? known.StoreName : null,
+                        Desc = known != null ? known.Desc : L.F(store ? "Microsoft Store app {0}" : "winget app {0}", id)
+                    });
+                }
+            }
+            return list;
+        }
+
+        // "Microsoft.VisualStudioCode" → "Microsoft Visual Studio Code"; "Python.Python.3.12" → "Python 3.12".
+        public static string Pretty(string id, bool store)
+        {
+            if (store && Regex.IsMatch(id, @"^[0-9A-Z]{12,16}$")) return L.F("Store app {0}", id);
+            var words = new List<string>();
+            foreach (var part in id.Split('.'))
+            {
+                string w = Regex.Replace(part, @"(?<=[a-z])(?=[A-Z])", " ");
+                if (words.Count == 0 || !words[words.Count - 1].Equals(w, StringComparison.OrdinalIgnoreCase)) words.Add(w);
+            }
+            return Regex.Replace(string.Join(" ", words), @"(\d) (\d)", "$1.$2");
+        }
+
+        // The ids winget can see on this PC (its own export, to a temporary file). Null when that fails.
+        public static HashSet<string> InstalledIds()
+        {
+            string tmp = Path.Combine(Util.AppDir, "installed-apps.json");
+            try
+            {
+                Directory.CreateDirectory(Util.AppDir);
+                var r = Util.Run("winget.exe", ExportArgs(tmp), 180000, new UTF8Encoding(false));
+                if (!File.Exists(tmp)) return null;
+                return new HashSet<string>(ParseExport(File.ReadAllText(tmp)).Select(a => a.Id), StringComparer.OrdinalIgnoreCase);
+            }
+            catch (Exception ex) { Util.Log("winget export (installed apps) failed: " + ex.Message); return null; }
+            finally { try { File.Delete(tmp); } catch { } }
         }
 
         // Which ones are on this PC: by name in Installed programs, Store apps by package name.
@@ -74,6 +145,9 @@ namespace PCTuner
         DataGridView gKit;
         ConsoleBox cKit;
         bool kitLoaded;
+        List<KitApp> saved = new List<KitApp>();   // apps from a loaded list, shown first
+        HashSet<string> savedIds;                   // what winget sees on this PC, for those
+        HashSet<string> tickNext;
 
         Panel BuildKit()
         {
@@ -81,13 +155,15 @@ namespace PCTuner
             var bar = Ui.Toolbar();
             Act(bar, "Install ticked", InstallKit, true, "Installing apps…");
             Act(bar, "Refresh", LoadKit, false, "Checking which apps are installed…");
+            Act(bar, "Save this PC's apps…", SaveApps, false, "Saving the list of apps…");
+            Act(bar, "Load a saved list…", LoadSaved, false, "Reading the list…");
             gKit = Ui.Grid();
             Ui.CheckCol(gKit);
             Ui.Col(gKit, "App", 22);
             Ui.Tr(Ui.Col(gKit, "What it is", 46));
             Ui.Tr(Ui.Col(gKit, "Kind", 18));
             Ui.Tr(Ui.Col(gKit, "On this PC", 14));
-            var hint = Ui.Hint("Handy on a new or reset PC: tick what you want and install it all in one go. Each app comes from its maker through winget, Windows' own app installer, and needs internet.");
+            var hint = Ui.Hint("Handy on a new or reset PC: tick what you want and install it all in one go. Moving to a new PC? Save this PC's apps to a file, then load it there. Each app comes from its maker through winget, Windows' own app installer, and needs internet.");
             cKit = new ConsoleBox(150);
             Ui.Layout(p, gKit, bar, cKit, hint);
             return p;
@@ -98,16 +174,25 @@ namespace PCTuner
             if (programs.Count == 0) { programs = await Task.Run(() => Programs.List()); Main.State.Programs = programs; }
             var progs = programs;
             await Task.Run(() => SetupKit.Check(progs));
+            if (saved.Count > 0)
+            {
+                if (savedIds == null) savedIds = await Task.Run(() => SetupKit.InstalledIds());
+                foreach (var a in saved)
+                    a.Installed = a.Match != null || a.StoreName != null ? SetupKit.All.Any(k => k.Id.Equals(a.Id, StringComparison.OrdinalIgnoreCase) && k.Installed)
+                                                                        : savedIds != null && savedIds.Contains(a.Id);
+            }
             kitLoaded = true;
             FillKit();
-            SetStatus(L.F("{0} of these are already on this PC. Tick the ones you want, then Install ticked.", SetupKit.All.Count(a => a.Installed)));
+            SetStatus(saved.Count > 0 ? L.F("Your saved list has {0}: {1} already here, {2} ticked to install.", Util.Plural(saved.Count, "app", "apps"), saved.Count(a => a.Installed), Ui.Checked<KitApp>(gKit, 0).Count)
+                                      : L.F("{0} of these are already on this PC. Tick the ones you want, then Install ticked.", SetupKit.All.Count(a => a.Installed)));
         }
 
         void FillKit()
         {
-            var keep = new HashSet<string>(Ui.Checked<KitApp>(gKit, 0).Select(a => a.Id));
+            var keep = new HashSet<string>(Ui.Checked<KitApp>(gKit, 0).Select(a => a.Id), StringComparer.OrdinalIgnoreCase);
+            if (tickNext != null) { keep.UnionWith(tickNext); tickNext = null; }
             gKit.Rows.Clear();
-            foreach (var a in SetupKit.All)
+            foreach (var a in saved.Concat(SetupKit.All.Where(k => !saved.Any(x => x.Id.Equals(k.Id, StringComparison.OrdinalIgnoreCase)))))
             {
                 int i = gKit.Rows.Add(!a.Installed && keep.Contains(a.Id), a.Name, L.T(a.Desc), L.T(a.Group), L.T(a.Installed ? "Installed" : "Not installed"));
                 var r = gKit.Rows[i];
@@ -119,6 +204,59 @@ namespace PCTuner
                     r.Cells[4].Style.ForeColor = Theme.Good;
                 }
             }
+        }
+
+        async Task SaveApps()
+        {
+            if (!OfflineKit.HasWinget) { Tell("winget isn't on this PC, so the list can't be saved. Install \"App Installer\" from the Microsoft Store, then try again."); return; }
+            string file;
+            using (var d = new SaveFileDialog { Title = L.T("Save this PC's apps"), Filter = L.T("App list") + " (*.json)|*.json", FileName = L.F("Apps {0}", DateTime.Now.ToString("yyyy-MM-dd")) + ".json",
+                                                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                file = d.FileName;
+            }
+            cKit.Line("── " + L.T("Save this PC's apps"));
+            var missing = new List<string>();
+            int code = await Task.Run(() => Util.RunStream("winget.exe", SetupKit.ExportArgs(file), new UTF8Encoding(false), (l, prog) =>
+            {
+                // "Installed package is not available from any source: Name" — those need installing by hand.
+                var m = Regex.Match(l, @":\s*(.+)$");
+                if (l.IndexOf("not available from any source", StringComparison.OrdinalIgnoreCase) >= 0 && m.Success) { lock (missing) missing.Add(m.Groups[1].Value.Trim()); }
+                else cKit.Line(l, prog);
+            }, CancellationToken.None));
+            List<KitApp> got = null;
+            try { if (File.Exists(file)) got = SetupKit.ParseExport(File.ReadAllText(file)); } catch { }
+            if (got == null) { cKit.Line("✗ " + L.F("Finished with code {0}", code)); SetStatus("The list couldn't be saved. The log below says why."); return; }
+            cKit.Line("✓ " + L.F("Saved {0} to {1}", Util.Plural(got.Count, "app", "apps"), file));
+            var miss = missing.Distinct().ToList();
+            if (miss.Count > 0) cKit.Line(L.F("Not in winget, so install these by hand on the new PC: {0}", string.Join(", ", miss.Take(60))) + (miss.Count > 60 ? " " + L.F("and {0} more", miss.Count - 60) : ""));
+            Util.Log("Saved app list (" + got.Count + " apps) to " + file);
+            SetStatus(L.F("Saved {0}. On the new PC: Programs → Set up a PC → Load a saved list.", Util.Plural(got.Count, "app", "apps")) +
+                      (missing.Count > 0 ? " " + L.F("{0} can't be installed this way (listed below).", Util.Plural(missing.Distinct().Count(), "program", "programs")) : ""));
+        }
+
+        async Task LoadSaved()
+        {
+            string file;
+            using (var d = new OpenFileDialog { Title = L.T("Load a saved list"), Filter = L.T("App list") + " (*.json)|*.json", CheckFileExists = true,
+                                                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                file = d.FileName;
+            }
+            List<KitApp> got;
+            try { got = await Task.Run(() => SetupKit.ParseExport(File.ReadAllText(file))); }
+            catch (Exception ex) { Tell(L.F("That file couldn't be read:\n\n{0}", ex.Message)); return; }
+            if (got.Count == 0) { Tell("That list has no apps in it."); return; }
+            saved = got; savedIds = null;
+            SetStatus("Checking which of them are already on this PC…");
+            await LoadKit();
+            tickNext = new HashSet<string>(saved.Where(a => !a.Installed).Select(a => a.Id), StringComparer.OrdinalIgnoreCase);
+            FillKit();
+            cKit.Line(L.F("Loaded {0} from {1}", Util.Plural(saved.Count, "app", "apps"), Path.GetFileName(file)));
+            SetStatus(L.F("Your saved list has {0}: {1} already here, {2} ticked to install.", Util.Plural(saved.Count, "app", "apps"), saved.Count(a => a.Installed), saved.Count(a => !a.Installed)) +
+                      " " + L.T("Untick any you don't want, then Install ticked."));
         }
 
         async Task InstallKit()

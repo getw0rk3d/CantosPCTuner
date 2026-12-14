@@ -41,20 +41,17 @@ $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 
 if (-not $Notes) {
     $Notes = @"
 **What's new in $ver**
-- New Settings page: light or dark look, restore point before changes, remember my choices, update checks
-- Weekly maintenance: pick the day and time, and what it does (clean junk, update apps, check the PC's health). A Windows notification only when something needs you
-- Restore points: a new one is really made before uninstalls, app and driver removal, tidy-ups and network resets (Windows' once-a-day limit no longer skips it silently), and History only says "created" when it was
-- Your Cleaner ticks, Tune up steps and the Windows apps you keep are remembered
-- First-time welcome note: what to do if Windows or your antivirus warned you, and a button that stops the warning for this copy
-- Now in Spanish too (Espanol): it follows Windows, or pick it in Settings -> Look -> Language
-- Programs -> Set up a PC: tick popular free apps (browsers, chat, game launchers, 7-Zip, VLC...) and install them all in one go
-- Disk space -> Duplicates & old downloads: finds exact copies and downloads over 30 days old; one copy always stays
-- Disk space -> Unlock & delete: shows which programs hold a file that "is open in another program", closes them and deletes it
-- Start-up apps: a Start-up impact column (High, Medium, Low), measured by Windows at your last sign-ins
-- Health score history: the trend under the score, and a chart of every scan when you click it
-- Battery health on laptops: how much of its original capacity the battery still holds
+- New Security page: a read-only check-up of Windows' protections (security updates and until when, antivirus, firewall, SmartScreen, UAC, drive encryption, Secure Boot, TPM, memory integrity, Remote Desktop, SMB 1.0, saved sign-in password) and old programs with known security holes. Each Action opens the Windows page to change it
+- Browser extensions: every extension in Chrome, Edge, Brave, Vivaldi and Firefox, where it came from and whether it can read every website, with a button that opens it in the browser to remove it
+- Uninstall several programs at once: tick them and press Uninstall ticked. Quiet where the uninstaller allows it, then one leftover check for all of them
+- Moving to a new PC: Programs -> Set up a PC -> Save this PC's apps, then Load a saved list on the new PC to tick what's missing
+- Start-up apps has three new tabs: Background services, Scheduled tasks and the Right-click menu from other programs. Turn them off or on, remove right-click entries left behind by removed programs, and undo any of it in History
+- Disk space -> Drive health: wear, temperature, hours and errors for each drive, saved over time, with an estimate of the years left
+- Fixed: Turn off Widgets failed with "Attempted to perform an unauthorized operation". Windows now blocks that setting for every app, so it's set through the local Group Policy (Windows Home: it says where to turn Widgets off in Settings)
+- An error window with Copy details instead of a bare message, screen reader names for the side menu, tiles and health score, and keyboard use of the side menu
+- The start-up impact column says once why it's empty instead of on every row
 
-**Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit. If you have 1.1.0, the Update button at the bottom left installs this one.
+**Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit. If you have 1.1.0 or newer, the Update button at the bottom left installs this one.
 
 - Full automatic scan: junk, app updates, Windows Update, drivers, start-up apps, missing runtimes, disk health
 - Cleaner, uninstaller with leftover removal, force remove, built-in Windows app removal

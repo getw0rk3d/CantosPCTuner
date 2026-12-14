@@ -34,6 +34,7 @@ namespace PCTuner
             search.TextChanged += (s, e) => FillInst();
             barI.Controls.Add(search);
             Act(barI, "Uninstall", Uninstall, true, "Uninstalling…");
+            Act(barI, "Uninstall ticked", UninstallTicked, false, "Uninstalling…");
             Act(barI, "Force remove", ForceRemove, false, "Force removing…");
             Act(barI, "Refresh", LoadInst, false, "Reading installed programs…");
             barI.Controls.Add(Ui.Btn("Open install folder", (s, e) =>
@@ -44,13 +45,14 @@ namespace PCTuner
             }));
             gInst = Ui.Grid();
             gInst.MultiSelect = false;
+            Ui.CheckCol(gInst);
             Ui.Col(gInst, "Name", 36);
             Ui.Col(gInst, "Publisher", 22);
             Ui.Col(gInst, "Version", 14);
             var sz = Ui.Col(gInst, "Size", 9); sz.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             Ui.Col(gInst, "Installed", 10, "yyyy-MM-dd");
             Ui.Tr(Ui.Col(gInst, "Type", 10));
-            gInst.CellDoubleClick += async (s, e) => { if (e.RowIndex >= 0) await Run("Uninstalling…", Uninstall); };
+            gInst.CellDoubleClick += async (s, e) => { if (e.RowIndex >= 0 && e.ColumnIndex > 0) await Run("Uninstalling…", Uninstall); };
             Ui.Layout(pInst, gInst, barI);
             tabs.Add("Installed programs", pInst);
 
@@ -118,16 +120,17 @@ namespace PCTuner
             programs = await Task.Run(() => Programs.List());
             Main.State.Programs = programs;
             FillInst();
-            SetStatus(L.F("{0} installed. Pick one, then Uninstall (or double-click it).", Util.Plural(programs.Count, "program", "programs")));
+            SetStatus(L.F("{0} installed. Pick one, then Uninstall (or double-click it).", Util.Plural(programs.Count, "program", "programs")) + " " + L.T("Tick several to remove them in a row."));
         }
 
         void FillInst()
         {
             string q = search.Text.Trim();
+            var ticked = new HashSet<InstalledProgram>(Ui.Checked<InstalledProgram>(gInst, 0));   // ticks survive a search
             gInst.Rows.Clear();
             foreach (var p in programs.Where(p => q.Length == 0 || p.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 || p.Publisher.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0))
             {
-                int i = gInst.Rows.Add(p.Name, p.Publisher, p.Version, new Sz(p.SizeBytes), p.Installed.HasValue ? (object)p.Installed.Value : null, p.Kind);
+                int i = gInst.Rows.Add(ticked.Contains(p), p.Name, p.Publisher, p.Version, new Sz(p.SizeBytes), p.Installed.HasValue ? (object)p.Installed.Value : null, p.Kind);
                 gInst.Rows[i].Tag = p;
             }
         }
@@ -170,6 +173,42 @@ namespace PCTuner
             await LoadInst();
         }
 
+        // Several programs, one after another: silently where the program allows it, otherwise its own uninstaller
+        // opens. One restore point first and one combined leftovers list at the end.
+        async Task UninstallTicked()
+        {
+            var sel = Ui.Checked<InstalledProgram>(gInst, 0);
+            if (sel.Count == 0) { SetStatus("Tick the programs to remove first (the boxes on the left)."); return; }
+            string exe, args;
+            int quiet = sel.Count(p => { var k = Programs.UninstallCommand(p, out exe, out args); return k != null && k != "manual"; });
+            if (!Ask(L.F("Uninstall {0}?", Util.Plural(sel.Count, "program", "programs")) + "\n\n" + string.Join("\n", sel.Take(15).Select(p => "• " + p.Name)) + (sel.Count > 15 ? "\n• …" : "") + "\n\n" +
+                     L.F("They're removed one after another. {0} can uninstall quietly, without any windows; for the others their own uninstaller opens for you to click through. Afterwards Cantos PC Tuner looks for leftovers of all of them.", quiet))) return;
+            if (!await RestorePointFirst()) return;
+            var gone = new List<InstalledProgram>();
+            var report = new List<string>();
+            int n = 0;
+            foreach (var p in sel)
+            {
+                n++;
+                string kind = Programs.UninstallCommand(p, out exe, out args);
+                if (kind == null) { report.Add("✗ " + p.Name + ": " + L.T("it has no uninstaller (use Force remove)")); continue; }
+                SetStatus(L.F("Uninstalling {0} of {1}: {2}…", n, sel.Count, p.Name) + (kind == "manual" ? " " + L.T("Its uninstaller is open: follow its steps.") : ""));
+                string e1 = exe, a1 = args;
+                string err = await Task.Run(() => Programs.RunUninstall(p, kind, e1, a1));
+                if (err != null) { report.Add("✗ " + p.Name + ": " + err); continue; }
+                if (kind == "manual" && Programs.StillInstalled(p))
+                    MessageBox.Show(this, L.F("When {0}'s uninstaller has completely finished, press OK.", p.Name), "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                if (Programs.StillInstalled(p)) { report.Add("• " + p.Name + ": " + L.T("still installed (cancelled, or it finishes after a restart)")); continue; }
+                gone.Add(p);
+                report.Add("✓ " + p.Name + (kind != "manual" ? " " + L.T("(quietly)") : ""));
+                History.Add("Programs", L.F("Uninstalled {0}", p.Name), p.Version ?? "", "", "", "Install it again from its maker to get it back.");
+            }
+            SetStatus(L.F("Uninstalled {0} of {1}.", gone.Count, sel.Count));
+            TextDialog.Show(this, L.T("Uninstall ticked"), string.Join("\n", report));
+            if (gone.Count > 0) await Leftovers(gone, false);
+            await LoadInst();
+        }
+
         async Task ForceRemove()
         {
             var p = Pick();
@@ -179,15 +218,26 @@ namespace PCTuner
             await LoadInst();
         }
 
-        async Task Leftovers(InstalledProgram p, bool force)
+        Task Leftovers(InstalledProgram p, bool force) { return Leftovers(new List<InstalledProgram> { p }, force); }
+
+        async Task Leftovers(List<InstalledProgram> ps, bool force)
         {
-            SetStatus(L.F("Looking for everything {0} left behind…", p.Name));
-            var all = programs;
-            bool keyThere = Programs.StillInstalled(p);
-            var items = await Task.Run(() => Programs.FindLeftovers(p, force || keyThere, all, CancellationToken.None));
-            if (items.Count == 0) { SetStatus(L.F("No leftovers found for {0} — it's clean.", p.Name)); Tell(L.F("No leftovers found. {0} is completely gone.", p.Name)); return; }
+            string label = ps.Count == 1 ? ps[0].Name : Util.Plural(ps.Count, "program", "programs");
+            SetStatus(L.F("Looking for everything {0} left behind…", label));
+            // The other removed programs mustn't protect each other's folders.
+            var all = programs.Where(x => ps.Count == 1 || !ps.Contains(x)).ToList();
+            var items = await Task.Run(() =>
+            {
+                var found = new List<Leftover>();
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var p in ps)
+                    foreach (var l in Programs.FindLeftovers(p, force || Programs.StillInstalled(p), all, CancellationToken.None))
+                        if (seen.Add(l.Kind + "|" + l.Path + "|" + l.ValueName)) found.Add(l);
+                return found;
+            });
+            if (items.Count == 0) { SetStatus(L.F("No leftovers found for {0} — it's clean.", label)); Tell(ps.Count == 1 ? L.F("No leftovers found. {0} is completely gone.", label) : L.T("No leftovers found. They're completely gone.")); return; }
             List<Leftover> sel; bool restore;
-            using (var dlg = new LeftoverDialog(p.Name, items, force))
+            using (var dlg = new LeftoverDialog(label, items, force))
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) { SetStatus("Nothing removed."); return; }
                 sel = dlg.Selected; restore = dlg.RestorePoint;
@@ -213,10 +263,10 @@ namespace PCTuner
             var log = new StringBuilder();
             string backup = await Task.Run(() => Programs.RemoveLeftovers(sel, s => { lock (log) log.AppendLine(s); }));
             bool regs = sel.Any(x => x.Kind == "Registry" || x.Kind == "Startup");
-            History.Add("Programs", L.F(force ? "Force removed {0}" : "Removed leftovers of {0}", p.Name), L.F("{0}. Files and folders went to the Recycle Bin.", Util.Plural(sel.Count, "item", "items")),
+            History.Add("Programs", L.F(force ? "Force removed {0}" : "Removed leftovers of {0}", label), L.F("{0}. Files and folders went to the Recycle Bin.", Util.Plural(sel.Count, "item", "items")),
                         regs ? "reg-folder" : "recycle", regs ? backup : "", regs ? "Undo puts the registry keys back; restore files from the Recycle Bin." : "Restore files from the Recycle Bin.");
-            SetStatus(L.F("{0}: removed {1} leftover items.", p.Name, sel.Count));
-            TextDialog.Show(this, L.F("Removed leftovers of {0}", p.Name), log.ToString());
+            SetStatus(L.F("{0}: removed {1} leftover items.", label, sel.Count));
+            TextDialog.Show(this, L.F("Removed leftovers of {0}", label), log.ToString());
         }
 
         // ---------- Updates ----------

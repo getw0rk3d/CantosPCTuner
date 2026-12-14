@@ -129,7 +129,7 @@ namespace PCTuner
             {
                 string err;
                 try { err = Tweaks.Set(t, true, area); } catch (Exception ex) { err = ex.Message; }
-                if (err != null) errors.Add(t.Name + ": " + err);
+                if (err != null) errors.Add(L.T(t.Name) + ": " + err);
             }
             return errors;
         }

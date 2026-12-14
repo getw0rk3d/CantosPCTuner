@@ -74,6 +74,7 @@ namespace PCTuner
             AddPage("startup", "", "Start-up apps", new StartupPage());
             AddPage("tidy", "\uE771", "Windows tidy-up", new TidyPage());
             AddPage("drivers", "", "Drivers", new DriversPage());
+            AddPage("security", "\uEA18", "Security", new SecurityPage());
             AddPage("disk", "", "Disk space", new DiskPage());
             AddPage("repair", "", "Repair", new RepairPage());
             AddPage("settings", "", "Settings", new SettingsPage());
@@ -216,7 +217,7 @@ namespace PCTuner
             p.Visible = false;
             pages[key] = p;
             content.Controls.Add(p);
-            var n = new NavItem(glyph, L.T(text)) { Dock = DockStyle.Top };
+            var n = new NavItem(glyph, L.T(text)) { Dock = DockStyle.Top, TabIndex = Keys.Count };   // Tab and the arrow keys go top to bottom
             n.Click += (s, e) => Go(key);
             navHost.Controls.Add(n);
             n.BringToFront();

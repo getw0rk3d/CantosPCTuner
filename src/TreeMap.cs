@@ -32,6 +32,7 @@ namespace PCTuner
 
         public TreeMap()
         {
+            AccessibleName = L.T("Drive map"); AccessibleRole = AccessibleRole.Graphic;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
             BackColor = Theme.Panel; Font = Theme.Base;
         }

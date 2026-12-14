@@ -22,6 +22,7 @@ namespace PCTuner
         public List<StartupItem> Startup;
         public Dictionary<string, Impact> Impacts;
         public List<InstalledProgram> Programs;
+        public List<Finding> Security;
         public List<RuntimeComponent> Runtimes;
         public List<DriverPackage> Packages;
     }
@@ -89,25 +90,13 @@ namespace PCTuner
                 int hs = Convert.ToInt32(o["HealthStatus"] ?? 5);
                 int mt = Convert.ToInt32(o["MediaType"] ?? 0);
                 string name = Util.Prop(o, "FriendlyName") + (mt == 4 ? " (SSD)" : mt == 3 ? " (hard drive)" : "");
-                f.Add(hs == 0 ? new Finding(Sev.Good, "Storage", L.F("Disk healthy: {0}", name), "Windows reports no problems with this disk.", null)
-                    : hs == 1 ? new Finding(Sev.Warn, "Storage", L.F("Disk warning: {0}", name), "Windows reports this disk may be failing. Back up your files now.", null)
-                    : hs == 2 ? new Finding(Sev.Bad, "Storage", L.F("Disk unhealthy: {0}", name), "Windows reports this disk is failing. Back up your files now and plan to replace it.", null)
+                f.Add(hs == 0 ? new Finding(Sev.Good, "Storage", L.F("Disk healthy: {0}", name), "Windows reports no problems with this disk.", "disk:3")
+                    : hs == 1 ? new Finding(Sev.Warn, "Storage", L.F("Disk warning: {0}", name), "Windows reports this disk may be failing. Back up your files now.", "disk:3")
+                    : hs == 2 ? new Finding(Sev.Bad, "Storage", L.F("Disk unhealthy: {0}", name), "Windows reports this disk is failing. Back up your files now and plan to replace it.", "disk:3")
                     : new Finding(Sev.Info, "Storage", L.F("Disk health unknown: {0}", name), "", null));
             }
-            if (Util.IsAdmin)
-            {
-                var rel = Util.PS("Get-PhysicalDisk | ForEach-Object { $c = $_ | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue; \"{0}`t{1}`t{2}\" -f $_.FriendlyName, $c.Wear, $c.Temperature }", 60000);
-                foreach (var line in rel.Out.Split('\n'))
-                {
-                    var p = line.TrimEnd('\r').Split('\t');
-                    if (p.Length < 3) continue;
-                    int wear, temp;
-                    if (int.TryParse(p[1], out wear) && wear >= 70)
-                        f.Add(new Finding(wear >= 90 ? Sev.Bad : Sev.Warn, "Storage", L.F("{0} is {1}% worn", p[0], wear), "SSDs wear out with writes. Keep a backup and plan a replacement.", null));
-                    if (int.TryParse(p[2], out temp) && temp >= 65)
-                        f.Add(new Finding(Sev.Warn, "Storage", L.F("{0} is running hot ({1} °C)", p[0], temp), "Check airflow or the drive's heatsink.", null));
-                }
-            }
+            // Wear, temperature and errors (administrator only); each read is saved for Disk space → Drive health.
+            if (Util.IsAdmin) f.AddRange(DiskHealth.Check());
 
             var trim = Util.Run(Util.Sys("fsutil.exe"), "behavior query DisableDeleteNotify", 15000);
             if (Regex.IsMatch(trim.Out, @"NTFS DisableDeleteNotify\s*=\s*1"))
@@ -125,18 +114,7 @@ namespace PCTuner
                     : new Finding(Sev.Good, A, L.F("Power plan: {0}", plan), "", null));
             }
 
-            var avs = Util.Wmi("SELECT displayName, productState FROM AntiVirusProduct", @"root\SecurityCenter2");
-            bool anyOn = false;
-            foreach (var o in avs)
-            {
-                int st = Convert.ToInt32(o["productState"] ?? 0);
-                bool on = ((st >> 12) & 0xF) == 1, fresh = ((st >> 4) & 0xF) == 0;
-                string n = Util.Prop(o, "displayName");
-                if (on) anyOn = true;
-                if (on && !fresh) f.Add(new Finding(Sev.Warn, "Security", L.F("{0} is out of date", n), "Open it and update its virus definitions.", null).WithFix("url:windowsdefender:", "Open"));
-                else if (on) f.Add(new Finding(Sev.Good, "Security", L.F("{0} is on and up to date", n), "", null));
-            }
-            if (avs.Count > 0 && !anyOn) f.Add(new Finding(Sev.Bad, "Security", "No antivirus is switched on", "Open Windows Security and turn on real-time protection.", null).WithFix("url:windowsdefender:", "Open"));
+            f.AddRange(Security.Antivirus("Security"));
 
             if (Util.IsAdmin)
             {
@@ -224,8 +202,20 @@ namespace PCTuner
                 new ScanStep("Missing components", Components),
                 new ScanStep("Old driver packages", Packages),
                 new ScanStep("Windows tidy-up", Tidy),
-                new ScanStep("Battery", s => Battery.Check())
+                new ScanStep("Battery", s => Battery.Check()),
+                new ScanStep("Security", SecurityCheck)
             };
+        }
+
+        // The Security page's check-up, minus antivirus (System health has it): only what needs a look,
+        // or one line saying all is well.
+        static List<Finding> SecurityCheck(ScanState s)
+        {
+            var all = Security.Checks(s.Programs, false);
+            s.Security = all;
+            var f = all.Where(x => x.Sev != Sev.Good).Select(x => new Finding(x.Sev, "Security", x.Title, x.Detail, x.Page ?? "security") { Fix = x.Fix, FixText = x.FixText }).ToList();
+            if (f.Count == 0) f.Add(new Finding(Sev.Good, "Security", L.F("Security check-up: all {0} passed", Util.Plural(all.Count, "check", "checks")), "", "security"));
+            return f;
         }
 
         static List<Finding> Junk(ScanState s)
@@ -382,6 +372,29 @@ static List<Finding> Tidy(ScanState s)
             sb.AppendLine("== Findings ==");
             foreach (var f in all.OrderByDescending(f => (int)f.Sev))
                 sb.AppendLine("[" + f.Sev + "] " + f.Area + " | " + f.Title + " | " + f.Detail + (f.Page != null ? "  -> " + f.Page : ""));
+            sb.AppendLine();
+            sb.AppendLine("== Security check-up ==");
+            if (st.Security != null) foreach (var f in st.Security) sb.AppendLine("[" + f.Sev + "] " + f.Area + " | " + f.Title + (f.Fix != null ? "  (" + f.Fix + ")" : ""));
+            sb.AppendLine();
+            sb.AppendLine("== Browser extensions ==");
+            try { foreach (var x in Extensions.List()) sb.AppendLine("[" + x.Sev + "] " + x.Browser + " (" + x.Profile + ") | " + x.Name + " " + x.Version + " | " + x.From + " | " + x.Reach + (x.Enabled ? "" : " | off")); }
+            catch (Exception ex) { sb.AppendLine("failed: " + ex.Message); }
+            sb.AppendLine();
+            sb.AppendLine("== Drives ==");
+            try { foreach (var d in DiskHealth.Read()) sb.AppendLine(d.Name + " | " + d.Media + " " + d.Bus + " | " + Util.Size(d.Size) + " | " + d.Health + " | wear " + d.Wear + " temp " + d.Temp + " hours " + d.Hours + " uncorrected " + d.Uncorrected); }
+            catch (Exception ex) { sb.AppendLine("failed: " + ex.Message); }
+            sb.AppendLine();
+            sb.AppendLine("== Background services (other companies) ==");
+            try { foreach (var x in Background.Services()) sb.AppendLine(x.Mode + (x.Delayed ? " (delayed)" : "") + " | " + x.State + " | " + x.Display + " | " + x.Company + " | " + x.Kind); }
+            catch (Exception ex) { sb.AppendLine("failed: " + ex.Message); }
+            sb.AppendLine();
+            sb.AppendLine("== Scheduled tasks (other programs) ==");
+            try { foreach (var x in Background.Tasks()) sb.AppendLine(x.State + " | " + x.Path + " | " + x.When + " | " + x.Company + " | " + x.Kind); }
+            catch (Exception ex) { sb.AppendLine("failed: " + ex.Message); }
+            sb.AppendLine();
+            sb.AppendLine("== Right-click menu (other programs) ==");
+            try { foreach (var x in Background.ContextMenu(Background.Roots())) sb.AppendLine((x.Missing ? "LEFT BEHIND" : x.Enabled ? "on" : "off") + " | " + x.Kind + " | " + x.Name + " | " + x.Where + " | " + x.Company + " | " + x.File); }
+            catch (Exception ex) { sb.AppendLine("failed: " + ex.Message); }
             sb.AppendLine();
             sb.AppendLine("== Cleaner ==");
             if (st.Targets != null)

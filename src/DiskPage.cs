@@ -35,7 +35,7 @@ namespace PCTuner
         CancellationTokenSource cts;
         long scanned, scannedFiles;
 
-        public DiskPage() : base("Disk space", "See what's filling a drive, find duplicate files and old downloads, and delete files that are stuck in use")
+        public DiskPage() : base("Disk space", "See what's filling a drive, find duplicates and old downloads, delete files stuck in use, and check your drives' health")
         {
             tabs = new TabStrip(Body);
             var pMap = new Panel { BackColor = Theme.Bg };
@@ -103,6 +103,7 @@ namespace PCTuner
             tabs.Add("Drive map", pMap);
             tabs.Add("Duplicates & old downloads", BuildDupes());
             tabs.Add("Unlock & delete", BuildUnlock());
+            tabs.Add("Drive health", BuildHealth());
         }
 
         public override void ShowTab(int i) { tabs.Select(i); }

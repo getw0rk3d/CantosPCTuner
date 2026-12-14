@@ -13,8 +13,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("Cantos PC Tuner")]
 [assembly: System.Reflection.AssemblyCompany("Cantos")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 getw0rk3d. MIT License.")]
-[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.0.0")]
 
 namespace PCTuner
 {
@@ -64,11 +64,7 @@ namespace PCTuner
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.ThreadException += (s, e) =>
-            {
-                Util.Log("UI error: " + e.Exception);
-                MessageBox.Show(e.Exception.Message, "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            };
+            Crash.Hook();   // unexpected errors: logged, then a window with details to copy
             if (snap != null) { Testing = true; Snapshot(snap, args.Contains("--scan-disk"), Arg(args, "--size")); return 0; }
             Application.Run(new MainForm());
             return 0;
@@ -132,6 +128,15 @@ namespace PCTuner
             f.Go("disk:2");
             Wait(600);
             Save(f, Path.Combine(dir, "disk-unlock.png"));
+            foreach (var shot in new[] { new[] { "disk:3", "disk", "disk-health" }, new[] { "security:1", "security", "security-extensions" }, new[] { "startup:1", "startup", "startup-services" },
+                                         new[] { "startup:2", "startup", "startup-tasks" }, new[] { "startup:3", "startup", "startup-menu" } })
+            {
+                f.Go(shot[0]);
+                Wait(400);
+                WaitIdle(f.Get<Page>(shot[1]), 180000);
+                Wait(800);
+                Save(f, Path.Combine(dir, shot[2] + ".png"));
+            }
             f.Go("settings");
             Wait(400);
             f.Get<SettingsPage>("settings").ScrollToEnd();
@@ -154,6 +159,15 @@ namespace PCTuner
                 Wait(600);
                 Save(h, Path.Combine(dir, "score-history.png"));
                 h.Close();
+            }
+            string crash;
+            try { throw new InvalidOperationException("This is a test error for the picture."); } catch (Exception ex) { crash = Crash.Details(ex); }
+            using (var c = new CrashDialog(crash) { StartPosition = FormStartPosition.Manual, Location = new Point(-30000, -30000) })
+            {
+                c.Show(f);
+                Wait(600);
+                Save(c, Path.Combine(dir, "crash.png"));
+                c.Close();
             }
             f.Close();
         }

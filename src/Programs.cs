@@ -116,6 +116,60 @@ namespace PCTuner
             return Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true });
         }
 
+        // How a program is removed in a batch: "quiet" (its own silent command), "msi" (Windows Installer, no windows),
+        // "inno" (Inno Setup's silent switches), "manual" (its uninstaller opens for the user) or null (none registered).
+        public static string UninstallCommand(InstalledProgram p, out string exe, out string args)
+        {
+            exe = args = null;
+            if (!string.IsNullOrWhiteSpace(p.QuietUninstallString))
+            {
+                Util.SplitCommand(Environment.ExpandEnvironmentVariables(p.QuietUninstallString), out exe, out args);
+                return "quiet";
+            }
+            string u = p.UninstallString;
+            if (string.IsNullOrWhiteSpace(u)) return null;
+            Util.SplitCommand(Environment.ExpandEnvironmentVariables(u), out exe, out args);
+            string file = "";
+            try { file = Path.GetFileName(exe); } catch { }
+            bool msi = file.Equals("msiexec.exe", StringComparison.OrdinalIgnoreCase) || file.Equals("msiexec", StringComparison.OrdinalIgnoreCase);
+            var guid = Regex.Match(u, @"\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}");
+            if (msi && guid.Success)
+            {
+                // Without administrator rights /qn can't ask for them; /passive shows a progress bar and can.
+                exe = Util.Sys("msiexec.exe"); args = "/x " + guid.Value + (Util.IsAdmin ? " /qn" : " /passive") + " /norestart";
+                return "msi";
+            }
+            if (Regex.IsMatch(file, @"^unins\d{3}\.exe$", RegexOptions.IgnoreCase))
+            {
+                args = (args + " /VERYSILENT /SUPPRESSMSGBOXES /NORESTART").Trim();
+                return "inno";
+            }
+            if (msi) args = Regex.Replace(args, @"/I\s*\{", "/X{", RegexOptions.IgnoreCase);
+            return "manual";
+        }
+
+        // Runs one uninstall from a batch and waits for it. Returns null when it ran (check StillInstalled), or what went wrong.
+        public static string RunUninstall(InstalledProgram p, string kind, string exe, string args, int quietMinutes = 20)
+        {
+            Util.Log("Uninstall (" + kind + ") " + p.Name + ": " + exe + " " + args);
+            Process proc;
+            bool quiet = kind != "manual";
+            try { proc = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true, WindowStyle = quiet ? ProcessWindowStyle.Hidden : ProcessWindowStyle.Normal }); }
+            catch (Exception ex) { return ex.Message; }
+            if (proc != null)
+            {
+                if (!quiet) proc.WaitForExit();
+                else if (!proc.WaitForExit(quietMinutes * 60000)) return L.F("still running after {0} minutes", quietMinutes);
+                int code = 0;
+                try { code = proc.ExitCode; } catch { }
+                if (quiet && code != 0 && code != 3010 && code != 1641 && code != 1605 && StillInstalled(p))
+                    return code == 1618 ? L.T("another install is running; try again when it's finished") : L.F("it stopped with error {0}", code);
+            }
+            // Many uninstallers hand over to a copy of themselves and return at once: give it time to finish.
+            for (int i = 0; i < (quiet ? 60 : 3) && StillInstalled(p); i++) Thread.Sleep(2000);
+            return null;
+        }
+
         // ---------- Leftovers ----------
 
         static readonly HashSet<string> Generic = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

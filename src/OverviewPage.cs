@@ -197,6 +197,7 @@ namespace PCTuner
                 return;
             }
             if (fix.StartsWith("url:")) { Util.Open(fix.Substring(4)); return; }
+            if (fix.StartsWith("sec:")) { Security.OpenFix(fix.Substring(4)); return; }
             if (fix.StartsWith("tweak:"))
             {
                 var t = Tweaks.Get(fix.Substring(6));

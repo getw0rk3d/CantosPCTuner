@@ -223,33 +223,58 @@ namespace PCTuner
         {
             if (t.Admin && !Util.IsAdmin) return "needs administrator";
             string snap = Snapshot(t);
-            string err = Apply(t, on);
-            if (err != null) return err;
+            string err;
+            try { err = Apply(t, on); } catch (Exception ex) { err = ex.Message; }
+            if (err != null)
+            {
+                Util.Log("Windows tidy-up failed: " + t.Name + " — " + err);
+                string how;
+                if (Manual.TryGetValue(t.Id, out how)) err += "\n\n" + L.T(how);
+                return err;
+            }
             History.Add(source ?? "Windows tidy-up", on ? L.T(t.Name) : L.F("Back to Windows' default: {0}", L.T(t.Name)), L.T(t.Desc), "tweak", snap);
             return null;
         }
 
+        // What to do by hand when Windows won't let any app change a tweak.
+        static readonly Dictionary<string, string> Manual = new Dictionary<string, string>
+        {
+            { "widgets", "You can still hide them yourself: Settings → Personalization → Taskbar → Widgets." },
+        };
+
         static string Apply(Tweak t, bool on)
         {
             if (t.ApplyCustom != null) return t.ApplyCustom(on);
-            foreach (var r in t.Regs) WriteValue(r.Hive, r.Path, r.Name, on ? r.On : r.Off);
-            return null;
+            var blocked = new List<PolicyValue>();
+            foreach (var r in t.Regs) WriteValue(r.Hive, r.Path, r.Name, on ? r.On : r.Off, blocked);
+            return blocked.Count == 0 ? null : LocalPolicy.Set(blocked);
         }
 
-        static void WriteValue(RegistryHive hive, string path, string name, object v)
+        // Writes (or, for null, removes) a value. A policy value Windows protects even from administrators
+        // goes on the blocked list instead, to be set through the local Group Policy.
+        static void WriteValue(RegistryHive hive, string path, string name, object v, List<PolicyValue> blocked)
         {
-            using (var b = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64))
+            try
             {
-                if (v == null)
+                using (var b = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64))
                 {
-                    using (var k = b.OpenSubKey(path, true)) if (k != null) k.DeleteValue(name, false);
-                    return;
+                    if (v == null)
+                    {
+                        using (var k = b.OpenSubKey(path, true)) if (k != null) k.DeleteValue(name, false);
+                        return;
+                    }
+                    using (var k = b.CreateSubKey(path))
+                    {
+                        if (v is int) k.SetValue(name, v, RegistryValueKind.DWord);
+                        else k.SetValue(name, v.ToString(), RegistryValueKind.String);
+                    }
                 }
-                using (var k = b.CreateSubKey(path))
-                {
-                    if (v is int) k.SetValue(name, v, RegistryValueKind.DWord);
-                    else k.SetValue(name, v.ToString(), RegistryValueKind.String);
-                }
+            }
+            catch (Exception ex)
+            {
+                if (blocked == null || !LocalPolicy.IsProtectedPolicy(hive, path, ex)) throw;
+                Util.Log("Windows refused a direct write to HKLM\\" + path + "\\" + name + "; using the local Group Policy");
+                blocked.Add(new PolicyValue(path, name, v));
             }
         }
 
@@ -277,6 +302,7 @@ namespace PCTuner
             if (lines.Count == 0 || !lines[0].StartsWith("id:")) return "Bad history entry.";
             var t = Get(lines[0].Substring(3));
             if (t != null && t.Admin && !Util.IsAdmin) return "Undoing this needs administrator rights. Use \"Restart as administrator\".";
+            var blocked = new List<PolicyValue>();
             foreach (var l in lines.Skip(1))
             {
                 var p = l.Split('|');
@@ -285,12 +311,12 @@ namespace PCTuner
                 else if (p[0] == "reg" && p.Length >= 5)
                 {
                     var hive = (RegistryHive)int.Parse(p[1]);
-                    if (p[4] == "absent") WriteValue(hive, p[2], p[3], null);
-                    else if (p[4] == "dword") WriteValue(hive, p[2], p[3], int.Parse(p[5]));
-                    else if (p[4] == "string") WriteValue(hive, p[2], p[3], Encoding.UTF8.GetString(Convert.FromBase64String(p[5])));
+                    if (p[4] == "absent") WriteValue(hive, p[2], p[3], null, blocked);
+                    else if (p[4] == "dword") WriteValue(hive, p[2], p[3], int.Parse(p[5]), blocked);
+                    else if (p[4] == "string") WriteValue(hive, p[2], p[3], Encoding.UTF8.GetString(Convert.FromBase64String(p[5])), blocked);
                 }
             }
-            return null;
+            return blocked.Count == 0 ? null : LocalPolicy.Set(blocked);
         }
 
         public static void RestartExplorer()

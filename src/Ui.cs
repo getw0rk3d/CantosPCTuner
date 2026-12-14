@@ -494,6 +494,7 @@ namespace PCTuner
         public ConsoleBox(int height = 180)
         {
             Dock = DockStyle.Bottom; Height = Ui.S(height);
+            AccessibleName = L.T("Output");
             BackColor = Theme.ConsoleBg; ForeColor = Theme.ConsoleText;
             Font = Theme.Mono; ReadOnly = true; BorderStyle = BorderStyle.None; WordWrap = true;
             ScrollBars = RichTextBoxScrollBars.Vertical; DetectUrls = false;
@@ -517,13 +518,77 @@ namespace PCTuner
         }
     }
 
-    class NavItem : Panel
+    // A panel that works like a button: Tab reaches it, Enter or Space clicks it, and screen readers
+    // hear its name (Spoken) and role. The sidebar items, the Overview tiles and the score ring use it.
+    class ClickPanel : Panel
+    {
+        protected AccessibleRole Kind = AccessibleRole.PushButton;
+        public Func<string> Spoken;
+
+        public ClickPanel()
+        {
+            SetStyle(ControlStyles.Selectable, true);
+            TabStop = true;
+            GotFocus += (s, e) => FocusChanged();
+            LostFocus += (s, e) => FocusChanged();
+        }
+
+        protected virtual void FocusChanged() { Invalidate(); }
+
+        protected override bool IsInputKey(Keys k) { return k == Keys.Up || k == Keys.Down || base.IsInputKey(k); }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) { OnClick(EventArgs.Empty); e.Handled = true; }
+            else if ((e.KeyCode == Keys.Up || e.KeyCode == Keys.Down) && Parent != null)
+            {
+                Parent.SelectNextControl(this, e.KeyCode == Keys.Down, true, false, true);
+                e.Handled = true;
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (Focused && ShowFocusCues)
+                using (var p = new Pen(Theme.Accent, Ui.S(2)) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot })
+                    e.Graphics.DrawRectangle(p, Ui.S(1), Ui.S(1), Width - Ui.S(3), Height - Ui.S(3));
+        }
+
+        protected override AccessibleObject CreateAccessibilityInstance() { return new Acc(this); }
+
+        class Acc : ControlAccessibleObject
+        {
+            readonly ClickPanel c;
+            public Acc(ClickPanel c) : base(c) { this.c = c; }
+            public override AccessibleRole Role { get { return c.Kind; } }
+            public override string Name { get { return c.Spoken != null ? c.Spoken() : base.Name; } set { } }
+            public override string DefaultAction { get { return L.T("Open"); } }
+            public override void DoDefaultAction() { c.OnClick(EventArgs.Empty); }
+            public override AccessibleStates State
+            {
+                get
+                {
+                    var s = AccessibleStates.Focusable;
+                    if (c.Focused) s |= AccessibleStates.Focused;
+                    if (c.IsSelected) s |= AccessibleStates.Selected | AccessibleStates.Selectable;
+                    return s;
+                }
+            }
+        }
+
+        protected virtual bool IsSelected { get { return false; } }
+    }
+
+    class NavItem : ClickPanel
     {
         readonly Label icon, text;
         bool selected, hover;
 
         public NavItem(string glyph, string label)
         {
+            Kind = AccessibleRole.PageTab; Spoken = () => text.Text;
             Height = Ui.S(44); Cursor = Cursors.Hand; BackColor = Theme.Side;
             Padding = new Padding(Ui.S(5), 0, 0, 0); Margin = new Padding(0);
             icon = new Label { UseMnemonic = false, Text = glyph, Font = Theme.Icon, Width = Ui.S(38), Dock = DockStyle.Left, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Theme.Muted, BackColor = Color.Transparent };
@@ -540,11 +605,14 @@ namespace PCTuner
         }
 
         public bool Selected { get { return selected; } set { selected = value; Restyle(); } }
+        protected override bool IsSelected { get { return selected; } }
+        protected override void FocusChanged() { Restyle(); }
 
         void Restyle()
         {
-            BackColor = selected ? Theme.Panel2 : hover ? Theme.Panel : Theme.Side;
-            text.ForeColor = selected ? Theme.Text : hover ? Theme.Text : Theme.Muted;
+            bool lit = hover || Focused;   // keyboard focus looks like hover
+            BackColor = selected ? Theme.Panel2 : lit ? Theme.Panel : Theme.Side;
+            text.ForeColor = selected ? Theme.Text : lit ? Theme.Text : Theme.Muted;
             icon.ForeColor = selected ? Theme.Accent : text.ForeColor;
             Invalidate();
         }
@@ -556,12 +624,13 @@ namespace PCTuner
         }
     }
 
-    class Tile : Panel
+    class Tile : ClickPanel
     {
         readonly Label val, cap;
 
         public Tile(string caption, EventHandler click)
         {
+            Spoken = () => val.Text + " " + cap.Text;   // "933 MB junk you can clean"
             Size = new Size(Ui.S(186), Ui.S(88)); BackColor = Theme.Panel;
             Margin = new Padding(0, 0, Ui.S(12), Ui.S(12)); Cursor = Cursors.Hand;
             Padding = new Padding(Ui.S(14), Ui.S(8), Ui.S(10), Ui.S(8));
@@ -575,13 +644,14 @@ namespace PCTuner
     }
 
     // The health score: a ring that fills up to the score, with the number in the middle.
-    class ScoreRing : Panel
+    class ScoreRing : ClickPanel
     {
         int? score;
         string word = "Scanning…";
 
         public ScoreRing(EventHandler click)
         {
+            Spoken = () => score == null ? L.T(word) : L.F("Health score {0}: {1}", score.Value, L.T(word)) + (trend != null ? ". " + trend : "");
             Size = new Size(Ui.S(186), Ui.S(88)); BackColor = Theme.Panel;
             Margin = new Padding(0, 0, Ui.S(12), Ui.S(12)); Cursor = Cursors.Hand;
             DoubleBuffered = true; ResizeRedraw = true;

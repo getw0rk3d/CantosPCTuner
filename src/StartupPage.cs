@@ -7,20 +7,24 @@ using System.Windows.Forms;
 
 namespace PCTuner
 {
-    class StartupPage : Page
+    partial class StartupPage : Page
     {
         readonly DataGridView grid;
+        readonly TabStrip tabs;
         List<StartupItem> items = new List<StartupItem>();
         Dictionary<string, Impact> impacts = new Dictionary<string, Impact>();
         string impactWhy;
 
-        public StartupPage() : base("Start-up apps", "Apps that open when you sign in. Fewer means Windows starts faster and has more memory free.")
+        public StartupPage() : base("Start-up apps", "Apps that open when you sign in, and the services, tasks and menu entries other programs added. Fewer means a faster PC.")
         {
-            Act(Bar, "Turn off", () => Toggle(false), true, "Turning off…");
-            Act(Bar, "Turn on", () => Toggle(true), false, "Turning on…");
-            Act(Bar, "Delete entry", Delete, false, "Deleting…");
-            Act(Bar, "Refresh", Reload, false, "Reading start-up apps…");
-            Bar.Controls.Add(Ui.Btn("Open file location", (s, e) =>
+            tabs = new TabStrip(Body);
+            var p0 = new Panel { BackColor = Theme.Bg };
+            var bar0 = Ui.Toolbar();
+            Act(bar0, "Turn off", () => Toggle(false), true, "Turning off…");
+            Act(bar0, "Turn on", () => Toggle(true), false, "Turning on…");
+            Act(bar0, "Delete entry", Delete, false, "Deleting…");
+            Act(bar0, "Refresh", Reload, false, "Reading start-up apps…");
+            bar0.Controls.Add(Ui.Btn("Open file location", (s, e) =>
             {
                 var i = Ui.Selected<StartupItem>(grid).FirstOrDefault();
                 if (i == null) return;
@@ -36,8 +40,22 @@ namespace PCTuner
             Ui.Tr(Ui.Col(grid, "Starts from", 16));
             Ui.Col(grid, "Command", 50);
             var hint = Ui.Hint("Turning an app off works like Task Manager's Startup tab and can be undone. Keep antivirus, audio and touchpad tools, and anything you want running as soon as you sign in.");
-            Ui.Layout(Body, grid, hint);
+            Ui.Layout(p0, grid, bar0, hint);
+            tabs.Add("Start-up apps", p0);
+            tabs.Add("Background services", BuildServices());
+            tabs.Add("Scheduled tasks", BuildTasks());
+            tabs.Add("Right-click menu", BuildMenu());
+            tabs.Changed += i =>
+            {
+                if (Busy) return;
+                if (i == 0) Summary();
+                if (i == 1) { if (services == null) { var t = Run("Reading services…", LoadSvc); } else SvcSummary(); }
+                if (i == 2) { if (tasks == null) { var t = Run("Reading scheduled tasks…", LoadTasks); } else TaskSummary(); }
+                if (i == 3) { if (menu == null) { var t = Run("Reading the right-click menu…", LoadMenu); } else MenuSummary(); }
+            };
         }
+
+        public override void ShowTab(int i) { tabs.Select(i); }
 
         protected override void OnFirstShow()
         {
@@ -65,7 +83,16 @@ namespace PCTuner
         {
             int high = items.Count(i => i.Enabled && Level(i) == "High");
             SetStatus(L.F("{0} with Windows, {1} turned off.", Util.Plural(items.Count(i => i.Enabled), "app starts", "apps start"), items.Count(i => !i.Enabled)) + " " +
-                      (high > 0 ? L.F("{0} a high start-up impact.", Util.Plural(high, "has", "have")) + " " : "") + L.T("Select one or more rows, then Turn off / Turn on."));
+                      (high > 0 ? L.F("{0} a high start-up impact.", Util.Plural(high, "has", "have")) + " " : "") +
+                      (impacts.Count == 0 && impactWhy != null ? ImpactWhy() + " " : "") + L.T("Select one or more rows, then Turn off / Turn on."));
+        }
+
+        // Said once in the status line instead of in every row.
+        string ImpactWhy()
+        {
+            return impactWhy == "Needs admin" ? L.T("Start-up impact needs administrator (Restart as administrator, bottom left).")
+                 : impactWhy == "Not measured yet" ? L.T("Windows hasn't measured start-up impact yet: it does over the next few sign-ins.")
+                 : L.T("Windows' start-up measurements couldn't be read.");
         }
 
         string Level(StartupItem i) { var m = StartupImpact.For(impacts, i); return m == null ? null : m.Level; }
@@ -73,7 +100,7 @@ namespace PCTuner
         object ImpactCell(StartupItem i)
         {
             var m = StartupImpact.For(impacts, i);
-            if (m == null) return new Rank(-1, L.T(impacts.Count == 0 && impactWhy != null ? impactWhy : "Not measured"));
+            if (m == null) return new Rank(-1, impacts.Count == 0 && impactWhy != null ? "—" : L.T("Not measured"));   // why: once, in the status line
             return new Rank(m.Level == "High" ? 3 : m.Level == "Medium" ? 2 : 1, L.T(m.Level));
         }
 
@@ -86,7 +113,7 @@ namespace PCTuner
                 var m = StartupImpact.For(impacts, i);
                 var ic = grid.Rows[r].Cells[1];
                 ic.Style.ForeColor = m == null ? Theme.Muted : m.Level == "High" ? Theme.Warn : m.Level == "Medium" ? Theme.Text : Theme.Muted;
-                ic.ToolTipText = m == null ? L.T("Windows hasn't measured this one (it may not have started at the last sign-in).") : StartupImpact.Detail(m);
+                ic.ToolTipText = m != null ? StartupImpact.Detail(m) : impacts.Count == 0 && impactWhy != null ? ImpactWhy() : L.T("Windows hasn't measured this one (it may not have started at the last sign-in).");
                 grid.Rows[r].Tag = i;
                 grid.Rows[r].Cells[0].Style.ForeColor = i.Enabled ? Theme.Good : Theme.Muted;
                 if (!i.Enabled) { grid.Rows[r].Cells[2].Style.ForeColor = Theme.Muted; grid.Rows[r].Cells[3].Style.ForeColor = Theme.Muted; }

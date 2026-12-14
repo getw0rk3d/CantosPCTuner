@@ -23,12 +23,23 @@ Everything here is read-only or works on throwaway data, so it's safe to run on 
   16. start-up impact levels from a sample of Windows' measurements;
   17. battery health from a sample battery report;
   18. the health score history and its trend;
-  19. the Spanish table (no text twice, same `{0}` values and line breaks as the English) and the language in use.
+  19. the Spanish table (no text twice, same `{0}` values and line breaks as the English) and the language in use;
+  20. the error window's details (version, Windows, language, the error);
+  21. the names screen readers hear for the side menu, the tiles and the health score;
+  22. the end of security updates for each Windows version, from the dates Microsoft publishes;
+  23. old programs with security holes found by name and version (and newer versions left alone);
+  24. browser extensions read from made-up Chrome and Firefox profiles;
+  25. the quiet uninstall command for each kind of uninstaller, and a real quiet uninstall of a made-up program in the test key (once failing, once working);
+  26. a saved app list read back, and a file that isn't one refused;
+  27. right-click menu entries in the test key: read, turned off and on, undone, removed with a backup and put back;
+  28. the background services list (none by Microsoft) and scheduled task triggers in words;
+  29. drive health read from a sample, saved once a day, and its change over time;
+  30. Widgets-style policy values that Windows protects even from administrators are recognised, and whether this Windows has a local Group Policy to set them through. It doesn't set a real policy.
 
   The registry parts use `HKCU\Software\CantosPCTuner-SelfTest`, which is deleted afterwards. GitHub Actions runs the self-test on every build.
 - `CantosPCTuner.exe --report <file>` runs the full scan and writes it to a text file.
 - `CantosPCTuner.exe --leftovers <file> <name>` is a dry run of the leftover finder for programs matching *name*.
-- `CantosPCTuner.exe --snapshot <folder> [--size 1280x700] [--scan-disk]` saves a picture of every page, the Disk space and Set up a PC tabs, the welcome note and the score history, optionally at a window size. With `--scan-disk` it scans the first drive instead.
+- `CantosPCTuner.exe --snapshot <folder> [--size 1280x700] [--scan-disk]` saves a picture of every page, the extra tabs (Disk space, Set up a PC, Security, Start-up apps), the welcome note, the score history and the error window (with a test error), optionally at a window size. With `--scan-disk` it scans the first drive instead.
 - `CantosPCTuner.exe --offline-test <folder> [files…]` saves a few runtime installers into *folder* and checks their signatures and quiet-install switches. It installs nothing.
 - `CantosPCTuner.exe --notify-test` shows the weekly maintenance notification with test text. It changes nothing.
 - `--no-elevate` skips the administrator prompt. `--auto-clean` is what the weekly maintenance task runs.
