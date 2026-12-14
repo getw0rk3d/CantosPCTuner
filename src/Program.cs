@@ -14,8 +14,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("Cantos PC Tuner")]
 [assembly: System.Reflection.AssemblyCompany("Cantos")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 getw0rk3d. MIT License.")]
-[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.6.0.0")]
 
 namespace PCTuner
 {
@@ -149,16 +149,23 @@ namespace PCTuner
             Wait(600);
             Save(f, Path.Combine(dir, "disk-unlock.png"));
             foreach (var shot in new[] { new[] { "disk:3", "disk", "disk-health" }, new[] { "security:1", "security", "security-extensions" }, new[] { "security:2", "security", "security-privacy" }, new[] { "drivers:3", "drivers", "drivers-history" }, new[] { "startup:1", "startup", "startup-services" },
-                                         new[] { "startup:2", "startup", "startup-tasks" }, new[] { "startup:3", "startup", "startup-menu" } })
+                                         new[] { "startup:2", "startup", "startup-tasks" }, new[] { "startup:3", "startup", "startup-menu" }, new[] { "startup:4", "startup", "startup-running" }, new[] { "programs:4", "programs", "programs-leftovers" } })
             {
                 Util.Log("Snapshot: opening " + shot[0]);
                 f.Go(shot[0]);
                 Wait(400);
                 WaitIdle(f.Get<Page>(shot[1]), 180000);
                 Wait(800);
+                if (shot[2] == "startup-running") Wait(3000);   // two looks, then one update
                 Util.Log("Snapshot: saving " + shot[2]);
                 Save(f, Path.Combine(dir, shot[2] + ".png"));
             }
+            f.Go("programs:0");
+            WaitIdle(f.Get<Page>("programs"), 180000);
+            f.Get<ProgramsPage>("programs").ShowUnused(true);
+            Wait(600);
+            Save(f, Path.Combine(dir, "programs-unused.png"));
+            f.Get<ProgramsPage>("programs").ShowUnused(false);
             SaveRightClick(f, "programs:0", Path.Combine(dir, "programs-rightclick.png"));
             SaveRightClick(f, "startup:0", Path.Combine(dir, "startup-rightclick.png"));
             f.Go("settings");
@@ -227,6 +234,26 @@ namespace PCTuner
             WaitIdle(f.Get<Page>("overview"), 420000);
             Wait(800);
             Save(f, Path.Combine(dir, "overview.png"));
+            // Ctrl+number: the pages in the sidebar's order, Ctrl+0 Settings (each one checked, then back to the Overview).
+            var keyed = new System.Collections.Generic.List<string>();
+            foreach (var k in new[] { System.Windows.Forms.Keys.D3, System.Windows.Forms.Keys.NumPad5, System.Windows.Forms.Keys.D9, System.Windows.Forms.Keys.D0 })
+            {
+                bool took = f.KeyTest(System.Windows.Forms.Keys.Control | k);
+                keyed.Add(k + "=" + (took ? f.Current : "ignored"));
+            }
+            f.KeyTest(System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.D1);
+            Util.Log("Snapshot: keys " + string.Join(", ", keyed) + "; back on " + f.Current);
+            Wait(300);
+            // Open on findings about one item: the page opens with that row selected (one per page, at most three).
+            int opened = 0;
+            foreach (var fd in f.Get<OverviewPage>("overview").Shown().Where(x => x.Item != null && x.Page != null).GroupBy(x => x.Page.Split(':')[0]).Select(g => g.First()).Take(3))
+            {
+                Util.Log("Snapshot: Open on \"" + fd.Title + "\" -> " + fd.Page + " / " + fd.Item);
+                f.Open(fd);
+                WaitIdle(f.Get<Page>(fd.Page.Split(':')[0]), 180000);
+                Wait(1500);
+                Save(f, Path.Combine(dir, "overview-open-" + (++opened) + ".png"));
+            }
             using (var h = new ScoreHistoryDialog { StartPosition = FormStartPosition.Manual, Location = new Point(-30000, -30000) })
             {
                 h.Show(f);
@@ -242,6 +269,16 @@ namespace PCTuner
                     d.Show(f);
                     Wait(shot.Item3);
                     Save(d, Path.Combine(dir, shot.Item2 + ".png"));
+                    var dns = d as DnsDialog;
+                    if (dns != null)
+                    {
+                        // The speed test only sends a few lookups: nothing changes.
+                        var t = dns.SpeedTest();
+                        var until = DateTime.Now.AddSeconds(40);
+                        while (!t.IsCompleted && DateTime.Now < until) Wait(200);
+                        Wait(300);
+                        Save(d, Path.Combine(dir, "repair-dns-test.png"));
+                    }
                     d.Close();
                 }
             string crash;

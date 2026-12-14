@@ -13,6 +13,9 @@ namespace PCTuner
     class OverviewPage : Page
     {
         readonly DataGridView grid;
+
+        // The findings in the list, top to bottom (test aid: --snapshot opens a few of them).
+        public List<Finding> Shown() { return grid.Rows.Cast<DataGridViewRow>().Select(r => r.Tag as Finding).Where(x => x != null).ToList(); }
         readonly Tile tJunk, tUpd, tDrv, tStart;
         readonly ScoreRing ring;
         readonly List<Finding> findings = new List<Finding>();
@@ -64,13 +67,13 @@ namespace PCTuner
                 var f = grid.Rows[e.RowIndex].Tag as Finding;
                 if (f == null) return;
                 if (f.Fix != null) await Run(L.F("Fixing: {0}…", f.Title), () => DoFix(f));
-                else if (f.Page != null) Main.Go(f.Page);
+                else if (f.Page != null) Main.Open(f);
             };
             grid.CellDoubleClick += (s, e) =>
             {
                 if (e.RowIndex < 0 || e.ColumnIndex == ActCol) return;
                 var f = grid.Rows[e.RowIndex].Tag as Finding;
-                if (f != null && f.Page != null) Main.Go(f.Page);
+                if (f != null && f.Page != null) Main.Open(f);
             };
             grid.CellMouseEnter += (s, e) =>
             {

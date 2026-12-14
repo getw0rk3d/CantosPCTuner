@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Net;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -234,6 +236,59 @@ namespace PCTuner
             return null;
         }
 
+        // ---------- Speed test (only asks: nothing changes) ----------
+
+        static readonly string[] TestNames = { "google.com", "youtube.com", "facebook.com", "amazon.com", "wikipedia.org", "microsoft.com", "netflix.com", "whatsapp.com" };
+
+        // A standard DNS question for the name's address (A record), with recursion wanted.
+        public static byte[] Query(string name, ushort id)
+        {
+            var b = new List<byte> { (byte)(id >> 8), (byte)id, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0 };
+            foreach (var part in name.Split('.')) { b.Add((byte)part.Length); b.AddRange(System.Text.Encoding.ASCII.GetBytes(part)); }
+            b.AddRange(new byte[] { 0, 0, 1, 0, 1 });
+            return b.ToArray();
+        }
+
+        // The middle answer time in milliseconds over two rounds of common names, or null when it doesn't answer.
+        public static int? Speed(string server)
+        {
+            IPAddress ip;
+            if (!IPAddress.TryParse(server, out ip)) return null;
+            var times = new List<double>();
+            int fails = 0;
+            var rnd = new Random();
+            try
+            {
+                using (var u = new UdpClient(ip.AddressFamily))
+                {
+                    u.Client.ReceiveTimeout = 1500;
+                    u.Connect(ip, 53);
+                    for (int round = 0; round < 2; round++)
+                        foreach (var n in TestNames)
+                        {
+                            var q = Query(n, (ushort)rnd.Next(1, 65535));
+                            var sw = Stopwatch.StartNew();
+                            try
+                            {
+                                u.Send(q, q.Length);
+                                IPEndPoint from = null;
+                                while (true)
+                                {
+                                    var r = u.Receive(ref from);
+                                    if (r.Length >= 12 && r[0] == q[0] && r[1] == q[1]) break;   // its answer, not a late one
+                                }
+                                times.Add(sw.Elapsed.TotalMilliseconds);
+                            }
+                            catch (SocketException) { if (++fails >= 4) return null; }
+                        }
+                }
+            }
+            catch (Exception ex) { Util.Log("DNS speed test " + server + ": " + ex.Message); return null; }
+            if (times.Count == 0) return null;
+            times.Sort();
+            return (int)Math.Round(times[times.Count / 2]);
+        }
+
         // Undo: each adapter back to exactly what it had.
         public static string Restore(string data)
         {
@@ -249,7 +304,9 @@ namespace PCTuner
     class DnsDialog : Form
     {
         readonly List<RadioButton> radios = new List<RadioButton>();
+        readonly List<Label> speeds = new List<Label>();
         readonly Label now;
+        string tested;   // the speed test's summary line, kept when the adapters are read again
         List<DnsAdapter> adapters = new List<DnsAdapter>();
 
         public static void Open(IWin32Window owner) { using (var d = new DnsDialog()) d.ShowDialog(owner); }
@@ -271,6 +328,8 @@ namespace PCTuner
                 var note = new Label { UseMnemonic = false, Text = L.T(c.Note), Font = Theme.Base, ForeColor = Theme.Muted, Location = new Point(Ui.S(40), y + Ui.S(24)) };
                 // As tall as its text needs: some notes (and most in Spanish) take two lines.
                 note.Size = new Size(Ui.S(500), TextRenderer.MeasureText(note.Text, note.Font, new Size(Ui.S(500), 0), TextFormatFlags.WordBreak).Height + Ui.S(2));
+                var ms = new Label { UseMnemonic = false, Font = Theme.Base, ForeColor = Theme.Muted, TextAlign = ContentAlignment.MiddleRight, Location = new Point(Ui.S(322), y), Size = new Size(Ui.S(220), Ui.S(22)) };
+                Controls.Add(ms); speeds.Add(ms);
                 Controls.Add(rb); Controls.Add(note); radios.Add(rb);
                 y += Ui.S(24) + note.Height + Ui.S(10);
             }
@@ -280,7 +339,9 @@ namespace PCTuner
             var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = Ui.S(50), FlowDirection = FlowDirection.RightToLeft, BackColor = Theme.Bg, Padding = new Padding(0, Ui.S(8), Ui.S(12), 0) };
             var close = Ui.Btn("Close", (s, e) => Close());
             var apply = Ui.Btn("Use this one", async (s, e) => await ApplyChoice(), true);
-            bar.Controls.Add(close); bar.Controls.Add(apply);
+            Button test = null;
+            test = Ui.Btn("Test which is fastest", async (s, e) => { test.Enabled = false; try { await SpeedTest(); } finally { test.Enabled = true; } });
+            bar.Controls.Add(close); bar.Controls.Add(apply); bar.Controls.Add(test);
             Controls.Add(bar);
             CancelButton = close;
             Load += async (s, e) => await Reload();
@@ -300,11 +361,48 @@ namespace PCTuner
                 if (home != null) { now.Text += "\n" + L.F("{0} is a server on your own network, often an ad blocker such as Pi-hole. Choosing another one here skips it.", home); now.ForeColor = Theme.Warn; }
                 else now.ForeColor = Theme.Text;
             }
+            if (tested != null) now.Text += "\n" + tested;
             if (!Util.IsAdmin) now.Text += "\n" + L.T("Changing it needs administrator.");
             // The window grows (or shrinks) with this text: in Spanish the home-server note takes more lines.
             int need = TextRenderer.MeasureText(now.Text, now.Font, new Size(now.Width, 0), TextFormatFlags.WordBreak).Height + Ui.S(4);
             if (need != now.Height) { ClientSize = new Size(ClientSize.Width, ClientSize.Height + need - now.Height); now.Height = need; }
         }
+
+        // Times each choice from this PC, and what the adapters use now (Automatic: the network's own server).
+        internal async Task SpeedTest()
+        {
+            foreach (var l in speeds) { l.Text = L.T("testing…"); l.ForeColor = Theme.Muted; }
+            if (adapters.Count == 0) adapters = await Task.Run(() => Dns.Adapters());
+            string current = adapters.SelectMany(a => a.Now).FirstOrDefault(x => { IPAddress ip; return IPAddress.TryParse(x, out ip) && ip.AddressFamily == AddressFamily.InterNetwork; });
+            bool auto = adapters.Count > 0 && adapters.All(a => a.Static4.Length == 0);
+            var servers = new List<string>();
+            for (int i = 0; i < Dns.Choices.Length; i++) servers.Add(i == 0 ? (auto ? current : null) : Dns.Choices[i].V4[0]);
+            bool currentIsChoice = current != null && servers.Contains(current);
+            var tasks = servers.Select(sv => sv == null ? Task.FromResult<int?>(null) : Task.Run(() => Dns.Speed(sv))).ToList();
+            var cur = current != null && !auto && !currentIsChoice ? Task.Run(() => Dns.Speed(current)) : Task.FromResult<int?>(null);
+            await Task.WhenAll(tasks.Concat(new[] { cur }));
+            var res = tasks.Select(t => t.Result).ToList();
+            var ok = res.Where(x => x.HasValue).Select(x => x.Value).ToList();
+            int best = ok.Count == 0 ? -1 : ok.Min();
+            for (int i = 0; i < speeds.Count; i++)
+            {
+                speeds[i].Text = servers[i] == null ? "—" : res[i].HasValue ? Ms(res[i].Value) + (res[i].Value == best ? " · " + L.T("fastest") : "") : L.T("no answer");
+                speeds[i].ForeColor = res[i].HasValue && res[i].Value == best ? Theme.Good : res[i].HasValue ? Theme.Text : Theme.Muted;
+            }
+            int fastest = res.FindIndex(x => x.HasValue && x.Value == best);
+            if (fastest < 0) tested = L.T("None of them answered: this network may block DNS servers other than its own.");
+            else
+            {
+                tested = L.F("Fastest from here: {0} ({1}).", fastest == 0 ? L.T("your network's own server") + " (" + current + ")" : L.T(Dns.Choices[fastest].Name), Ms(best));
+                if (cur.Result.HasValue) tested += " " + L.F("What you use now ({0}): {1}.", current, Ms(cur.Result.Value));
+                if (fastest == 0 || (servers[fastest] == current)) tested += " " + L.T("You already use the fastest one.");
+                else if (best >= 0 && res.Where(x => x.HasValue).All(x => x.Value - best < 5)) tested += " " + L.T("They're all about as fast: pick by what you like (privacy, blocking).");
+            }
+            Util.Log("DNS speed test: " + string.Join(", ", servers.Select((sv, i) => (sv ?? "-") + "=" + (res[i].HasValue ? res[i].Value + "ms" : "none"))));
+            await Reload();
+        }
+
+        static string Ms(int ms) { return ms < 1 ? L.T("under 1 ms") : L.F("{0} ms", ms); }
 
         async Task ApplyChoice()
         {

@@ -151,11 +151,11 @@ namespace PCTuner
             foreach (var d in disks)
             {
                 if (d.Wear.HasValue && d.Wear.Value >= 70)
-                    f.Add(new Finding(d.Wear.Value >= 90 ? Sev.Bad : Sev.Warn, "Storage", L.F("{0} is {1}% worn", d.Name, d.Wear.Value), "SSDs wear out with writes. Keep a backup and plan a replacement.", "disk:3"));
+                    f.Add(new Finding(d.Wear.Value >= 90 ? Sev.Bad : Sev.Warn, "Storage", L.F("{0} is {1}% worn", d.Name, d.Wear.Value), "SSDs wear out with writes. Keep a backup and plan a replacement.", "disk:3").About(d.Name));
                 if (d.Temp.HasValue && d.Temp.Value >= 65)
-                    f.Add(new Finding(Sev.Warn, "Storage", L.F("{0} is running hot ({1} °C)", d.Name, d.Temp.Value), "Check airflow or the drive's heatsink.", "disk:3"));
+                    f.Add(new Finding(Sev.Warn, "Storage", L.F("{0} is running hot ({1} °C)", d.Name, d.Temp.Value), "Check airflow or the drive's heatsink.", "disk:3").About(d.Name));
                 if (d.Uncorrected > 0)
-                    f.Add(new Finding(Sev.Warn, "Storage", L.F("{0} has reported errors it couldn't fix", d.Name), "Back up your files now: errors the drive can't correct often come before it fails.", "disk:3"));
+                    f.Add(new Finding(Sev.Warn, "Storage", L.F("{0} has reported errors it couldn't fix", d.Name), "Back up your files now: errors the drive can't correct often come before it fails.", "disk:3").About(d.Name));
             }
             return f;
         }

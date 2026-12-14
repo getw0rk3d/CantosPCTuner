@@ -243,7 +243,7 @@ namespace PCTuner
             string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             var userDirs = new[] { la, ra, Path.GetTempPath(), Path.Combine(profile, "Downloads"), Environment.GetEnvironmentVariable("PUBLIC"), Environment.GetEnvironmentVariable("ProgramData") }
                            .Where(d => !string.IsNullOrEmpty(d)).Select(d => d.TrimEnd('\\') + "\\").ToList();
-            var unsigned = new List<string>(); var scripts = new List<string>();
+            var unsigned = new List<string>(); var unsignedNames = new List<string>(); var scripts = new List<string>();
             foreach (var c in cmds)
             {
                 if (string.IsNullOrEmpty(c.Item2)) continue;
@@ -254,14 +254,14 @@ namespace PCTuner
                 if (ScriptHosts.Contains(name) || ((name == "powershell.exe" || name == "pwsh.exe") && hidden)) { scripts.Add(c.Item1); continue; }
                 if (!userDirs.Any(d => exe.StartsWith(d, StringComparison.OrdinalIgnoreCase))) continue;
                 if (!exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(exe)) continue;
-                if (!signed(exe)) unsigned.Add(c.Item1 + " (" + exe + ")");
+                if (!signed(exe)) { unsigned.Add(c.Item1 + " (" + exe + ")"); unsignedNames.Add(c.Item1); }
             }
             if (scripts.Count > 0)
                 f.Add(new Finding(Sev.Warn, "Start-up", L.F("Start-up items that run a hidden script: {0}", scripts.Distinct().Count()),
-                    L.F("{0}. Malware often starts this way. If you don't know it, turn it off in Start-up apps and scan the PC.", string.Join(", ", scripts.Distinct().Take(4))), "startup"));
+                    L.F("{0}. Malware often starts this way. If you don't know it, turn it off in Start-up apps and scan the PC.", string.Join(", ", scripts.Distinct().Take(4))), "startup").About(scripts[0]));
             if (unsigned.Count > 0)
                 f.Add(new Finding(Sev.Info, "Start-up", L.F("Unsigned start-up programs in your user folders: {0}", unsigned.Distinct().Count()),
-                    L.F("{0}. Small free tools often have no signature. If you don't know one, scan it with your antivirus or turn it off in Start-up apps.", string.Join(", ", unsigned.Distinct().Take(3))), "startup"));
+                    L.F("{0}. Small free tools often have no signature. If you don't know one, scan it with your antivirus or turn it off in Start-up apps.", string.Join(", ", unsigned.Distinct().Take(3))), "startup").About(unsignedNames[0]));
             return f;
         }
     }

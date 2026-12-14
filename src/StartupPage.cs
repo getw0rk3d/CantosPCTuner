@@ -47,8 +47,11 @@ namespace PCTuner
             tabs.Add("Background services", BuildServices(), true);
             tabs.Add("Scheduled tasks", BuildTasks(), true);
             tabs.Add("Right-click menu", BuildMenu(), true);
+            tabs.Add("Running now", BuildRunning());
             tabs.Changed += i =>
             {
+                if (i == RunTab) { StartRunning(); return; }
+                runTimer.Stop();
                 if (Busy) return;
                 if (i == 0) Summary();
                 if (i == 1) { if (services == null) { var t = Run("Reading services…", LoadSvc); } else SvcSummary(); }

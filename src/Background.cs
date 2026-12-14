@@ -49,7 +49,7 @@ namespace PCTuner
         static readonly Regex Hardware = new Regex(@"audio|sound|graphic|display|touchpad|bluetooth|wi-?fi|wireless|wlan|lan\b|ethernet|nvidia|realtek|intel|amd|radeon|synaptics|elan|keyboard|mouse|printer|scanner|battery|power|thunderbolt|asus|dell|lenovo|\bhp\b|msi|acer|razer|logitech|corsair|steelseries", RegexOptions.IgnoreCase);
         static readonly Regex Guard = new Regex(@"antivirus|anti-virus|security|defender|firewall|vpn|protect|malware|avast|avg|norton|kaspersky|bitdefender|eset|mcafee|sophos|malwarebytes|trend micro", RegexOptions.IgnoreCase);
 
-        static string KindOf(string text)
+        public static string KindOf(string text)
         {
             return Guard.IsMatch(text) ? "Security" : Hardware.IsMatch(text) ? "Hardware" : Updater.IsMatch(text) ? "Updater" : "";
         }

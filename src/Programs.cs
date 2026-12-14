@@ -20,6 +20,10 @@ namespace PCTuner
         public DateTime? KeyTime;   // when its uninstall entry was last written (install or update), to the second
         public long SizeBytes = -1;
         public bool Msi;
+        public DateTime? LastOpened;   // when Windows last saw it opened (LastUse); null = no record
+        public int Opens;
+        public bool StartsItself;
+        public bool Launcher;          // a game Steam, Epic, Battle.net… opens: Windows doesn't record its use      // a start-up app or an automatic service of it: in use without being opened
     }
 
     class Leftover
@@ -257,7 +261,7 @@ namespace PCTuner
         static readonly HashSet<string> SubDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         { "bin", "64bit", "32bit", "x64", "x86", "bin64", "bin32", "win64", "win32", "uninstall", "uninst", "_uninstall", "app" };
 
-        static string GuessLocation(InstalledProgram p)
+        internal static string GuessLocation(InstalledProgram p)
         {
             // The uninstaller usually sits in the top folder; the icon is often deeper (bin\64bit).
             foreach (var src in new[] { p.UninstallString, p.DisplayIcon })
@@ -321,7 +325,7 @@ namespace PCTuner
             catch { return new string[0]; }
         }
 
-        static string ShortcutTarget(string lnk)
+        internal static string ShortcutTarget(string lnk)
         {
             string target = null;
             try
@@ -338,7 +342,7 @@ namespace PCTuner
             return target;
         }
 
-        static bool Under(string path, string folder)
+        internal static bool Under(string path, string folder)
         {
             return path != null && folder != null && path.StartsWith(folder.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
         }
@@ -736,7 +740,7 @@ namespace PCTuner
             return full.Trim().Equals(shown.Trim(), StringComparison.OrdinalIgnoreCase);
         }
 
-        static string IconExe(string icon)
+        internal static string IconExe(string icon)
         {
             if (string.IsNullOrWhiteSpace(icon)) return null;
             string s = icon.Trim();

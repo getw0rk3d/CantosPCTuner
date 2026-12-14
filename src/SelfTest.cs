@@ -565,6 +565,83 @@ namespace PCTuner
                 string fold = Finder.Fold("Configuración DNS — Ñandú");
                 Check("find a tool + simple mode: " + fold + ", hidden only in Simple " + (shownOff && hiddenOn), fold == "configuracion dns — nandu" && shownOff && hiddenOn);
 
+                // 40. Overview → Open: the finding's item picks its row: exact first, then the start of a name, then inside one.
+                var mg = new System.Windows.Forms.DataGridView(); mg.Columns.Add("n", "Name"); mg.Columns.Add("p", "Publisher");
+                mg.Rows.Add("Microsoft Word 2010 Viewer", "Microsoft"); mg.Rows.Add("Microsoft Word 2010", "Microsoft Corporation"); mg.Rows.Add("Wi-Fi driver (Intel)", "Intel");
+                var mgs = new List<System.Windows.Forms.DataGridView> { mg };
+                var m1 = Page.Match(mgs, "microsoft word 2010"); var m2 = Page.Match(mgs, "Wi-Fi driver"); var m3 = Page.Match(mgs, "Nothing like it");
+                var fAbout = new Finding(Sev.Warn, "Security", "t", "d", "programs").About("Microsoft Word 2010");
+                Check("open on a finding: exact row " + (m1 == null ? -1 : m1.Index) + ", start " + (m2 == null ? -1 : m2.Index) + ", none " + (m3 == null),
+                      m1 != null && m1.Index == 1 && m2 != null && m2.Index == 2 && m3 == null && fAbout.Item == "Microsoft Word 2010");
+
+                // 41. Running now: Windows' process list has this program and the System process; copies group by file; nothing of Windows can be ended.
+                var procs = Running.Snapshot();
+                var rs = new Running(); rs.Sample(); var apps = rs.Sample();
+                var meApp = apps.FirstOrDefault(a => a.Self);
+                var sys = apps.FirstOrDefault(a => a.Pids.Contains(4));
+                Check("running now: " + procs.Count + " processes, " + apps.Count + " programs, meApp " + (meApp == null ? "missing" : Util.Size(meApp.Memory) + " " + meApp.Advice) + ", System can end " + (sys != null && sys.CanEnd),
+                      procs.Count > 20 && procs.Any(p => p.Pid == System.Diagnostics.Process.GetCurrentProcess().Id && p.PrivateWs > 0) && meApp != null && meApp.Memory > 0 && !meApp.CanEnd
+                      && meApp.Advice == "This is Cantos PC Tuner" && sys != null && !sys.CanEnd && apps.Count < procs.Count);
+
+                // 42. Last opened: Windows' ROT13 names, known folders, and which programs count as "not opened in 6 months".
+                string pf = Path.Combine(data, "Program Files");
+                foreach (var d in new[] { "Old Tool", "Fresh Install", "Epic Games\\Some Game", "Tray Thing", "VCR", "Never Seen" }) Directory.CreateDirectory(Path.Combine(pf, d));
+                var lu = new List<InstalledProgram>
+                {
+                    new InstalledProgram { Name = "Old Tool", Publisher = "X", InstallLocation = pf + "\\Old Tool", Installed = DateTime.Now.AddYears(-2) },
+                    new InstalledProgram { Name = "Fresh Install", Publisher = "X", InstallLocation = pf + "\\Fresh Install", Installed = DateTime.Now.AddDays(-3) },
+                    new InstalledProgram { Name = "Some Game", Publisher = "X", InstallLocation = pf + "\\Epic Games\\Some Game", Installed = DateTime.Now.AddYears(-2) },
+                    new InstalledProgram { Name = "Tray Thing", Publisher = "X", InstallLocation = pf + "\\Tray Thing", Installed = DateTime.Now.AddYears(-2) },
+                    new InstalledProgram { Name = "Visual C++ Runtime", Publisher = "X", InstallLocation = pf + "\\VCR", Installed = DateTime.Now.AddYears(-2) },
+                    new InstalledProgram { Name = "Never Seen", Publisher = "X", InstallLocation = pf + "\\Never Seen", Installed = DateTime.Now.AddYears(-2) },
+                };
+                var old = DateTime.Now.AddYears(-1);
+                var runs = new List<LastUse.Run>();
+                foreach (var d in new[] { "Old Tool", "Fresh Install", "Epic Games\\Some Game", "Tray Thing", "VCR" })
+                    runs.Add(new LastUse.Run { Name = "x", Path = pf + "\\" + d + "\\app.exe", Last = old, Count = 3 });
+                LastUse.Apply(lu, runs, new List<LastUse.Use>(), new List<string> { pf + "\\Tray Thing\\tray.exe" });
+                string listed = string.Join(",", lu.Where(LastUse.NotIn6Months).Select(p => p.Name));
+                string rot = LastUse.Rot13("{6Q809377-6NS0-444O-8957-N3773S02200R}\\Abgrcnq++\\abgrcnq++.rkr");
+                string exp = LastUse.Expand(rot);
+                Check("last opened: listed [" + listed + "], game date " + lu[2].LastOpened + ", expands to " + exp,
+                      listed == "Old Tool" && lu[0].Opens == 3 && !lu[2].LastOpened.HasValue && lu[3].StartsItself && !lu[5].LastOpened.HasValue
+                      && exp != null && exp.Equals(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + "\\Notepad++\\notepad++.exe", StringComparison.OrdinalIgnoreCase));
+
+                // 43. Leftover folders: Windows' own and a game company's folder (Activision for Call of Duty) aren't listed; a stranger is.
+                var ownerProgs = new List<InstalledProgram> { new InstalledProgram { Name = "Call of Duty", Publisher = "Blizzard Entertainment" }, new InstalledProgram { Name = "Mozilla Firefox (x64 en-US)", Publisher = "Mozilla" } };
+                var none = new List<string> { "C:\\Elsewhere\\x.exe" };
+                string o1 = Orphans.Owner("C:\\ProgramData\\Activision", none, ownerProgs), o2 = Orphans.Owner("C:\\ProgramData\\Microsoft", none, ownerProgs),
+                       o3 = Orphans.Owner("C:\\Program Files\\Mozilla Firefox", none, ownerProgs), o4 = Orphans.Owner("C:\\Program Files\\Gone Tool", none, ownerProgs),
+                       o5 = Orphans.Owner("C:\\Program Files\\Gone Tool", new List<string> { "C:\\Program Files\\Gone Tool\\svc.exe" }, ownerProgs);
+                Check("leftover folders: Activision → " + o1 + ", Microsoft → " + o2 + ", Firefox → " + o3 + ", stranger → " + (o4 ?? "listed") + ", with a service → " + o5,
+                      o1 == "Call of Duty" && o2 != null && o3 == "Mozilla Firefox (x64 en-US)" && o4 == null && o5 == "In use");
+
+                // 44. DNS speed test: the question it sends is a standard one (nothing is changed; no network here).
+                var dq = Dns.Query("example.com", 0x1234);
+                Check("dns question: " + dq.Length + " bytes", dq.Length == 29 && dq[0] == 0x12 && dq[1] == 0x34 && dq[2] == 1 && dq[5] == 1 && dq[12] == 7 && dq[20] == 3 && dq[24] == 0 && dq[26] == 1 && dq[28] == 1);
+
+                // 45. End task stops only the process it listed: a copy of ping started here survives a wrong start time, then ends.
+                string pingCopy = Path.Combine(data, "cantos-test-ping.exe");
+                File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), pingCopy, true);
+                using (var pp = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(pingCopy, "-n 60 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false }))
+                {
+                    System.Threading.Thread.Sleep(700);
+                    var grp = new Running().Sample().FirstOrDefault(x => x.Path != null && x.Path.Equals(pingCopy, StringComparison.OrdinalIgnoreCase));
+                    int wrong = -1, right = -1; bool aliveAfterWrong = false;
+                    if (grp != null)
+                    {
+                        var stale = new RunningApp { Path = grp.Path, Name = grp.Name };
+                        stale.Pids.Add(pp.Id); stale.Started.Add(grp.Started[0] - 50000000);
+                        wrong = Running.End(stale);
+                        aliveAfterWrong = !pp.HasExited;
+                        right = Running.End(grp);
+                    }
+                    bool ended = pp.WaitForExit(5000);
+                    if (!ended) try { pp.Kill(); } catch { }
+                    Check("end task: listed " + (grp != null) + ", wrong start time refused " + wrong + " and alive " + aliveAfterWrong + ", right one failed " + right + ", ended " + ended,
+                          grp != null && grp.CanEnd && wrong == 1 && aliveAfterWrong && right == 0 && ended);
+                }
+
                 // 8. The update check reads the newest GitHub release (read-only; skipped offline).
                 if (Net.Online())
                 {

@@ -373,7 +373,7 @@ namespace PCTuner
                 if (m.Success && !OfficePart.IsMatch(n) && today >= OfficeEnd[m.Groups[2].Value])
                 {
                     f.Add(new Finding(Sev.Warn, A, L.F("{0} no longer gets security fixes", n),
-                        L.F("Microsoft stopped its security updates on {0}. Documents from strangers can attack it. Move to Office 2024 or Microsoft 365.", Date(OfficeEnd[m.Groups[2].Value])), "programs"));
+                        L.F("Microsoft stopped its security updates on {0}. Documents from strangers can attack it. Move to Office 2024 or Microsoft 365.", Date(OfficeEnd[m.Groups[2].Value])), "programs").About(n));
                     continue;
                 }
                 foreach (var r in Rules)
@@ -384,7 +384,7 @@ namespace PCTuner
                         var v = VersionOf(p);
                         if (v == null || v >= r.Below) break;
                     }
-                    f.Add(new Finding(r.Sev, A, L.F(r.Title, n), r.Detail, r.Page));
+                    f.Add(new Finding(r.Sev, A, L.F(r.Title, n), r.Detail, r.Page).About(n));
                     break;
                 }
             }

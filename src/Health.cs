@@ -58,7 +58,7 @@ namespace PCTuner
                     int used = (int)Math.Round(100 - free / total * 100);
                     string gb = L.F("{0} GB", (total / 1048576).ToString("0"));
                     f.Add(used >= 85
-                        ? new Finding(Sev.Warn, A, L.F("Memory is {0}% used", used), L.F("Close apps you aren't using, and trim start-up apps. Total memory: {0}.", gb), "startup")
+                        ? Scanner.MemoryFinding(used, gb)
                         : new Finding(Sev.Good, A, L.F("Memory {0}% used", used), L.F("Total memory: {0}.", gb), null));
                 }
             }
@@ -91,9 +91,9 @@ namespace PCTuner
                 int hs = Convert.ToInt32(o["HealthStatus"] ?? 5);
                 int mt = Convert.ToInt32(o["MediaType"] ?? 0);
                 string name = Util.Prop(o, "FriendlyName") + (mt == 4 ? " (SSD)" : mt == 3 ? " (hard drive)" : "");
-                f.Add(hs == 0 ? new Finding(Sev.Good, "Storage", L.F("Disk healthy: {0}", name), "Windows reports no problems with this disk.", "disk:3")
-                    : hs == 1 ? new Finding(Sev.Warn, "Storage", L.F("Disk warning: {0}", name), "Windows reports this disk may be failing. Back up your files now.", "disk:3")
-                    : hs == 2 ? new Finding(Sev.Bad, "Storage", L.F("Disk unhealthy: {0}", name), "Windows reports this disk is failing. Back up your files now and plan to replace it.", "disk:3")
+                f.Add(hs == 0 ? new Finding(Sev.Good, "Storage", L.F("Disk healthy: {0}", name), "Windows reports no problems with this disk.", "disk:3").About(Util.Prop(o, "FriendlyName"))
+                    : hs == 1 ? new Finding(Sev.Warn, "Storage", L.F("Disk warning: {0}", name), "Windows reports this disk may be failing. Back up your files now.", "disk:3").About(Util.Prop(o, "FriendlyName"))
+                    : hs == 2 ? new Finding(Sev.Bad, "Storage", L.F("Disk unhealthy: {0}", name), "Windows reports this disk is failing. Back up your files now and plan to replace it.", "disk:3").About(Util.Prop(o, "FriendlyName"))
                     : new Finding(Sev.Info, "Storage", L.F("Disk health unknown: {0}", name), "", null));
             }
             // Wear, temperature and errors (administrator only); each read is saved for Disk space → Drive health.
@@ -130,10 +130,10 @@ namespace PCTuner
             if (hags is int)
                 f.Add((int)hags == 2
                     ? new Finding(Sev.Good, "Gaming", "Hardware-accelerated GPU scheduling is on", "", null)
-                    : new Finding(Sev.Info, "Gaming", "Hardware-accelerated GPU scheduling is off", L.T("On modern graphics cards it can lower input lag. Needs a restart.") + (Util.IsAdmin ? "" : " " + L.T("Turning it on needs administrator.")), "tidy").WithFix(Util.IsAdmin ? "tweak:hags" : null, Util.IsAdmin ? "Turn on" : null));
+                    : new Finding(Sev.Info, "Gaming", "Hardware-accelerated GPU scheduling is off", L.T("On modern graphics cards it can lower input lag. Needs a restart.") + (Util.IsAdmin ? "" : " " + L.T("Turning it on needs administrator.")), "tidy").WithFix(Util.IsAdmin ? "tweak:hags" : null, Util.IsAdmin ? "Turn on" : null).About(L.T("Hardware-accelerated GPU scheduling")));
             object gm = Util.RegVal(RegistryHive.CurrentUser, RegistryView.Registry64, @"Software\Microsoft\GameBar", "AutoGameModeEnabled");
             if (gm is int && (int)gm == 0)
-                f.Add(new Finding(Sev.Info, "Gaming", "Game Mode is off", "With Game Mode on, games get priority and Windows holds back background work while you play.", "tidy").WithFix("tweak:gamemode", "Turn on"));
+                f.Add(new Finding(Sev.Info, "Gaming", "Game Mode is off", "With Game Mode on, games get priority and Windows holds back background work while you play.", "tidy").WithFix("tweak:gamemode", "Turn on").About(L.T("Game Mode on")));
 
             string hib = Path.Combine(Path.GetPathRoot(Util.W), "hiberfil.sys");
             try
@@ -209,12 +209,22 @@ namespace PCTuner
         }
 
         // The Security page's check-up, minus antivirus (System health has it): only what needs a look,
+        // Memory nearly full: Open shows Start-up apps → Running now with the program using the most selected.
+        internal static Finding MemoryFinding(int used, string gb)
+        {
+            RunningApp top = null;
+            try { top = new Running().Sample().Where(a => !a.Windows && !a.Self).OrderByDescending(a => a.Memory).FirstOrDefault(); } catch { }
+            string most = top == null ? "" : " " + L.F("{0} uses the most ({1}).", top.Name, Util.Size(top.Memory));
+            return new Finding(Sev.Warn, "System", L.F("Memory is {0}% used", used), L.F("Close apps you aren't using, and trim start-up apps. Total memory: {0}.", gb) + most, "startup:4").About(top == null ? null : top.Name);
+        }
+
         // or one line saying all is well.
         static List<Finding> SecurityCheck(ScanState s)
         {
             var all = Security.Checks(s.Programs, false);
             s.Security = all;
-            var f = all.Where(x => x.Sev != Sev.Good).Select(x => new Finding(x.Sev, "Security", x.Title, x.Detail, x.Page ?? "security") { Fix = x.Fix, FixText = x.FixText, AlwaysAlert = x.AlwaysAlert }).ToList();
+            // Open: an old program is selected on Programs; anything else, its own line in the Security check-up.
+            var f = all.Where(x => x.Sev != Sev.Good).Select(x => new Finding(x.Sev, "Security", x.Title, x.Detail, x.Page ?? "security") { Fix = x.Fix, FixText = x.FixText, AlwaysAlert = x.AlwaysAlert, Item = x.Item ?? (x.Page == null ? x.Title : null) }).ToList();
             if (f.Count == 0) f.Add(new Finding(Sev.Good, "Security", L.F("Security check-up: all {0} passed", Util.Plural(all.Count, "check", "checks")), "", "security"));
             return f;
         }
@@ -262,10 +272,10 @@ namespace PCTuner
             string title = L.F("Hibernation file uses {0}", Util.Size(size));
             string admin = Util.IsAdmin ? "" : " " + L.T("Needs administrator.");
             if (hybrid && !tight)
-                return new Finding(Sev.Good, "Storage", title, L.T("Keep it: your PC uses hybrid sleep, which saves your open work to this file so a power cut while the PC sleeps loses nothing."), "tidy");
+                return new Finding(Sev.Good, "Storage", title, L.T("Keep it: your PC uses hybrid sleep, which saves your open work to this file so a power cut while the PC sleeps loses nothing."), "tidy").About(L.T("Turn off hibernation"));
             if (hybrid)
-                return new Finding(Sev.Info, "Storage", title, L.T("The drive is short on space. Turning hibernation off frees it, but hybrid sleep stops too: a power cut while the PC sleeps would lose unsaved work. Sleep itself keeps working.") + admin, "tidy").WithFix(Util.IsAdmin ? "tweak:hibernate" : null, Util.IsAdmin ? "Turn off" : null);
-            return new Finding(Sev.Info, "Storage", title, L.T("Sleep doesn't use it. If you never hibernate, turning hibernation off frees it.") + (fast ? " " + L.T("It also turns off Fast Startup.") : "") + admin, "tidy").WithFix(Util.IsAdmin ? "tweak:hibernate" : null, Util.IsAdmin ? "Turn off" : null);
+                return new Finding(Sev.Info, "Storage", title, L.T("The drive is short on space. Turning hibernation off frees it, but hybrid sleep stops too: a power cut while the PC sleeps would lose unsaved work. Sleep itself keeps working.") + admin, "tidy").WithFix(Util.IsAdmin ? "tweak:hibernate" : null, Util.IsAdmin ? "Turn off" : null).About(L.T("Turn off hibernation"));
+            return new Finding(Sev.Info, "Storage", title, L.T("Sleep doesn't use it. If you never hibernate, turning hibernation off frees it.") + (fast ? " " + L.T("It also turns off Fast Startup.") : "") + admin, "tidy").WithFix(Util.IsAdmin ? "tweak:hibernate" : null, Util.IsAdmin ? "Turn off" : null).About(L.T("Turn off hibernation"));
         }
 
         static List<Finding> WindowsUpdate(ScanState s)
@@ -300,10 +310,10 @@ namespace PCTuner
             s.Devices = dev; s.Drivers = drv;
             s.Keys = Drivers.KeyComponents(drv);
             foreach (var d in dev)
-                f.Add(new Finding(d.Sev, "Drivers", L.F(d.Missing ? "Missing driver: {0}" : "Device problem: {0}", d.Name), L.F("{0}. Hardware ID: {1}", L.T(d.Problem), d.HardwareId), "drivers"));
+                f.Add(new Finding(d.Sev, "Drivers", L.F(d.Missing ? "Missing driver: {0}" : "Device problem: {0}", d.Name), L.F("{0}. Hardware ID: {1}", L.T(d.Problem), d.HardwareId), "drivers").About(d.Name));
             if (!dev.Any(d => d.Sev == Sev.Bad)) f.Add(new Finding(Sev.Good, "Drivers", "No missing or broken drivers", "Every device has a working driver.", "drivers"));
             foreach (var k in s.Keys.Where(k => k.Sev != Sev.Good))
-                f.Add(new Finding(k.Sev, "Drivers", L.T(k.Kind) + ": " + k.Name, L.T(k.Advice) + (k.Version != null ? " (" + L.F("now: {0}", k.Version + (k.Date.HasValue ? ", " + k.Date.Value.ToString("yyyy-MM-dd") : "")) + ")" : ""), "drivers"));
+                f.Add(new Finding(k.Sev, "Drivers", L.T(k.Kind) + ": " + k.Name, L.T(k.Advice) + (k.Version != null ? " (" + L.F("now: {0}", k.Version + (k.Date.HasValue ? ", " + k.Date.Value.ToString("yyyy-MM-dd") : "")) + ")" : ""), "drivers").About(k.Name));
             var gpu = s.Keys.FirstOrDefault(k => k.Kind == "Graphics card" && k.Sev == Sev.Good);
             if (gpu != null) f.Add(new Finding(Sev.Good, "Drivers", "Graphics driver is recent", gpu.Name + " — " + gpu.Version, "drivers"));
             int old = drv.Count(d => d.Note.StartsWith("Over 3 years"));
@@ -324,7 +334,7 @@ namespace PCTuner
             var high = on.Where(i => { var m = StartupImpact.For(s.Impacts, i); return m != null && m.Level == "High"; }).ToList();
             if (high.Count > 0)
                 f.Add(new Finding(high.Count >= 3 ? Sev.Warn : Sev.Info, "Start-up", L.F("{0} with a high start-up impact", Util.Plural(high.Count, "app", "apps")),
-                    L.F("{0}. They use the most CPU and disk while you sign in (the same measure as Task Manager). Turn off the ones you don't need straight away.", string.Join(", ", high.Take(6).Select(i => i.Name))), "startup"));
+                    L.F("{0}. They use the most CPU and disk while you sign in (the same measure as Task Manager). Turn off the ones you don't need straight away.", string.Join(", ", high.Take(6).Select(i => i.Name))), "startup").About(high[0].Name));
             return f;
         }
 
@@ -336,7 +346,7 @@ namespace PCTuner
             s.Runtimes = rts;
             var f = new List<Finding>();
             foreach (var r in rts.Where(r => r.Important && !r.Installed))
-                f.Add(new Finding(Sev.Warn, "Components", L.F("Missing: {0}", r.Name), L.F("{0}. Install it from Drivers → Missing components.", r.Why), "drivers:5"));
+                f.Add(new Finding(Sev.Warn, "Components", L.F("Missing: {0}", r.Name), L.F("{0}. Install it from Drivers → Missing components.", r.Why), "drivers:5").About(r.Name));
             var opt = rts.Where(r => !r.Important && !r.Installed).ToList();
             if (opt.Count > 0)
                 f.Add(new Finding(Sev.Info, "Components", Util.Plural(opt.Count, "optional runtime isn't installed", "optional runtimes aren't installed"),
@@ -351,7 +361,7 @@ static List<Finding> Tidy(ScanState s)
             if (off.Count == 0) return new List<Finding> { new Finding(Sev.Good, "Windows", "Ads, tips and background extras are tidied up", "", "tidy") };
             var can = off.Where(t => !t.Admin || Util.IsAdmin).ToList();
             return new List<Finding> { new Finding(off.Count >= 4 ? Sev.Warn : Sev.Info, "Windows", L.F("{0} off", Util.Plural(off.Count, "recommended tidy-up is", "recommended tidy-ups are")),
-                string.Join(", ", off.Take(4).Select(t => L.T(t.Name))) + (off.Count > 4 ? "…" : "") + ". " + L.T("Each one can be undone in History."), "tidy").WithFix(can.Count > 0 ? "tidy" : null, L.F("Apply {0}", can.Count)) };
+                string.Join(", ", off.Take(4).Select(t => L.T(t.Name))) + (off.Count > 4 ? "…" : "") + ". " + L.T("Each one can be undone in History."), "tidy").WithFix(can.Count > 0 ? "tidy" : null, L.F("Apply {0}", can.Count)).About(L.T(off[0].Name)) };
         }
 
         static List<Finding> Packages(ScanState s)

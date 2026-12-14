@@ -86,7 +86,7 @@ namespace PCTuner
             foreach (DataGridViewColumn col in grid.Columns)
             {
                 if (!col.Visible || col is DataGridViewCheckBoxColumn || col is DataGridViewImageColumn) continue;
-                string v = Text(row, col);
+                string v = CellText(row, col);
                 if (v == null) continue;
                 if (title == null) { title = v; continue; }
                 if (v == title) continue;
@@ -125,7 +125,7 @@ namespace PCTuner
         int selectedCount() { return grid.SelectedRows.Count; }
 
         // What the cell shows, as the list draws it (dates formatted, words translated). Empty cells are left out.
-        static string Text(DataGridViewRow row, DataGridViewColumn col)
+        static string CellText(DataGridViewRow row, DataGridViewColumn col)
         {
             object v;
             try { v = row.Cells[col.Index].FormattedValue; } catch { return null; }

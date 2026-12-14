@@ -41,13 +41,12 @@ $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 
 if (-not $Notes) {
     $Notes = @"
 **What's new in $ver**
-- Find a tool: the search box at the top of the sidebar (or Ctrl+F) finds any page, tab, button, repair tool or setting by name or a related word, in English or Spanish, and takes you straight to it
-- Details panel beside lists: the selected row in full (nothing cut off with ...), what each column means, what the program file says about itself (description, company, version), and buttons to search for it online, open its folder, see its properties or copy its path. It steps aside when the window is narrow, and Settings -> Look can turn it off
-- Simple mode (Settings -> Look, or the welcome window): hides the tools that change Windows deeply (Force remove, background services, scheduled tasks, the right-click menu editor, uninstalling or pausing Windows updates, Driver tools, Unlock & delete, and the network, DNS and update clean-up repairs). Off unless you turn it on
-- Settings -> Search online: right-click searches use Google, Bing or DuckDuckGo
-- Rest the mouse on a column header (Start-up impact, Starts from, Wear, Errors, Can read, Takes effect and more) to see what it means
-- Dark scroll bars everywhere in dark mode (lists, the sidebar, Repair and Driver tools cards, tool output)
-- Dates in lists are never cut short
+- Overview -> Open now takes you to the exact item: the program, device, drive, setting or security check the finding is about is selected and scrolled into view (for example "Microsoft Word 2010 no longer gets security fixes" opens Programs with Word selected)
+- Start-up apps -> Running now: what's using the processor and memory this minute, every program with its copies together, whether it's safe to close, and Close app (like its X, it can still ask to save) or End task. Windows' own processes can't be ended. Updates every 2 seconds while it's open. A "Memory is 85% used" finding opens it with the biggest program selected
+- Programs: a Last opened column and a "Not opened in 6 months" filter, from Windows' own record of what you open from Start, the taskbar or the desktop. Games a launcher opens (Steam, Epic, Battle.net...), programs that start by themselves, runtimes and anything installed in the last 6 months are never listed
+- Programs -> Leftover folders: folders in Program Files, ProgramData and AppData that no installed program matches and nothing has changed in 3 months. Nothing is ticked; what you tick goes to the Recycle Bin
+- Repair -> DNS server -> Test which is fastest: times your current server, Cloudflare, Google and Quad9 from your PC (it only asks; nothing changes)
+- Ctrl+1 to Ctrl+9 open the pages in the sidebar's order, Ctrl+0 opens Settings
 - Everything new is in Spanish too
 
 **Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit. If you have 1.1.0 or newer, the Update button at the bottom left installs this one.

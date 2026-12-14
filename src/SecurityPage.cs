@@ -49,7 +49,7 @@ namespace PCTuner
             {
                 if (e.RowIndex < 0 || e.ColumnIndex == act.Index) return;
                 var f = gChk.Rows[e.RowIndex].Tag as Finding;
-                if (f != null && f.Page != null) Main.Go(f.Page);
+                if (f != null && f.Page != null) Main.Open(f);
             };
             gChk.CellMouseEnter += (s, e) =>
                 gChk.Cursor = e.RowIndex >= 0 && e.ColumnIndex == act.Index && !string.IsNullOrEmpty(gChk.Rows[e.RowIndex].Cells[act.Index].Value as string) ? Cursors.Hand : Cursors.Default;
@@ -154,7 +154,7 @@ namespace PCTuner
         {
             if (f.Fix != null && f.Fix.StartsWith("sec:")) Security.OpenFix(f.Fix.Substring(4));
             else if (f.Fix != null && f.Fix.StartsWith("url:")) Util.Open(f.Fix.Substring(4));
-            else if (f.Page != null) Main.Go(f.Page);
+            else if (f.Page != null) Main.Open(f);
         }
 
         // ---------- Browser extensions ----------

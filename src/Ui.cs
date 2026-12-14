@@ -429,6 +429,91 @@ namespace PCTuner
 
         public virtual void ShowTab(int i) { }
 
+        // ---- Overview → Open: select the row a finding is about (the program, device, drive or setting) ----
+        // Lists fill in the background, so it tries again until the row is there, the page has finished
+        // loading without it, or you've moved on.
+        string revealing;
+        int revealIdle;
+        DateTime revealUntil;
+        Timer revealTimer;
+
+        public void Reveal(string item)
+        {
+            revealing = string.IsNullOrWhiteSpace(item) ? null : item.Trim();
+            if (revealing == null) return;
+            revealIdle = 0;
+            revealUntil = DateTime.Now.AddSeconds(120);
+            if (revealTimer == null) { revealTimer = new Timer { Interval = 300 }; revealTimer.Tick += (s, e) => RevealTick(); }
+            revealTimer.Start();
+            RevealTick();
+        }
+
+        void RevealTick()
+        {
+            if (revealing == null || !Visible || DateTime.Now > revealUntil) { StopReveal(); return; }
+            if (RevealNow(revealing)) { StopReveal(); return; }
+            // Loaded and still not there: it was removed, or a filter hides it.
+            if (!Busy && Lists().Any(g => g.Rows.Count > 0) && ++revealIdle >= 4)
+            {
+                SetStatus(L.F("“{0}” isn't in this list now. It may have been removed already, or a filter above the list hides it.", revealing));
+                StopReveal();
+            }
+        }
+
+        void StopReveal() { revealing = null; if (revealTimer != null) revealTimer.Stop(); }
+
+        IEnumerable<DataGridView> Lists()
+        {
+            var stack = new Stack<Control>(); stack.Push(this);
+            while (stack.Count > 0)
+            {
+                var c = stack.Pop();
+                var g = c as DataGridView;
+                if (g != null) { if (g.Visible) yield return g; continue; }
+                foreach (Control ch in c.Controls) stack.Push(ch);
+            }
+        }
+
+        // Best match first: a cell that says exactly that, then one that starts with it, then one inside it.
+        bool RevealNow(string item)
+        {
+            var r = Match(Lists().ToList(), item);
+            if (r == null) return false;
+            SelectRow(r.DataGridView, r);
+            return true;
+        }
+
+        internal static DataGridViewRow Match(List<DataGridView> grids, string item)
+        {
+            string want = Finder.Fold(item);
+            foreach (int pass in new[] { 0, 1, 2 })
+                foreach (var g in grids)
+                    foreach (DataGridViewRow r in g.Rows)
+                        foreach (DataGridViewColumn col in g.Columns)
+                        {
+                            if (!col.Visible) continue;
+                            string v = Lookup.Cell(r, col.Index);
+                            if (string.IsNullOrEmpty(v)) continue;
+                            v = Finder.Fold(v.Trim());
+                            bool hit = pass == 0 ? v == want : pass == 1 ? v.StartsWith(want) || (v.Length >= 6 && want.StartsWith(v)) : v.Length >= 4 && (v.Contains(want) || want.Contains(v));
+                            if (hit) return r;
+                        }
+            return null;
+        }
+
+        static void SelectRow(DataGridView g, DataGridViewRow r)
+        {
+            try
+            {
+                g.ClearSelection();
+                foreach (DataGridViewColumn c in g.Columns) if (c.Visible && !(c is DataGridViewCheckBoxColumn)) { g.CurrentCell = r.Cells[c.Index]; break; }
+                r.Selected = true;
+                g.FirstDisplayedScrollingRowIndex = Math.Max(0, r.Index - 2);
+                g.Focus();
+            }
+            catch (Exception ex) { Util.Log("Selecting a row: " + ex.Message); }
+        }
+
         protected Button Act(Control parent, string text, Func<Task> work, bool primary = false, string busy = null)
         {
             var b = Ui.Btn(text, null, primary);

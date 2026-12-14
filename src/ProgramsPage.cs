@@ -17,7 +17,8 @@ namespace PCTuner
         readonly DataGridView gInst, gUpd, gApps;
         readonly TextBox search;
         readonly ConsoleBox cUpd, cApps;
-        readonly CheckBox showSys, recent;
+        readonly CheckBox showSys, recent, unused;
+        bool trackingOff;
         List<InstalledProgram> programs = new List<InstalledProgram>();
         List<AppUpdate> updates;
         List<StoreApp> apps;
@@ -38,8 +39,11 @@ namespace PCTuner
             Ui.Advanced(Act(barI, "Force remove", ForceRemove, false, "Force removing…"));
             Act(barI, "Refresh", LoadInst, false, "Reading installed programs…");
             recent = Ui.Chk("Installed in the last 30 days");
-            recent.CheckedChanged += (s, e) => FillInst();
+            recent.CheckedChanged += (s, e) => { if (recent.Checked) unused.Checked = false; FillInst(); };
             barI.Controls.Add(recent);
+            unused = Ui.Chk("Not opened in 6 months");
+            unused.CheckedChanged += (s, e) => { if (unused.Checked) recent.Checked = false; FillInst(); UnusedSummary(); };
+            barI.Controls.Add(unused);
             barI.Controls.Add(Ui.Btn("Open install folder", (s, e) =>
             {
                 var p = Ui.Selected<InstalledProgram>(gInst).FirstOrDefault();
@@ -49,12 +53,13 @@ namespace PCTuner
             gInst = Ui.Grid();
             gInst.MultiSelect = false;
             Ui.CheckCol(gInst);
-            Ui.Col(gInst, "Name", 32);
-            Ui.Col(gInst, "Publisher", 21);
-            Ui.Col(gInst, "Version", 13);
+            Ui.Col(gInst, "Name", 30);
+            Ui.Col(gInst, "Publisher", 18);
+            Ui.Col(gInst, "Version", 12);
             var sz = Ui.Tip(Ui.Col(gInst, "Size", 10), "The size the program tells Windows. Some don't say (—)."); sz.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             Ui.Col(gInst, "Installed", 11, "yyyy-MM-dd");
-            Ui.Tip(Ui.Tr(Ui.Col(gInst, "Type", 13)), "64-bit or 32-bit: installed for everyone on this PC. Your account: installed only for you.");
+            Ui.Tip(Ui.Col(gInst, "Last opened", 11, "yyyy-MM-dd"), "When Windows last saw it opened from Start, the taskbar or the desktop. — means no record: it may be started another way (by a launcher, a service or another program), or not at all.");
+            Ui.Tip(Ui.Tr(Ui.Col(gInst, "Type", 11)), "64-bit or 32-bit: installed for everyone on this PC. Your account: installed only for you.");
             Lookup.Attach(gInst, r => { var p = r.Tag as InstalledProgram; return p == null ? null : new Lookup.Item { Name = p.Name, Path = Programs.ValidLocation(p.InstallLocation), Hint = Lookup.Clean(p.Publisher) }; });
             gInst.CellDoubleClick += async (s, e) => { if (e.RowIndex >= 0 && e.ColumnIndex > 0) await Run("Uninstalling…", Uninstall); };
             gInst.SelectionChanged += (s, e) =>
@@ -63,7 +68,10 @@ namespace PCTuner
                 var p = Ui.Selected<InstalledProgram>(gInst).FirstOrDefault();
                 if (p == null) return;
                 var with = Programs.Together(p, programs);
-                SetStatus(with.Count == 0 ? (p.KeyTime.HasValue ? L.F("{0}: installed or last updated {1}.", p.Name, p.KeyTime.Value.ToString("g", L.Culture)) : "")
+                string opened = p.LastOpened.HasValue ? " " + L.F("Last opened {0}.", p.LastOpened.Value.ToString("d", L.Culture)) : "";
+                if (p.StartsItself) opened += " " + L.T("Part of it starts by itself with Windows.");
+                else if (p.Launcher && !p.LastOpened.HasValue) opened += " " + L.T("A launcher opens it (Steam, Epic, Battle.net…): check when you last played it there.");
+                SetStatus(with.Count == 0 ? (p.KeyTime.HasValue ? L.F("{0}: installed or last updated {1}.", p.Name, p.KeyTime.Value.ToString("g", L.Culture)) + opened : opened.Trim())
                     : L.F("Installed together with {0}. Installers sometimes add extra programs: remove any you didn't choose.", string.Join(", ", with.Take(5).Select(o => o.Name))));
             };
             Ui.Layout(pInst, gInst, barI);
@@ -113,12 +121,14 @@ namespace PCTuner
             Ui.Layout(pApps, gApps, barA, cApps);
             tabs.Add("Windows apps", pApps);
             tabs.Add("Set up a PC", BuildKit());
+            tabs.Add("Leftover folders", BuildOrphans(), true);
 
             tabs.Changed += i =>
             {
                 if (i == 1 && updates == null && !Busy) { var t = Run("Checking for app updates…", LoadUpdates); }
                 if (i == 2 && apps == null && !Busy) { var t = Run("Reading Windows apps…", LoadApps); }
                 if (i == 3 && !kitLoaded && !Busy) { var t = Run("Checking which apps are installed…", LoadKit); }
+                if (i == OrphTab && orphans == null && !Busy) { var t = Run("Looking for leftover folders…", FindOrphans); }
             };
         }
 
@@ -135,6 +145,11 @@ namespace PCTuner
         async Task LoadInst()
         {
             programs = await Task.Run(() => Programs.List());
+            await Task.Run(() =>
+            {
+                try { trackingOff = LastUse.TrackingOff(); LastUse.Fill(programs); }
+                catch (Exception ex) { Util.Log("Last opened: " + ex.Message); }
+            });
             Main.State.Programs = programs;
             FillInst();
             SetStatus(L.F("{0} installed. Pick one, then Uninstall (or double-click it).", Util.Plural(programs.Count, "program", "programs")) + " " + L.T("Tick several to remove them in a row."));
@@ -148,11 +163,25 @@ namespace PCTuner
             var shown = programs.Where(p => q.Length == 0 || p.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 || p.Publisher.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0);
             if (recent.Checked)
                 shown = shown.Where(p => (p.KeyTime ?? p.Installed ?? DateTime.MinValue) > DateTime.Now.AddDays(-30)).OrderByDescending(p => p.KeyTime ?? p.Installed);
+            if (unused.Checked)
+                shown = shown.Where(LastUse.NotIn6Months).OrderBy(p => p.LastOpened);
             foreach (var p in shown)
             {
-                int i = gInst.Rows.Add(ticked.Contains(p), p.Name, p.Publisher, p.Version, new Sz(p.SizeBytes), p.Installed.HasValue ? (object)p.Installed.Value : null, p.Kind);
+                int i = gInst.Rows.Add(ticked.Contains(p), p.Name, p.Publisher, p.Version, new Sz(p.SizeBytes), p.Installed.HasValue ? (object)p.Installed.Value : null, p.LastOpened.HasValue ? (object)p.LastOpened.Value : null, p.Kind);
                 gInst.Rows[i].Tag = p;
             }
+        }
+
+        public void ShowUnused(bool on) { unused.Checked = on; }   // --snapshot
+
+        void UnusedSummary()
+        {
+            if (!unused.Checked || Busy) return;
+            var old = programs.Where(LastUse.NotIn6Months).ToList();
+            long bytes = old.Where(p => p.SizeBytes > 0).Sum(p => p.SizeBytes);
+            SetStatus(trackingOff ? L.T("Windows isn't recording which programs you open, so dates stop at when that was turned off. Turn it on in Settings → Privacy & security → General: \"Let Windows improve Start and search results by tracking app launches\".")
+                : old.Count == 0 ? L.T("Every program with a record was opened in the last 6 months.")
+                : L.F("{0} not opened in 6 months (about {1}). Games a launcher opens and programs that start by themselves aren't listed.", Util.Plural(old.Count, "program", "programs"), Util.Size(bytes)));
         }
 
         InstalledProgram Pick()

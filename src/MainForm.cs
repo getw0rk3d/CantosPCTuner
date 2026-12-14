@@ -233,7 +233,16 @@ namespace PCTuner
         }
 
         // key may carry a tab: "drivers:2"
-        public void Go(string key)
+        // A finding's Open: its page at the tab it names, or the first tab (not whichever was open last),
+        // with the row it's about selected.
+        public void Open(Finding f)
+        {
+            if (f == null || f.Page == null) return;
+            Go(f.Page.Contains(":") ? f.Page : f.Page + ":0", f.Item);
+        }
+
+        // item: the row to select there once its list is filled (Overview → Open).
+        public void Go(string key, string item = null)
         {
             int tab = -1;
             int c = key.IndexOf(':');
@@ -247,6 +256,7 @@ namespace PCTuner
             Current = key;
             p.Activate();
             if (tab >= 0) p.ShowTab(tab);
+            if (item != null) p.Reveal(item);
         }
 
         public T Get<T>(string key) where T : Page { return (T)pages[key]; }
@@ -256,6 +266,15 @@ namespace PCTuner
         protected override bool ProcessCmdKey(ref Message msg, System.Windows.Forms.Keys keyData)
         {
             if (keyData == (System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.F)) { findBox.Start(); return true; }
+            // Ctrl+1 … Ctrl+9: the pages in the sidebar's order; Ctrl+0: Settings.
+            var k = keyData & ~System.Windows.Forms.Keys.Control;
+            if ((keyData & System.Windows.Forms.Keys.Modifiers) == System.Windows.Forms.Keys.Control)
+            {
+                int n = k >= System.Windows.Forms.Keys.D0 && k <= System.Windows.Forms.Keys.D9 ? k - System.Windows.Forms.Keys.D0
+                      : k >= System.Windows.Forms.Keys.NumPad0 && k <= System.Windows.Forms.Keys.NumPad9 ? k - System.Windows.Forms.Keys.NumPad0 : -1;
+                if (n == 0) { Go("settings"); return true; }
+                if (n > 0 && n <= Keys.Count && Keys[n - 1] != "settings") { Go(Keys[n - 1]); return true; }
+            }
             return base.ProcessCmdKey(ref msg, keyData);
         }
 
@@ -269,5 +288,7 @@ namespace PCTuner
         // Test aid (--snapshot): types into Find a tool and leaves the matches open, or opens the best match.
         public void FindTest(string text, bool open = false) { findBox.Box.Text = text; if (open) findBox.PickFirst(); }
         public Control FindList { get { return findBox.List; } }
+        // Test aid (--snapshot): a shortcut key as if it were pressed.
+        public bool KeyTest(System.Windows.Forms.Keys k) { var m = new Message(); return ProcessCmdKey(ref m, k); }
     }
 }

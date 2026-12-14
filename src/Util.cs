@@ -19,6 +19,7 @@ namespace PCTuner
     {
         public Sev Sev;
         public string Area, Title, Detail, Page;
+        public string Item;           // the program, device, drive or setting it's about: Open selects that row on the page
         public string Fix, FixText;   // a one-click fix the Overview can run (see OverviewPage.DoFix)
         public bool AlwaysAlert;      // the weekly check says it every week (protection turned off), not just when new
         public Finding(Sev sev, string area, string title, string detail, string page)
@@ -27,6 +28,7 @@ namespace PCTuner
         }
         public Finding WithFix(string fix, string text) { Fix = fix; FixText = text; return this; }
         public Finding Always() { AlwaysAlert = true; return this; }
+        public Finding About(string item) { Item = item; return this; }
     }
 
     class ProcResult
