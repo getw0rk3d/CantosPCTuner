@@ -11,6 +11,8 @@ namespace PCTuner
     {
         readonly DataGridView grid;
         List<StartupItem> items = new List<StartupItem>();
+        Dictionary<string, Impact> impacts = new Dictionary<string, Impact>();
+        string impactWhy;
 
         public StartupPage() : base("Start-up apps", "Apps that open when you sign in. Fewer means Windows starts faster and has more memory free.")
         {
@@ -28,19 +30,18 @@ namespace PCTuner
 
             grid = Ui.Grid();
             Ui.Col(grid, "Status", 8);
+            Ui.Col(grid, "Start-up impact", 13);
             Ui.Col(grid, "Name", 22);
             Ui.Col(grid, "Publisher", 18);
-            Ui.Col(grid, "Starts from", 16);
+            Ui.Tr(Ui.Col(grid, "Starts from", 16));
             Ui.Col(grid, "Command", 50);
-            var hint = Ui.Lbl("Turning an app off works like Task Manager's Startup tab and can be undone. Keep antivirus, audio and touchpad tools, and anything you want running as soon as you sign in.", Theme.Base, Theme.Muted);
-            hint.Dock = DockStyle.Bottom; hint.AutoSize = false; hint.Height = Ui.S(26); hint.TextAlign = System.Drawing.ContentAlignment.BottomLeft;
+            var hint = Ui.Hint("Turning an app off works like Task Manager's Startup tab and can be undone. Keep antivirus, audio and touchpad tools, and anything you want running as soon as you sign in.");
             Ui.Layout(Body, grid, hint);
         }
 
         protected override void OnFirstShow()
         {
-            if (Main.State.Startup != null) { items = Main.State.Startup; Fill(); Summary(); }
-            else { var t = Run("Reading start-up apps…", Reload); }
+            var t = Run("Reading start-up apps…", Reload);
         }
 
         protected override void OnShowAgain()
@@ -50,7 +51,11 @@ namespace PCTuner
 
         async Task Reload()
         {
+            string why = null;
             items = await Task.Run(() => StartupMgr.List());
+            impacts = await Task.Run(() => StartupImpact.Read(out why));
+            impactWhy = why;
+            Main.State.Impacts = impacts;
             Main.State.Startup = items;
             Fill();
             Summary();
@@ -58,7 +63,18 @@ namespace PCTuner
 
         void Summary()
         {
-            SetStatus(Util.Plural(items.Count(i => i.Enabled), "app starts", "apps start") + " with Windows, " + items.Count(i => !i.Enabled) + " turned off. Select one or more rows, then Turn off / Turn on.");
+            int high = items.Count(i => i.Enabled && Level(i) == "High");
+            SetStatus(L.F("{0} with Windows, {1} turned off.", Util.Plural(items.Count(i => i.Enabled), "app starts", "apps start"), items.Count(i => !i.Enabled)) + " " +
+                      (high > 0 ? L.F("{0} a high start-up impact.", Util.Plural(high, "has", "have")) + " " : "") + L.T("Select one or more rows, then Turn off / Turn on."));
+        }
+
+        string Level(StartupItem i) { var m = StartupImpact.For(impacts, i); return m == null ? null : m.Level; }
+
+        object ImpactCell(StartupItem i)
+        {
+            var m = StartupImpact.For(impacts, i);
+            if (m == null) return new Rank(-1, L.T(impacts.Count == 0 && impactWhy != null ? impactWhy : "Not measured"));
+            return new Rank(m.Level == "High" ? 3 : m.Level == "Medium" ? 2 : 1, L.T(m.Level));
         }
 
         void Fill()
@@ -66,10 +82,14 @@ namespace PCTuner
             grid.Rows.Clear();
             foreach (var i in items.OrderByDescending(i => i.Enabled).ThenBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase))
             {
-                int r = grid.Rows.Add(i.Enabled ? "On" : "Off", i.Name, i.Publisher, i.Where, i.Command);
+                int r = grid.Rows.Add(L.T(i.Enabled ? "On" : "Off"), ImpactCell(i), i.Name, i.Publisher, i.Where, i.Command);
+                var m = StartupImpact.For(impacts, i);
+                var ic = grid.Rows[r].Cells[1];
+                ic.Style.ForeColor = m == null ? Theme.Muted : m.Level == "High" ? Theme.Warn : m.Level == "Medium" ? Theme.Text : Theme.Muted;
+                ic.ToolTipText = m == null ? L.T("Windows hasn't measured this one (it may not have started at the last sign-in).") : StartupImpact.Detail(m);
                 grid.Rows[r].Tag = i;
                 grid.Rows[r].Cells[0].Style.ForeColor = i.Enabled ? Theme.Good : Theme.Muted;
-                if (!i.Enabled) { grid.Rows[r].Cells[1].Style.ForeColor = Theme.Muted; grid.Rows[r].Cells[2].Style.ForeColor = Theme.Muted; }
+                if (!i.Enabled) { grid.Rows[r].Cells[2].Style.ForeColor = Theme.Muted; grid.Rows[r].Cells[3].Style.ForeColor = Theme.Muted; }
             }
         }
 
@@ -88,16 +108,16 @@ namespace PCTuner
                 }
             });
             Fill();
-            if (errors.Count > 0) Tell("Some items couldn't be changed:\n\n" + string.Join("\n", errors));
-            SetStatus("Turned " + (on ? "on " : "off ") + Util.Plural(sel.Count - errors.Count, "app", "apps") + ". Takes effect the next time you sign in.");
+            if (errors.Count > 0) Tell(L.F("Some items couldn't be changed:\n\n{0}", string.Join("\n", errors)));
+            SetStatus(L.F(on ? "Turned on {0}. Takes effect the next time you sign in." : "Turned off {0}. Takes effect the next time you sign in.", Util.Plural(sel.Count - errors.Count, "app", "apps")));
         }
 
         async Task Delete()
         {
             var sel = Ui.Selected<StartupItem>(grid);
             if (sel.Count == 0) { SetStatus("Select one or more apps first."); return; }
-            if (!Ask("Delete " + Util.Plural(sel.Count, "start-up entry", "start-up entries") + "?\n\n" + string.Join("\n", sel.Select(i => "• " + i.Name)) +
-                     "\n\nThis removes the entry itself (the app stays installed). Turning it off is usually enough and is easier to undo.")) return;
+            if (!Ask(L.F("Delete {0}?", Util.Plural(sel.Count, "start-up entry", "start-up entries")) + "\n\n" + string.Join("\n", sel.Select(i => "• " + i.Name)) +
+                     "\n\n" + L.T("This removes the entry itself (the app stays installed). Turning it off is usually enough and is easier to undo."))) return;
             var errors = new List<string>();
             await Task.Run(() =>
             {
@@ -108,7 +128,7 @@ namespace PCTuner
                     if (err != null) errors.Add(i.Name + ": " + err);
                 }
             });
-            if (errors.Count > 0) Tell("Some entries couldn't be deleted:\n\n" + string.Join("\n", errors));
+            if (errors.Count > 0) Tell(L.F("Some entries couldn't be deleted:\n\n{0}", string.Join("\n", errors)));
             await Reload();
         }
     }

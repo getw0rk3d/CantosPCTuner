@@ -11,7 +11,8 @@ namespace PCTuner
 {
     static class Theme
     {
-        // Follows Windows' "app mode" (Settings → Personalization → Colors). Read once at start.
+        // Settings → Look: follows Windows' "app mode" (Settings → Personalization → Colors) unless the user
+        // picked Light or Dark. Read once at start.
         public static readonly bool Light = ReadLight();
 
         public static readonly Color Bg = Light ? Color.FromArgb(243, 244, 247) : Color.FromArgb(22, 23, 28);
@@ -38,6 +39,14 @@ namespace PCTuner
             string force = Environment.GetEnvironmentVariable("CANTOSPCTUNER_THEME");
             if (force == "light") return true;
             if (force == "dark") return false;
+            string mode = Settings.ThemeMode;
+            if (mode == "light") return true;
+            if (mode == "dark") return false;
+            return WindowsLight();
+        }
+
+        public static bool WindowsLight()
+        {
             object v = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0);
             return v is int && (int)v == 1;
         }
@@ -58,6 +67,7 @@ namespace PCTuner
         public static readonly Font Mono = new Font("Consolas", 9.5f);
         public static readonly Font Big = new Font("Segoe UI Semibold", 21f);
         public static readonly Font Brand = new Font("Segoe UI Semibold", 15f);
+        public static readonly Font Head = new Font("Segoe UI Semibold", 12f);
         public static readonly Font Icon = new Font(HasFont("Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets", 13f);
 
         static bool HasFont(string n) { using (var f = new Font(n, 10f)) return f.Name == n; }
@@ -66,6 +76,8 @@ namespace PCTuner
         {
             switch (s) { case Sev.Bad: return Bad; case Sev.Warn: return Warn; case Sev.Info: return Info; default: return Good; }
         }
+
+        public static Color ForScore(int score) { return score >= 85 ? Good : score >= 70 ? Info : score >= 50 ? Warn : Bad; }
     }
 
     static class Ui
@@ -77,8 +89,8 @@ namespace PCTuner
         {
             var b = new Button
             {
-                Text = text, AutoSize = true, FlatStyle = FlatStyle.Flat, Font = Theme.Bold,
-                Cursor = Cursors.Hand, UseVisualStyleBackColor = false
+                Text = L.T(text), AutoSize = true, FlatStyle = FlatStyle.Flat, Font = Theme.Bold,
+                Cursor = Cursors.Hand, UseVisualStyleBackColor = false, UseMnemonic = false   // "Unlock & delete" keeps its "&"
             };
             b.FlatAppearance.BorderSize = 0;
             Style(b, primary);
@@ -108,14 +120,40 @@ namespace PCTuner
 
         public static Label Lbl(string text, Font f, Color c)
         {
-            return new Label { Text = text, Font = f, ForeColor = c, AutoSize = true, BackColor = Color.Transparent };
+            return new Label { UseMnemonic = false, Text = L.T(text), Font = f, ForeColor = c, AutoSize = true, BackColor = Color.Transparent };
+        }
+
+        // The muted note under a list. One line when it fits; it grows to two or three when the window is
+        // narrow or the text is long (Spanish runs about a quarter longer than English).
+        public static Label Hint(string text)
+        {
+            var l = Lbl(text, Theme.Base, Theme.Muted);
+            l.Dock = DockStyle.Bottom; l.AutoSize = false; l.Height = S(26); l.TextAlign = ContentAlignment.BottomLeft;
+            // Sized in the host's Layout event, which runs before docking places the controls, so the list above makes room.
+            LayoutEventHandler fit = (s, e) =>
+            {
+                int w = ((Control)s).DisplayRectangle.Width - l.Padding.Horizontal;
+                if (w <= 0) return;
+                var sz = TextRenderer.MeasureText(l.Text, l.Font, new Size(w, int.MaxValue), TextFormatFlags.WordBreak);
+                int h = Math.Max(S(26), sz.Height + S(8));
+                if (l.Height != h) l.Height = h;
+            };
+            Control host = null;
+            l.ParentChanged += (s, e) =>
+            {
+                if (host != null) host.Layout -= fit;
+                host = l.Parent;
+                if (host != null) host.Layout += fit;
+            };
+            l.TextChanged += (s, e) => { if (host != null) host.PerformLayout(); };
+            return l;
         }
 
         public static CheckBox Chk(string text, bool on = false)
         {
             return new CheckBox
             {
-                Text = text, Checked = on, ForeColor = Theme.Text, AutoSize = true, Font = Theme.Base,
+                Text = L.T(text), UseMnemonic = false, Checked = on, ForeColor = Theme.Text, AutoSize = true, Font = Theme.Base,
                 Margin = new Padding(S(4), S(9), S(14), 0), BackColor = Theme.Bg
             };
         }
@@ -130,6 +168,7 @@ namespace PCTuner
                 Width = S(width), BackColor = Theme.Panel2, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
                 Font = Theme.Sub, Margin = new Padding(0, S(5), S(10), S(6))
             };
+            cue = L.T(cue);
             t.HandleCreated += (s, e) => SendMessage(t.Handle, 0x1501, (IntPtr)1, cue);
             return t;
         }
@@ -176,14 +215,23 @@ namespace PCTuner
                 else e.SortResult = string.Compare(a.ToString(), b.ToString(), StringComparison.CurrentCultureIgnoreCase);
                 e.Handled = true;
             };
+            if (L.Es)
+                g.CellFormatting += (o, e) =>
+                {
+                    if (e.ColumnIndex < 0 || e.RowIndex < 0 || !(e.Value is string) || !"tr".Equals(g.Columns[e.ColumnIndex].Tag)) return;
+                    e.Value = L.T((string)e.Value); e.FormattingApplied = true;
+                };
             return g;
         }
+
+        // A column whose text is translated as it's drawn (findings, notes, advice); names, paths and commands aren't.
+        public static DataGridViewTextBoxColumn Tr(DataGridViewTextBoxColumn c) { c.Tag = "tr"; return c; }
 
         public static DataGridViewTextBoxColumn Col(DataGridView g, string header, float fill, string format = null)
         {
             var c = new DataGridViewTextBoxColumn
             {
-                HeaderText = header, FillWeight = fill, ReadOnly = true,
+                HeaderText = L.T(header), FillWeight = fill, ReadOnly = true,
                 SortMode = DataGridViewColumnSortMode.Automatic, MinimumWidth = S(40)
             };
             if (format != null) c.DefaultCellStyle.Format = format;
@@ -236,7 +284,50 @@ namespace PCTuner
             for (int i = edges.Length - 1; i >= 0; i--) host.Controls.Add(edges[i]);
         }
 
+        // How much taller than `room` a wrapped text needs to be at this width (0 when it fits).
+        public static int Extra(string text, Font f, int width, int room)
+        {
+            int need = TextRenderer.MeasureText(text ?? "", f, new Size(width, int.MaxValue), TextFormatFlags.WordBreak).Height;
+            return Math.Max(0, need - room);
+        }
+
+        // Gives every card in a row of cards the height of the tallest (their buttons are anchored to the bottom).
+        public static void EvenCards(Control flow)
+        {
+            int h = 0;
+            foreach (Control c in flow.Controls) h = Math.Max(h, c.Height);
+            foreach (Control c in flow.Controls) c.Height = h;
+        }
+
         public static Panel Spacer(int h) { return new Panel { Dock = DockStyle.Top, Height = S(h), BackColor = Theme.Bg }; }
+
+        [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern int SetWindowTheme(IntPtr hwnd, string app, string idList);
+
+        // Dark scroll bars on a scrolling panel in dark mode (Windows 10 1809 and later; older ones keep the light ones).
+        public static void DarkScroll(Control c)
+        {
+            if (Theme.Light) return;
+            EventHandler apply = (s, e) => { try { SetWindowTheme(c.Handle, "DarkMode_Explorer", null); } catch { } };
+            if (c.IsHandleCreated) apply(c, EventArgs.Empty);
+            c.HandleCreated += apply;
+        }
+
+        // A drop-down list drawn in the theme's colors (the standard one stays white in dark mode).
+        public static ComboBox Combo(int width)
+        {
+            var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = S(width), Font = Theme.Sub, BackColor = Theme.Panel2, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat,
+                                   DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = S(22), Margin = new Padding(0, S(2), S(8), 0) };
+            c.DrawItem += (s, e) =>
+            {
+                if (e.Index < 0) return;
+                bool sel = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
+                using (var b = new SolidBrush(sel ? Theme.Select : Theme.Panel2)) e.Graphics.FillRectangle(b, e.Bounds);
+                TextRenderer.DrawText(e.Graphics, c.Items[e.Index].ToString(), c.Font, new Rectangle(e.Bounds.X + S(4), e.Bounds.Y, e.Bounds.Width - S(4), e.Bounds.Height), Theme.Text,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            };
+            return c;
+        }
     }
 
     abstract class Page : UserControl
@@ -263,12 +354,12 @@ namespace PCTuner
             var spinWrap = new Panel { Dock = DockStyle.Right, Width = Ui.S(150), Padding = new Padding(Ui.S(10), Ui.S(13), 0, 0), BackColor = Theme.Bg };
             spinner = new ProgressBar { Style = ProgressBarStyle.Marquee, Dock = DockStyle.Top, Height = Ui.S(5), Visible = false, MarqueeAnimationSpeed = 25 };
             spinWrap.Controls.Add(spinner);
-            status = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+            status = new Label { UseMnemonic = false, Dock = DockStyle.Fill, ForeColor = Theme.Muted, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
             foot.Controls.Add(status); foot.Controls.Add(spinWrap);
 
             Bar = Ui.Toolbar();
             var head = new Panel { Dock = DockStyle.Top, Height = Ui.S(68), BackColor = Theme.Bg };
-            var t = Ui.Lbl(title, Theme.Title, Theme.Text); t.Location = new Point(0, 0);
+            var t = Ui.Lbl(title, Theme.Title, Theme.Text); t.Location = new Point(0, 0);   // Title itself stays English (History areas)
             var s = Ui.Lbl(subtitle, Theme.Sub, Theme.Muted); s.Location = new Point(Ui.S(2), Ui.S(40));
             head.Controls.Add(t); head.Controls.Add(s);
 
@@ -290,7 +381,7 @@ namespace PCTuner
         protected Button Act(Control parent, string text, Func<Task> work, bool primary = false, string busy = null)
         {
             var b = Ui.Btn(text, null, primary);
-            b.Click += async (s, e) => { await Run(busy ?? (text + "…"), work); };
+            b.Click += async (s, e) => { await Run(busy ?? (L.T(text) + "…"), work); };
             parent.Controls.Add(b);
             actions.Add(b);
             return b;
@@ -304,6 +395,7 @@ namespace PCTuner
             Busy = true;
             foreach (var a in actions) a.Enabled = false;
             spinner.Visible = true;
+            text = L.T(text);
             busyText = text;
             status.Text = text;
             string err = null;
@@ -314,16 +406,16 @@ namespace PCTuner
             spinner.Visible = false;
             if (err != null)
             {
-                status.Text = "Something went wrong: " + err;
+                status.Text = L.F("Something went wrong: {0}", err);
                 MessageBox.Show(this, err, "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
-            else if (status.Text == busyText) status.Text = "Done.";
+            else if (status.Text == busyText) status.Text = L.T("Done.");
         }
 
         public void SetStatus(string s)
         {
             if (InvokeRequired) { BeginInvoke(new Action(() => SetStatus(s))); return; }
-            status.Text = s;
+            status.Text = L.T(s);
         }
 
         public void Post(Action a)
@@ -331,14 +423,28 @@ namespace PCTuner
             if (IsHandleCreated) BeginInvoke(a); else a();
         }
 
+        // Before a big change: a restore point, when Settings asks for one and this runs as administrator.
+        // Returns false when none could be made and the user chose to stop.
+        protected async Task<bool> RestorePointFirst()
+        {
+            if (!Settings.RestorePointFirst || !Util.IsAdmin) return true;
+            SetStatus("Making a restore point first (can take a minute)…");
+            var r = await Task.Run(() => Fixes.EnsureRestorePoint(Title));
+            if (r.Ok) return true;
+            bool go = MessageBox.Show(this, L.F("A restore point couldn't be made:\n\n{0}\n\nCarry on without it?\n\n(Settings → Safety turns off making a restore point first.)", L.T(r.Message)),
+                L.T("Restore point"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
+            if (!go) SetStatus("Stopped: no restore point was made, so nothing was changed.");
+            return go;
+        }
+
         protected bool Ask(string text, string caption = "Cantos PC Tuner")
         {
-            return MessageBox.Show(this, text, caption, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
+            return MessageBox.Show(this, L.T(text), L.T(caption), MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
         }
 
         protected void Tell(string text, string caption = "Cantos PC Tuner")
         {
-            MessageBox.Show(this, text, caption, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, L.T(text), L.T(caption), MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
     }
 
@@ -360,6 +466,7 @@ namespace PCTuner
 
         public void Add(string text, Control page)
         {
+            text = L.T(text);
             int idx = btns.Count;
             page.Dock = DockStyle.Fill;
             page.Visible = idx == 0;
@@ -395,6 +502,7 @@ namespace PCTuner
         public void Line(string s, bool progress = false)
         {
             if (InvokeRequired) { BeginInvoke(new Action(() => Line(s, progress))); return; }
+            s = L.Exact(s);
             if (lastProgress && progressStart <= TextLength)
             {
                 Select(progressStart, TextLength - progressStart);
@@ -418,8 +526,8 @@ namespace PCTuner
         {
             Height = Ui.S(44); Cursor = Cursors.Hand; BackColor = Theme.Side;
             Padding = new Padding(Ui.S(5), 0, 0, 0); Margin = new Padding(0);
-            icon = new Label { Text = glyph, Font = Theme.Icon, Width = Ui.S(38), Dock = DockStyle.Left, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Theme.Muted, BackColor = Color.Transparent };
-            text = new Label { Text = label, Font = Theme.Nav, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.Muted, BackColor = Color.Transparent };
+            icon = new Label { UseMnemonic = false, Text = glyph, Font = Theme.Icon, Width = Ui.S(38), Dock = DockStyle.Left, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Theme.Muted, BackColor = Color.Transparent };
+            text = new Label { UseMnemonic = false, Text = label, Font = Theme.Nav, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.Muted, BackColor = Color.Transparent };
             Controls.Add(text); Controls.Add(icon);
             foreach (Control c in new Control[] { icon, text })
             {
@@ -457,8 +565,8 @@ namespace PCTuner
             Size = new Size(Ui.S(186), Ui.S(88)); BackColor = Theme.Panel;
             Margin = new Padding(0, 0, Ui.S(12), Ui.S(12)); Cursor = Cursors.Hand;
             Padding = new Padding(Ui.S(14), Ui.S(8), Ui.S(10), Ui.S(8));
-            val = new Label { Text = "…", Font = Theme.Big, ForeColor = Theme.Text, Dock = DockStyle.Top, Height = Ui.S(46), AutoSize = false, BackColor = Color.Transparent };
-            cap = new Label { Text = caption, Font = Theme.Sub, ForeColor = Theme.Muted, Dock = DockStyle.Fill, BackColor = Color.Transparent };
+            val = new Label { UseMnemonic = false, Text = "…", Font = Theme.Big, ForeColor = Theme.Text, Dock = DockStyle.Top, Height = Ui.S(46), AutoSize = false, BackColor = Color.Transparent };
+            cap = new Label { UseMnemonic = false, Text = L.T(caption), Font = Theme.Sub, ForeColor = Theme.Muted, Dock = DockStyle.Fill, BackColor = Color.Transparent };
             Controls.Add(cap); Controls.Add(val);
             foreach (Control c in new Control[] { this, val, cap }) c.Click += click;
         }
@@ -484,6 +592,10 @@ namespace PCTuner
 
         public void Set(int? s, string w) { score = s; word = w; Invalidate(); }
 
+        // "▲ 6 since 6 Dec" under the words (Scores.Trend).
+        public string Trend { get { return trend; } set { trend = value; Invalidate(); } }
+        string trend;
+
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
@@ -492,7 +604,7 @@ namespace PCTuner
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             int d = Height - Ui.S(18), th = Ui.S(7);
             var r = new Rectangle(Ui.S(12), (Height - d) / 2, d, d);
-            Color c = score == null ? Theme.Muted : score >= 85 ? Theme.Good : score >= 70 ? Theme.Info : score >= 50 ? Theme.Warn : Theme.Bad;
+            Color c = score == null ? Theme.Muted : Theme.ForScore(score.Value);
             using (var back = new Pen(Theme.Panel2, th)) g.DrawEllipse(back, r);
             if (score != null && score > 0)
                 using (var p = new Pen(c, th) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round })
@@ -500,8 +612,20 @@ namespace PCTuner
             var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
             using (var b = new SolidBrush(Theme.Text)) g.DrawString(score == null ? "…" : score.Value.ToString(), Theme.Brand, b, r, fmt);
             int x = r.Right + Ui.S(12);
-            using (var b = new SolidBrush(c)) g.DrawString(word, Theme.Bold, b, x, Height / 2 - Ui.S(22));
-            using (var b = new SolidBrush(Theme.Muted)) g.DrawString("health score", Theme.Sub, b, x, Height / 2 + Ui.S(1));
+            int y0 = trend == null ? Height / 2 - Ui.S(22) : Height / 2 - Ui.S(31);
+            float room = Width - x - Ui.S(6);
+            // Spanish runs longer: a shorter form when the full one doesn't fit, then "…" as a last resort.
+            string cap = L.T("health score"), tr = trend;
+            if (g.MeasureString(cap, Theme.Sub).Width > room) cap = L.T("score");
+            if (tr != null && g.MeasureString(tr, Theme.Base).Width > room)
+            {
+                var w = tr.Split(' ');
+                if (w.Length > 2 && (w[0] == "▲" || w[0] == "▼")) tr = w[0] + " " + w[1];
+            }
+            var cut = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
+            using (var b = new SolidBrush(c)) g.DrawString(L.T(word), Theme.Bold, b, new RectangleF(x, y0, room, Ui.S(24)), cut);
+            using (var b = new SolidBrush(Theme.Muted)) g.DrawString(cap, Theme.Sub, b, new RectangleF(x, y0 + Ui.S(23), room, Ui.S(24)), cut);
+            if (tr != null) using (var b = new SolidBrush(Theme.Muted)) g.DrawString(tr, Theme.Base, b, new RectangleF(x, y0 + Ui.S(44), room, Ui.S(24)), cut);
         }
     }
 
@@ -509,7 +633,7 @@ namespace PCTuner
     {
         public TextDialog(string title, string body)
         {
-            Text = title; BackColor = Theme.Bg; ForeColor = Theme.Text; Font = Theme.Base;
+            Text = L.T(title); BackColor = Theme.Bg; ForeColor = Theme.Text; Font = Theme.Base;
             Theme.TitleBar(this);
             Size = new Size(Ui.S(760), Ui.S(520)); StartPosition = FormStartPosition.CenterParent;
             MinimizeBox = false; ShowInTaskbar = false; Padding = new Padding(Ui.S(14));

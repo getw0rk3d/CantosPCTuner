@@ -11,7 +11,7 @@ using System.Windows.Forms;
 
 namespace PCTuner
 {
-    class ProgramsPage : Page
+    partial class ProgramsPage : Page
     {
         readonly TabStrip tabs;
         readonly DataGridView gInst, gUpd, gApps;
@@ -21,8 +21,9 @@ namespace PCTuner
         List<InstalledProgram> programs = new List<InstalledProgram>();
         List<AppUpdate> updates;
         List<StoreApp> apps;
+        bool tickedRec;   // "Tick recommended" was pressed since the last removal
 
-        public ProgramsPage() : base("Programs", "Uninstall programs completely, update apps, and remove built-in Windows apps you don't use")
+        public ProgramsPage() : base("Programs", "Uninstall programs completely, update apps, remove built-in Windows apps you don't use, and set up a new PC")
         {
             tabs = new TabStrip(Body);
 
@@ -48,7 +49,7 @@ namespace PCTuner
             Ui.Col(gInst, "Version", 14);
             var sz = Ui.Col(gInst, "Size", 9); sz.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             Ui.Col(gInst, "Installed", 10, "yyyy-MM-dd");
-            Ui.Col(gInst, "Type", 10);
+            Ui.Tr(Ui.Col(gInst, "Type", 10));
             gInst.CellDoubleClick += async (s, e) => { if (e.RowIndex >= 0) await Run("Uninstalling…", Uninstall); };
             Ui.Layout(pInst, gInst, barI);
             tabs.Add("Installed programs", pInst);
@@ -76,25 +77,29 @@ namespace PCTuner
             Act(barA, "Remove selected", RemoveApps, true, "Removing apps…");
             barA.Controls.Add(Ui.Btn("Tick recommended", (s, e) =>
             {
-                foreach (DataGridViewRow r in gApps.Rows) { var a = r.Tag as StoreApp; if (a != null && !r.Cells[0].ReadOnly) r.Cells[0].Value = a.Recommend; }
+                var kept = Settings.KeptApps;
+                foreach (DataGridViewRow r in gApps.Rows) { var a = r.Tag as StoreApp; if (a != null && !r.Cells[0].ReadOnly) r.Cells[0].Value = a.Recommend && !kept.Contains(a.Name); }
+                tickedRec = true;
             }));
             showSys = Ui.Chk("Show system apps");
             showSys.CheckedChanged += (s, e) => FillApps();
             barA.Controls.Add(showSys);
             gApps = Ui.Grid();
             Ui.CheckCol(gApps);
-            Ui.Col(gApps, "App", 26);
+            Ui.Tr(Ui.Col(gApps, "App", 26));     // Windows' own names for its apps ("Calculator", "Calculadora")
             Ui.Col(gApps, "Advice", 40);
             Ui.Col(gApps, "Package", 28);
             Ui.Col(gApps, "Version", 12);
             cApps = new ConsoleBox(150);
             Ui.Layout(pApps, gApps, barA, cApps);
             tabs.Add("Windows apps", pApps);
+            tabs.Add("Set up a PC", BuildKit());
 
             tabs.Changed += i =>
             {
                 if (i == 1 && updates == null && !Busy) { var t = Run("Checking for app updates…", LoadUpdates); }
                 if (i == 2 && apps == null && !Busy) { var t = Run("Reading Windows apps…", LoadApps); }
+                if (i == 3 && !kitLoaded && !Busy) { var t = Run("Checking which apps are installed…", LoadKit); }
             };
         }
 
@@ -113,7 +118,7 @@ namespace PCTuner
             programs = await Task.Run(() => Programs.List());
             Main.State.Programs = programs;
             FillInst();
-            SetStatus(Util.Plural(programs.Count, "program", "programs") + " installed. Pick one, then Uninstall (or double-click it).");
+            SetStatus(L.F("{0} installed. Pick one, then Uninstall (or double-click it).", Util.Plural(programs.Count, "program", "programs")));
         }
 
         void FillInst()
@@ -140,24 +145,25 @@ namespace PCTuner
             if (p == null) return;
             if (string.IsNullOrWhiteSpace(p.UninstallString))
             {
-                if (Ask(p.Name + " has no uninstaller. Force remove it instead?\n\nForce remove deletes its files, folders and registry entries after you review them.")) await Leftovers(p, true);
+                if (Ask(L.F("{0} has no uninstaller. Force remove it instead?\n\nForce remove deletes its files, folders and registry entries after you review them.", p.Name))) await Leftovers(p, true);
                 return;
             }
-            if (!Ask("Uninstall " + p.Name + "?\n\nIts own uninstaller opens first. When it's done, Cantos PC Tuner looks for leftover files, folders, registry entries and shortcuts so you can remove those too.")) return;
+            if (!Ask(L.F("Uninstall {0}?\n\nIts own uninstaller opens first. When it's done, Cantos PC Tuner looks for leftover files, folders, registry entries and shortcuts so you can remove those too.", p.Name))) return;
+            if (!await RestorePointFirst()) return;
             Process proc = null; string err = null;
             try { proc = Programs.StartUninstall(p); } catch (Exception ex) { err = ex.Message; }
             if (err != null)
             {
-                if (Ask("The uninstaller didn't start:\n" + err + "\n\nForce remove " + p.Name + " instead?")) await Leftovers(p, true);
+                if (Ask(L.F("The uninstaller didn't start:\n{0}\n\nForce remove {1} instead?", err, p.Name))) await Leftovers(p, true);
                 return;
             }
-            SetStatus("Waiting for " + p.Name + "'s uninstaller to finish…");
+            SetStatus(L.F("Waiting for {0}'s uninstaller to finish…", p.Name));
             if (proc != null) await Task.Run(() => { try { proc.WaitForExit(); } catch { } });
-            History.Add("Programs", "Uninstalled " + p.Name, p.Version ?? "", "", "", "Install it again from its maker to get it back.");
-            MessageBox.Show(this, "When " + p.Name + "'s uninstaller has completely finished, press OK.\n\nCantos PC Tuner will then look for leftovers.", "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            if (Programs.StillInstalled(p) && !Ask(p.Name + " still looks installed (the uninstall may have been cancelled or needs a restart).\n\nLook for leftovers anyway? You'll see everything before anything is removed."))
+            History.Add("Programs", L.F("Uninstalled {0}", p.Name), p.Version ?? "", "", "", "Install it again from its maker to get it back.");
+            MessageBox.Show(this, L.F("When {0}'s uninstaller has completely finished, press OK.\n\nCantos PC Tuner will then look for leftovers.", p.Name), "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (Programs.StillInstalled(p) && !Ask(L.F("{0} still looks installed (the uninstall may have been cancelled or needs a restart).\n\nLook for leftovers anyway? You'll see everything before anything is removed.", p.Name)))
             {
-                SetStatus("Left " + p.Name + " alone.");
+                SetStatus(L.F("Left {0} alone.", p.Name));
                 return;
             }
             await Leftovers(p, false);
@@ -168,18 +174,18 @@ namespace PCTuner
         {
             var p = Pick();
             if (p == null) return;
-            if (!Ask("Force remove " + p.Name + "?\n\nThis skips the program's own uninstaller and removes its files, folders, registry entries, services, scheduled tasks and shortcuts directly. Use it when the normal uninstall fails or is missing.\n\nYou'll see the full list and can untick anything before it's removed. Files go to the Recycle Bin and registry keys are backed up.", "Force remove")) return;
+            if (!Ask(L.F("Force remove {0}?\n\nThis skips the program's own uninstaller and removes its files, folders, registry entries, services, scheduled tasks and shortcuts directly. Use it when the normal uninstall fails or is missing.\n\nYou'll see the full list and can untick anything before it's removed. Files go to the Recycle Bin and registry keys are backed up.", p.Name), "Force remove")) return;
             await Leftovers(p, true);
             await LoadInst();
         }
 
         async Task Leftovers(InstalledProgram p, bool force)
         {
-            SetStatus("Looking for everything " + p.Name + " left behind…");
+            SetStatus(L.F("Looking for everything {0} left behind…", p.Name));
             var all = programs;
             bool keyThere = Programs.StillInstalled(p);
             var items = await Task.Run(() => Programs.FindLeftovers(p, force || keyThere, all, CancellationToken.None));
-            if (items.Count == 0) { SetStatus("No leftovers found for " + p.Name + " — it's clean."); Tell("No leftovers found. " + p.Name + " is completely gone."); return; }
+            if (items.Count == 0) { SetStatus(L.F("No leftovers found for {0} — it's clean.", p.Name)); Tell(L.F("No leftovers found. {0} is completely gone.", p.Name)); return; }
             List<Leftover> sel; bool restore;
             using (var dlg = new LeftoverDialog(p.Name, items, force))
             {
@@ -193,22 +199,24 @@ namespace PCTuner
             if (procs.Count > 0)
             {
                 string names = string.Join("\n", procs.Select(x => Path.GetFileName(x.Item2)).Distinct().Take(12));
-                if (MessageBox.Show(this, "These are running from the folders being removed:\n\n" + names + "\n\nClose them now?", "Cantos PC Tuner", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                if (MessageBox.Show(this, L.F("These are running from the folders being removed:\n\n{0}\n\nClose them now?", names), "Cantos PC Tuner", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                     await Task.Run(() => Programs.Kill(procs));
             }
             if (restore)
             {
-                SetStatus("Creating a restore point (can take a minute)…");
-                await Task.Run(() => Util.PS(Health.RestorePointScript(), 300000));
+                SetStatus("Making a restore point (can take a minute)…");
+                var rp = await Task.Run(() => Fixes.EnsureRestorePoint("Programs"));
+                if (!rp.Ok && MessageBox.Show(this, L.F("A restore point couldn't be made:\n\n{0}\n\nRemove the items anyway?", rp.Message), L.T("Restore point"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                { SetStatus("Nothing removed."); return; }
             }
-            SetStatus("Removing " + sel.Count + " items…");
+            SetStatus(L.F("Removing {0} items…", sel.Count));
             var log = new StringBuilder();
             string backup = await Task.Run(() => Programs.RemoveLeftovers(sel, s => { lock (log) log.AppendLine(s); }));
             bool regs = sel.Any(x => x.Kind == "Registry" || x.Kind == "Startup");
-            History.Add("Programs", (force ? "Force removed " : "Removed leftovers of ") + p.Name, Util.Plural(sel.Count, "item", "items") + ". Files and folders went to the Recycle Bin.",
+            History.Add("Programs", L.F(force ? "Force removed {0}" : "Removed leftovers of {0}", p.Name), L.F("{0}. Files and folders went to the Recycle Bin.", Util.Plural(sel.Count, "item", "items")),
                         regs ? "reg-folder" : "recycle", regs ? backup : "", regs ? "Undo puts the registry keys back; restore files from the Recycle Bin." : "Restore files from the Recycle Bin.");
-            SetStatus(p.Name + ": removed " + sel.Count + " leftover items.");
-            TextDialog.Show(this, "Removed leftovers of " + p.Name, log.ToString());
+            SetStatus(L.F("{0}: removed {1} leftover items.", p.Name, sel.Count));
+            TextDialog.Show(this, L.F("Removed leftovers of {0}", p.Name), log.ToString());
         }
 
         // ---------- Updates ----------
@@ -217,13 +225,13 @@ namespace PCTuner
         {
             if (!await Task.Run(() => Net.Online()))
             {
-                SetStatus(Net.NoInternet + ". App updates need internet; everything else in Cantos PC Tuner works offline.");
+                SetStatus(L.F("{0}. App updates need internet; everything else in Cantos PC Tuner works offline.", Net.NoInternet));
                 return;
             }
             updates = await Task.Run(() => Winget.ListUpdates());
             Main.State.Updates = updates;
             FillUpd();
-            SetStatus(updates.Count == 0 ? "All apps are up to date." : Util.Plural(updates.Count, "app has", "apps have") + " an update. Tick the ones you want, or Update all.");
+            SetStatus(updates.Count == 0 ? "All apps are up to date." : L.F("{0} an update. Tick the ones you want, or Update all.", Util.Plural(updates.Count, "app has", "apps have")));
         }
 
         void FillUpd()
@@ -244,22 +252,22 @@ namespace PCTuner
             if (updates == null) return;
             var list = (all ? updates : Ui.Checked<AppUpdate>(gUpd, 0)).Where(u => Winget.ValidId(u.Id)).ToList();
             if (list.Count == 0) { SetStatus("Nothing to update."); return; }
-            if (!Ask("Update " + Util.Plural(list.Count, "app", "apps") + "?\n\nClose them first — an app that's running may fail to update. Installers run silently; this can take a while.")) return;
+            if (!Ask(L.F("Update {0}?\n\nClose them first — an app that's running may fail to update. Installers run silently; this can take a while.", Util.Plural(list.Count, "app", "apps")))) return;
             int ok = 0, n = 0;
             foreach (var u in list)
             {
                 n++;
-                SetStatus("Updating " + u.Name + " (" + n + " of " + list.Count + ")…");
+                SetStatus(L.F("Updating {0} ({1} of {2})…", u.Name, n, list.Count));
                 cUpd.Line("── " + u.Name + ": " + u.Version + " → " + u.Available);
                 var uu = u;
                 int code = await Task.Run(() => Util.RunStream("winget.exe", Winget.UpgradeArgs(uu), new UTF8Encoding(false), (l, prog) => cUpd.Line(l, prog), CancellationToken.None));
-                cUpd.Line(code == 0 ? "✓ Done" : "✗ Finished with code " + code);
+                cUpd.Line(code == 0 ? "✓ Done" : L.F("✗ Finished with code {0}", code));
                 if (code == 0) ok++;
                 Util.Log("winget upgrade " + u.Id + " -> exit " + code);
             }
-            History.Add("Programs", "Updated " + ok + " of " + Util.Plural(list.Count, "app", "apps"), string.Join(", ", list.Select(u => u.Name).Take(12)), "", "", "Updates can't be rolled back here.");
+            History.Add("Programs", L.F("Updated {0} of {1}", ok, Util.Plural(list.Count, "app", "apps")), string.Join(", ", list.Select(u => u.Name).Take(12)), "", "", "Updates can't be rolled back here.");
             await LoadUpdates();
-            SetStatus("Updated " + ok + " of " + list.Count + " apps." + (updates.Count > 0 ? " Still waiting: " + updates.Count + " (see the log below)." : ""));
+            SetStatus(L.F("Updated {0} of {1} apps.", ok, list.Count) + (updates.Count > 0 ? " " + L.F("Still waiting: {0} (see the log below).", updates.Count) : ""));
         }
 
         // ---------- Windows apps ----------
@@ -268,19 +276,22 @@ namespace PCTuner
         {
             apps = await Task.Run(() => StoreApps.List());
             FillApps();
-            SetStatus(Util.Plural(apps.Count(a => a.Recommend), "app is", "apps are") + " safe to remove. Tick them (or Tick recommended), then Remove selected.");
+            SetStatus(L.F("{0} safe to remove. Tick them (or Tick recommended), then Remove selected.", Util.Plural(apps.Count(a => a.Recommend), "app is", "apps are")));
         }
 
         void FillApps()
         {
             if (apps == null) return;
+            var kept = Settings.KeptApps;
             gApps.Rows.Clear();
             foreach (var a in apps.Where(a => showSys.Checked || !a.System))
             {
-                int i = gApps.Rows.Add(false, a.Display, a.Advice, a.Name, a.Version);
+                bool keptIt = a.Recommend && kept.Contains(a.Name);
+                int i = gApps.Rows.Add(false, a.Display, keptIt ? L.F("{0} You chose to keep it.", a.Advice) : a.Advice, a.Name, a.Version);
                 var r = gApps.Rows[i];
                 r.Tag = a;
-                if (a.Recommend) r.Cells[2].Style.ForeColor = Theme.Good;
+                if (keptIt) r.Cells[2].Style.ForeColor = Theme.Muted;
+                else if (a.Recommend) r.Cells[2].Style.ForeColor = Theme.Good;
                 else if (a.Keep) r.Cells[2].Style.ForeColor = Theme.Muted;
                 if (a.NonRemovable) { r.Cells[0].ReadOnly = true; r.DefaultCellStyle.ForeColor = Theme.Muted; }
             }
@@ -292,17 +303,22 @@ namespace PCTuner
             var sel = Ui.Checked<StoreApp>(gApps, 0);
             if (sel.Count == 0) { SetStatus("Nothing is ticked."); return; }
             var keep = sel.Where(a => a.Keep).ToList();
-            string warn = keep.Count > 0 ? "\n\nCareful — you ticked apps that are usually kept:\n" + string.Join("\n", keep.Select(a => "• " + a.Display + ": " + a.Advice)) : "";
-            if (!Ask("Remove " + Util.Plural(sel.Count, "Windows app", "Windows apps") + "?\n\n" + string.Join(", ", sel.Select(a => a.Display)) + warn +
-                     "\n\nRemoved apps can be installed again from the Microsoft Store.")) return;
+            string warn = keep.Count > 0 ? L.F("\n\nCareful — you ticked apps that are usually kept:\n{0}", string.Join("\n", keep.Select(a => "• " + a.Display + ": " + a.Advice))) : "";
+            if (!Ask(L.F("Remove {0}?", Util.Plural(sel.Count, "Windows app", "Windows apps")) + "\n\n" + string.Join(", ", sel.Select(a => a.Display)) + warn +
+                     "\n\n" + L.T("Removed apps can be installed again from the Microsoft Store."))) return;
+            if (!await RestorePointFirst()) return;
+            // After "Tick recommended", recommended apps the user unticked are ones they want to keep:
+            // next time "Tick recommended" leaves them alone. Removed apps drop off that list.
+            Settings.SaveKeptApps(tickedRec ? apps.Where(a => a.Recommend && !a.NonRemovable && !sel.Contains(a) && (showSys.Checked || !a.System)).Select(a => a.Name) : new string[0], sel.Select(a => a.Name));
+            tickedRec = false;
             foreach (var a in sel)
             {
                 var aa = a;
-                SetStatus("Removing " + a.Display + "…");
+                SetStatus(L.F("Removing {0}…", a.Display));
                 cApps.Line("── " + a.Display + " (" + a.Name + ")");
                 var r = await Task.Run(() => Util.PS(StoreApps.RemoveScript(aa), 300000));
                 foreach (var l in (r.Out + r.Err).Split('\n').Select(x => x.TrimEnd('\r')).Where(x => x.Trim().Length > 0).Take(12)) cApps.Line(l);
-                History.Add("Programs", "Removed Windows app " + a.Display, a.Name, "", "", "Install it again from the Microsoft Store.");
+                History.Add("Programs", L.F("Removed Windows app {0}", a.Display), a.Name, "", "", "Install it again from the Microsoft Store.");
             }
             await LoadApps();
         }
@@ -317,20 +333,20 @@ namespace PCTuner
 
         public LeftoverDialog(string name, List<Leftover> items, bool force)
         {
-            Text = "Leftovers of " + name;
+            Text = L.F("Leftovers of {0}", name);
             BackColor = Theme.Bg; ForeColor = Theme.Text; Font = Theme.Base;
             Theme.TitleBar(this);
             Size = new Size(Ui.S(1060), Ui.S(600)); StartPosition = FormStartPosition.CenterParent;
             MinimizeBox = false; ShowInTaskbar = false; Padding = new Padding(Ui.S(16));
 
-            var head = Ui.Lbl((force ? "Force remove: " : "Found after uninstalling: ") + items.Count + " items. Untick anything you want to keep. Folders and shortcuts go to the Recycle Bin, registry keys are backed up first.", Theme.Sub, Theme.Text);
+            var head = Ui.Lbl(L.F(force ? "Force remove: {0} items." : "Found after uninstalling: {0} items.", items.Count) + " " + L.T("Untick anything you want to keep. Folders and shortcuts go to the Recycle Bin, registry keys are backed up first."), Theme.Sub, Theme.Text);
             head.Dock = DockStyle.Top; head.AutoSize = false; head.Height = Ui.S(34);
 
             grid = Ui.Grid();
             Ui.CheckCol(grid);
-            Ui.Col(grid, "Type", 10);
+            Ui.Tr(Ui.Col(grid, "Type", 10));
             Ui.Col(grid, "Location", 52);
-            Ui.Col(grid, "Why it was matched", 34);
+            Ui.Tr(Ui.Col(grid, "Why it was matched", 34));
             var sz = Ui.Col(grid, "Size", 9); sz.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             foreach (var l in items.OrderBy(x => Order(x.Kind)))
             {
@@ -342,7 +358,8 @@ namespace PCTuner
             var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = Ui.S(52), FlowDirection = FlowDirection.RightToLeft, BackColor = Theme.Bg, Padding = new Padding(0, Ui.S(10), 0, 0) };
             var ok = Ui.Btn("Remove ticked items", (s, e) => { grid.EndEdit(); Selected = Ui.Checked<Leftover>(grid, 0); DialogResult = DialogResult.OK; Close(); }, true);
             var cancel = Ui.Btn("Cancel", (s, e) => { DialogResult = DialogResult.Cancel; Close(); });
-            restore = Ui.Chk("Create a restore point first (slower, safest)", force);
+            restore = Ui.Chk(Util.IsAdmin ? "Make a restore point first (slower, safest)" : "Restore point: needs administrator", Util.IsAdmin && (force || Settings.RestorePointFirst));
+            restore.Enabled = Util.IsAdmin;
             restore.BackColor = Theme.Bg;
             bar.Controls.Add(ok); bar.Controls.Add(cancel); bar.Controls.Add(restore);
             Ui.Layout(this, grid, head, bar);

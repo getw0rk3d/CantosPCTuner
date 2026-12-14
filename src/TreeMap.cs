@@ -103,7 +103,7 @@ namespace PCTuner
             g.Clear(Theme.Panel);
             if (boxes.Count == 0)
             {
-                TextRenderer.DrawText(g, "A map of the folder shows here after a scan: bigger box = more space.", Font, ClientRectangle, Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g, L.T("A map of the folder shows here after a scan: bigger box = more space."), Font, ClientRectangle, Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                 return;
             }
             var pal = Theme.Light ? LightPal : Dark;
@@ -136,7 +136,7 @@ namespace PCTuner
             if (b == hover) return;
             hover = b;
             Cursor = b != null && b.Node != null ? Cursors.Hand : Cursors.Default;
-            tip.SetToolTip(this, b == null ? "" : b.Name + " — " + Util.Size(b.Size) + (folder != null && folder.Size > 0 ? " (" + (100.0 * b.Size / folder.Size).ToString("0") + "%)" : "") + (b.Node != null && b.Node.Children.Count > 0 ? "\nDouble-click to open" : ""));
+            tip.SetToolTip(this, b == null ? "" : b.Name + " — " + Util.Size(b.Size) + (folder != null && folder.Size > 0 ? " (" + (100.0 * b.Size / folder.Size).ToString("0") + "%)" : "") + (b.Node != null && b.Node.Children.Count > 0 ? "\n" + L.T("Double-click to open") : ""));
             Invalidate();
         }
 

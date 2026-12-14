@@ -27,7 +27,7 @@ namespace PCTuner
         public MainForm()
         {
             using (var g = CreateGraphics()) Ui.Scale = g.DpiX / 96f;
-            Text = "Cantos PC Tuner" + (Util.IsAdmin ? "" : "  —  limited mode (not running as administrator)");
+            Text = "Cantos PC Tuner" + (Util.IsAdmin ? "" : "  —  " + L.T("limited mode (not running as administrator)"));
             BackColor = Theme.Bg; ForeColor = Theme.Text; Font = Theme.Base;
             Theme.TitleBar(this);
             AutoScaleMode = AutoScaleMode.None;
@@ -61,7 +61,7 @@ namespace PCTuner
                 up.Margin = new Padding(0, 0, 0, Ui.S(8));
                 foot.Controls.Add(up);
             }
-            versionLink = new LinkLabel { Text = "v" + Updater.CurrentText + " · Check for updates", AutoSize = true, LinkColor = Theme.Muted, ActiveLinkColor = Theme.Text, Font = Theme.Base, Margin = new Padding(0, 0, 0, Ui.S(4)) };
+            versionLink = new LinkLabel { Text = L.F("v{0} · Check for updates", Updater.CurrentText), AutoSize = true, LinkColor = Theme.Muted, ActiveLinkColor = Theme.Text, Font = Theme.Base, Margin = new Padding(0, 0, 0, Ui.S(4)) };
             versionLink.Click += async (s, e) => await CheckUpdate(true);
             foot.Controls.Add(versionLink);
 
@@ -72,15 +72,54 @@ namespace PCTuner
             AddPage("cleaner", "", "Cleaner", new CleanerPage());
             AddPage("programs", "", "Programs", new ProgramsPage());
             AddPage("startup", "", "Start-up apps", new StartupPage());
-            AddPage("tidy", "", "Windows tidy-up", new TidyPage());
+            AddPage("tidy", "\uE771", "Windows tidy-up", new TidyPage());
             AddPage("drivers", "", "Drivers", new DriversPage());
             AddPage("disk", "", "Disk space", new DiskPage());
             AddPage("repair", "", "Repair", new RepairPage());
-            AddPage("history", "", "History", new HistoryPage());
+            AddPage("settings", "", "Settings", new SettingsPage());
+            AddPage("history","", "History", new HistoryPage());
 
             Load += (s, e) => Go("overview");
-            Shown += async (s, e) => { if (Program.Testing) return; Updater.CleanupOld(); AutoClean.RefreshCopy(); await CheckUpdate(false); };
+            Shown += async (s, e) =>
+            {
+                if (Program.Testing) return;
+                Updater.CleanupOld(); AutoClean.RefreshCopy();
+                if (!Settings.WelcomeShown) { Settings.WelcomeShown = true; ShowWelcome(); }
+                WeeklyNeeds();
+                if (Settings.CheckUpdates) await CheckUpdate(false);
+            };
             FormClosing += (s, e) => SaveWindow();
+        }
+
+        public void ShowWelcome()
+        {
+            bool settings;
+            using (var w = new WelcomeDialog()) { w.ShowDialog(this); settings = w.OpenSettings; }
+            if (settings) Go("settings");
+        }
+
+        public Task CheckForUpdates() { return CheckUpdate(true); }
+
+        // What the last weekly maintenance found that needs the user (said once, in case the notification was missed).
+        void WeeklyNeeds()
+        {
+            string needs = Settings.Get("weeklyNeeds");
+            if (string.IsNullOrEmpty(needs)) return;
+            Settings.Set("weeklyNeeds", null);
+            var when = Settings.Time("weeklyLastRun");
+            string at = when.HasValue ? " (" + L.Day(when.Value.DayOfWeek) + ", " + when.Value.ToString("t", L.Culture) + ")" : "";
+            MessageBox.Show(this, L.F("Weekly maintenance{0} found something that needs you:", at) + "\n\n• " +
+                needs.Replace("\n", "\n• ") + "\n\n" + L.T("The Overview page shows the details and the fixes."), "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        // Opens a new copy and closes this one (Settings → Look).
+        public void Restart()
+        {
+            if (pages.Values.Any(p => p.Busy)) { MessageBox.Show(this, L.T("Wait until the current task finishes, then restart."), "Cantos PC Tuner"); return; }
+            SaveWindow();
+            try { Process.Start(new ProcessStartInfo(Application.ExecutablePath, Util.IsAdmin ? "" : "--no-elevate") { UseShellExecute = true }); }
+            catch (Exception ex) { MessageBox.Show(this, L.F("Couldn't restart: {0}", ex.Message), "Cantos PC Tuner"); return; }
+            Application.Exit();
         }
 
         // ---- Window size: fit the screen it opens on, and remember the last size ----
@@ -128,34 +167,34 @@ namespace PCTuner
 
         async Task CheckUpdate(bool manual)
         {
-            if (manual) versionLink.Text = "Checking for updates…";
+            if (manual) versionLink.Text = L.T("Checking for updates…");
             Updater.Release r = null;
             string err = null;
             try { r = await Task.Run(() => Updater.Latest()); }
             catch (Exception ex) { err = ex.Message; }
-            versionLink.Text = "v" + Updater.CurrentText + " · Check for updates";
+            versionLink.Text = L.F("v{0} · Check for updates", Updater.CurrentText);
             if (r != null && Updater.IsNewer(r))
             {
                 latest = r;
-                updateBtn.Text = "Update to " + r.Tag;
+                updateBtn.Text = L.F("Update to {0}", r.Tag);
                 updateBtn.Visible = true;
                 if (manual) await DoUpdate();
             }
             else if (manual)
-                MessageBox.Show(this, err != null ? "Couldn't check for updates:\n" + err
-                    : r == null ? Net.NoInternet + " (or GitHub didn't answer). Try again later."
-                    : "You have the newest version (" + Updater.CurrentText + ").", "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, err != null ? L.F("Couldn't check for updates:\n{0}", err)
+                    : r == null ? L.F("{0} (or GitHub didn't answer). Try again later.", Net.NoInternet)
+                    : L.F("You have the newest version ({0}).", Updater.CurrentText), "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         async Task DoUpdate()
         {
             if (latest == null) return;
-            if (pages.Values.Any(p => p.Busy)) { MessageBox.Show(this, "Wait until the current task finishes, then update.", "Cantos PC Tuner"); return; }
+            if (pages.Values.Any(p => p.Busy)) { MessageBox.Show(this, L.T("Wait until the current task finishes, then update."), "Cantos PC Tuner"); return; }
             string notes = (latest.Notes ?? "").Trim();
             if (notes.Length > 900) notes = notes.Substring(0, 900) + "…";
-            if (MessageBox.Show(this, "Update Cantos PC Tuner from " + Updater.CurrentText + " to " + latest.Tag + "?\n\n" + notes + "\n\nIt downloads from GitHub, replaces this copy (" + Application.ExecutablePath + ") and opens again.",
+            if (MessageBox.Show(this, L.F("Update Cantos PC Tuner from {0} to {1}?\n\n{2}\n\nIt downloads from GitHub, replaces this copy ({3}) and opens again.", Updater.CurrentText, latest.Tag, notes, Application.ExecutablePath),
                     "Update", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
-            updateBtn.Enabled = false; updateBtn.Text = "Updating…";
+            updateBtn.Enabled = false; updateBtn.Text = L.T("Updating…");
             string err = await Task.Run(() => Updater.Install(latest));
             if (err == null)
             {
@@ -164,8 +203,8 @@ namespace PCTuner
                 Application.Exit();
                 return;
             }
-            updateBtn.Enabled = true; updateBtn.Text = "Update to " + latest.Tag;
-            if (MessageBox.Show(this, "The update didn't finish:\n" + err + "\n\nOpen the download page instead?", "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+            updateBtn.Enabled = true; updateBtn.Text = L.F("Update to {0}", latest.Tag);
+            if (MessageBox.Show(this, L.F("The update didn't finish:\n{0}\n\nOpen the download page instead?", err), L.T("Update"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
                 Util.Open(latest.Page ?? ("https://github.com/" + Updater.Repo + "/releases/latest"));
         }
 
@@ -177,7 +216,7 @@ namespace PCTuner
             p.Visible = false;
             pages[key] = p;
             content.Controls.Add(p);
-            var n = new NavItem(glyph, text) { Dock = DockStyle.Top };
+            var n = new NavItem(glyph, L.T(text)) { Dock = DockStyle.Top };
             n.Click += (s, e) => Go(key);
             navHost.Controls.Add(n);
             n.BringToFront();

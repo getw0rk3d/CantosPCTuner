@@ -93,11 +93,11 @@ namespace PCTuner
                 string old = exe + ".old";
                 try { if (File.Exists(old)) File.Delete(old); } catch { }
                 try { File.Move(exe, old); }
-                catch (Exception ex) { return "Can't replace the program in " + dir + " (" + ex.Message + "). Download the new version from GitHub instead."; }
+                catch (Exception ex) { return L.F("Can't replace the program in {0} ({1}). Download the new version from GitHub instead.", dir, ex.Message); }
                 try { File.Copy(fresh, exe, true); }
                 catch (Exception ex) { try { File.Move(old, exe); } catch { } return ex.Message; }
                 try { if (File.Exists(readme)) File.Copy(readme, Path.Combine(dir, "README.md"), true); } catch { }
-                History.Add("Cantos PC Tuner", "Updated from " + CurrentText + " to " + r.Tag, exe, "", "", "Older versions are on the GitHub Releases page.");
+                History.Add("Cantos PC Tuner", L.F("Updated from {0} to {1}", CurrentText, r.Tag), exe, "", "", "Older versions are on the GitHub Releases page.");
                 return null;
             }
             catch (Exception ex) { return ex.Message; }

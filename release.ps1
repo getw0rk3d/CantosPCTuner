@@ -1,4 +1,4 @@
-# Builds Cantos PC Tuner and packs dist\CantosPCTuner.zip: the program, the README and an empty Offline folder.
+# Builds Cantos PC Tuner and packs dist\CantosPCTuner.zip: the program, the README, the LICENSE and an empty Offline folder.
 #   .\release.ps1            build + zip only
 #   .\release.ps1 -Publish   also publish the zip as a GitHub release (tag v<version>) on $Repo.
 #                            The token comes from the git credential manager and is never printed or stored.
@@ -16,6 +16,7 @@ if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $stage 'Offline\Runtimes'), (Join-Path $stage 'Offline\Drivers'), (Join-Path $stage 'Offline\NetFx3') | Out-Null
 Copy-Item (Join-Path $root 'bin\CantosPCTuner.exe') $stage
 Copy-Item (Join-Path $root 'README.md') $stage
+Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE.txt')
 Copy-Item (Join-Path $root 'assets\Offline-README.txt') (Join-Path $stage 'Offline\README.txt')
 
 $zip = Join-Path $dist 'CantosPCTuner.zip'
@@ -40,15 +41,20 @@ $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 
 if (-not $Notes) {
     $Notes = @"
 **What's new in $ver**
-- Health score, and one-click fixes right in the Overview list
-- Tune up: restore point, clean, tidy-ups, old drivers and app updates in one go
-- New Windows tidy-up page: ads and suggestions in Start, tips, Widgets, web search, Game Mode, power plan and more
-- New History page: every change listed, most can be undone
-- Save report (HTML), Windows start-up time, Fix network problems tool
-- Optional weekly automatic clean, disk space map, Driver tools tab
-- Light mode (follows Windows), window fits small screens, and updates itself from GitHub
+- New Settings page: light or dark look, restore point before changes, remember my choices, update checks
+- Weekly maintenance: pick the day and time, and what it does (clean junk, update apps, check the PC's health). A Windows notification only when something needs you
+- Restore points: a new one is really made before uninstalls, app and driver removal, tidy-ups and network resets (Windows' once-a-day limit no longer skips it silently), and History only says "created" when it was
+- Your Cleaner ticks, Tune up steps and the Windows apps you keep are remembered
+- First-time welcome note: what to do if Windows or your antivirus warned you, and a button that stops the warning for this copy
+- Now in Spanish too (Espanol): it follows Windows, or pick it in Settings -> Look -> Language
+- Programs -> Set up a PC: tick popular free apps (browsers, chat, game launchers, 7-Zip, VLC...) and install them all in one go
+- Disk space -> Duplicates & old downloads: finds exact copies and downloads over 30 days old; one copy always stays
+- Disk space -> Unlock & delete: shows which programs hold a file that "is open in another program", closes them and deletes it
+- Start-up apps: a Start-up impact column (High, Medium, Low), measured by Windows at your last sign-ins
+- Health score history: the trend under the score, and a chart of every scan when you click it
+- Battery health on laptops: how much of its original capacity the battery still holds
 
-**Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit. Version 1.0.0 can't update itself: download this one by hand once.
+**Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit. If you have 1.1.0, the Update button at the bottom left installs this one.
 
 - Full automatic scan: junk, app updates, Windows Update, drivers, start-up apps, missing runtimes, disk health
 - Cleaner, uninstaller with leftover removal, force remove, built-in Windows app removal
@@ -57,7 +63,9 @@ if (-not $Notes) {
 
 **On PCs without internet**, everything works except app updates and Windows Update. On a PC with internet, run it from the flash drive and use Drivers -> Missing components -> *Save installers for offline use*. Then it can install Visual C++, DirectX, .NET and WebView2 offline.
 
-If Windows shows *"Windows protected your PC"*, click **More info -> Run anyway**. It does that for every new unsigned program.
+If Windows shows *"Windows protected your PC"*, click **More info -> Run anyway**. It does that for every new unsigned program. If your antivirus removed it, restore it from the antivirus's quarantine and allow it (only if you downloaded it from this page).
+
+Code signing policy and privacy: https://github.com/$Repo#code-signing-policy
 
 SHA256 of the zip: ``$hash``
 "@

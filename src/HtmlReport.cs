@@ -31,7 +31,7 @@ namespace PCTuner
             catch { }
             var boot = Health.LastBoot();
 
-            sb.Append("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>PC report: ").Append(H(Environment.MachineName)).Append("</title><style>")
+            sb.Append("<!DOCTYPE html><html lang=\"" + (L.Es ? "es" : "en") + "\"><head><meta charset=\"utf-8\"><title>").Append(Tx("PC report:")).Append(" ").Append(H(Environment.MachineName)).Append("</title><style>")
               .Append("body{font:14px/1.45 'Segoe UI',system-ui,sans-serif;color:#1b1d23;background:#f4f5f8;margin:0;padding:28px}")
               .Append("main{max-width:1100px;margin:auto}h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}")
               .Append(".sub{color:#5c6270}.card{background:#fff;border:1px solid #dfe2e8;border-radius:10px;padding:14px 18px;margin:10px 0}")
@@ -43,44 +43,44 @@ namespace PCTuner
               .Append(".score{font-size:40px;font-weight:700}@media print{body{background:#fff;padding:0}.card,table{break-inside:avoid}}")
               .Append("</style></head><body><main>");
 
-            sb.Append("<h1>PC report: ").Append(H(Environment.MachineName)).Append("</h1><div class=\"sub\">Made by Cantos PC Tuner ").Append(H(Updater.CurrentText))
-              .Append(" on ").Append(H(DateTime.Now.ToString("f"))).Append(Util.IsAdmin ? "" : " (not as administrator: some checks were skipped)").Append("</div>");
+            sb.Append("<h1>").Append(Tx("PC report:")).Append(" ").Append(H(Environment.MachineName)).Append("</h1><div class=\"sub\">")
+              .Append(H(L.F("Made by Cantos PC Tuner {0} on {1}", Updater.CurrentText, DateTime.Now.ToString("f", L.Culture)))).Append(Util.IsAdmin ? "" : " " + Tx("(not as administrator: some checks were skipped)")).Append("</div>");
 
             sb.Append("<div class=\"card grid\">");
-            sb.Append("<div><div class=\"k\">Health score</div><div class=\"score\">").Append(score).Append("</div><div class=\"v\">").Append(H(Fixes.ScoreWord(score))).Append("</div></div>");
+            sb.Append("<div><div class=\"k\">" + Tx("Health score") + "</div><div class=\"score\">").Append(score).Append("</div><div class=\"v\">").Append(Tx(Fixes.ScoreWord(score))).Append("</div></div>");
             Kv(sb, "Windows", os); Kv(sb, "Processor", cpu); Kv(sb, "Memory", ram); Kv(sb, "Motherboard", board);
-            if (boot != null) Kv(sb, "Last start-up", (boot.Item1 / 1000) + " s (desktop after " + (boot.Item2 / 1000) + " s)");
+            if (boot != null) Kv(sb, "Last start-up", L.F("{0} s (desktop after {1} s)", (boot.Item1 / 1000), (boot.Item2 / 1000)));
             try
             {
                 foreach (var d in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
-                    Kv(sb, "Drive " + d.Name.TrimEnd('\\'), Util.Size(d.TotalFreeSpace) + " free of " + Util.Size(d.TotalSize));
+                    Kv(sb, L.F("Drive {0}", d.Name.TrimEnd('\\')), L.F("{0} free of {1}", Util.Size(d.TotalFreeSpace), Util.Size(d.TotalSize)));
             }
             catch { }
             sb.Append("</div>");
 
-            sb.Append("<h2>Findings</h2><table><tr><th></th><th>Area</th><th>Finding</th><th>Details</th></tr>");
+            sb.Append("<h2>" + Tx("Findings") + "</h2><table><tr><th></th><th>" + Tx("Area") + "</th><th>" + Tx("Finding") + "</th><th>" + Tx("Details") + "</th></tr>");
             foreach (var f in findings.OrderByDescending(f => (int)f.Sev).ThenBy(f => f.Area))
-                sb.Append("<tr><td><span class=\"tag ").Append(SevClass(f.Sev)).Append("\">").Append(SevWord(f.Sev)).Append("</span></td><td>").Append(H(f.Area))
-                  .Append("</td><td>").Append(H(f.Title)).Append("</td><td>").Append(H(f.Detail)).Append("</td></tr>");
+                sb.Append("<tr><td><span class=\"tag ").Append(SevClass(f.Sev)).Append("\">").Append(Tx(SevWord(f.Sev))).Append("</span></td><td>").Append(Tx(f.Area))
+                  .Append("</td><td>").Append(Tx(f.Title)).Append("</td><td>").Append(Tx(f.Detail)).Append("</td></tr>");
             sb.Append("</table>");
 
             if (st.Keys != null && st.Keys.Count > 0)
             {
-                sb.Append("<h2>Main drivers and firmware</h2><table><tr><th></th><th>Component</th><th>Device</th><th>Version</th><th>Date</th><th>What to do</th></tr>");
+                sb.Append("<h2>" + Tx("Main drivers and firmware") + "</h2><table><tr><th></th><th>" + Tx("Component") + "</th><th>" + Tx("Device") + "</th><th>" + Tx("Version") + "</th><th>" + Tx("Date") + "</th><th>" + Tx("What to do") + "</th></tr>");
                 foreach (var k in st.Keys)
-                    sb.Append("<tr><td><span class=\"tag ").Append(SevClass(k.Sev)).Append("\">").Append(SevWord(k.Sev)).Append("</span></td><td>").Append(H(k.Kind)).Append("</td><td>").Append(H(k.Name))
-                      .Append("</td><td>").Append(H(k.Version)).Append("</td><td>").Append(k.Date.HasValue ? k.Date.Value.ToString("yyyy-MM-dd") : "").Append("</td><td>").Append(H(k.Advice)).Append("</td></tr>");
+                    sb.Append("<tr><td><span class=\"tag ").Append(SevClass(k.Sev)).Append("\">").Append(Tx(SevWord(k.Sev))).Append("</span></td><td>").Append(Tx(k.Kind)).Append("</td><td>").Append(H(k.Name))
+                      .Append("</td><td>").Append(H(k.Version)).Append("</td><td>").Append(k.Date.HasValue ? k.Date.Value.ToString("yyyy-MM-dd") : "").Append("</td><td>").Append(Tx(k.Advice)).Append("</td></tr>");
                 sb.Append("</table>");
             }
             if (st.Devices != null && st.Devices.Count > 0)
             {
-                sb.Append("<h2>Devices with a problem</h2><table><tr><th>Device</th><th>Problem</th><th>Hardware ID</th></tr>");
-                foreach (var d in st.Devices) sb.Append("<tr><td>").Append(H(d.Name)).Append("</td><td>").Append(H(d.Problem)).Append("</td><td>").Append(H(d.HardwareId)).Append("</td></tr>");
+                sb.Append("<h2>" + Tx("Devices with a problem") + "</h2><table><tr><th>" + Tx("Device") + "</th><th>" + Tx("Problem") + "</th><th>" + Tx("Hardware ID") + "</th></tr>");
+                foreach (var d in st.Devices) sb.Append("<tr><td>").Append(H(d.Name)).Append("</td><td>").Append(Tx(d.Problem)).Append("</td><td>").Append(H(d.HardwareId)).Append("</td></tr>");
                 sb.Append("</table>");
             }
             if (st.Updates != null && st.Updates.Count > 0)
             {
-                sb.Append("<h2>App updates</h2><table><tr><th>App</th><th>Installed</th><th>Available</th></tr>");
+                sb.Append("<h2>" + Tx("App updates") + "</h2><table><tr><th>" + Tx("App") + "</th><th>" + Tx("Installed") + "</th><th>" + Tx("Available") + "</th></tr>");
                 foreach (var u in st.Updates) sb.Append("<tr><td>").Append(H(u.Name)).Append("</td><td>").Append(H(u.Version)).Append("</td><td>").Append(H(u.Available)).Append("</td></tr>");
                 sb.Append("</table>");
             }
@@ -89,15 +89,15 @@ namespace PCTuner
                 var miss = st.Runtimes.Where(r => !r.Installed).ToList();
                 if (miss.Count > 0)
                 {
-                    sb.Append("<h2>Runtimes not installed</h2><table><tr><th>Component</th><th>Why</th></tr>");
-                    foreach (var r in miss) sb.Append("<tr><td>").Append(H(r.Name)).Append(r.Important ? " <span class=\"tag warn\">important</span>" : "").Append("</td><td>").Append(H(r.Why)).Append("</td></tr>");
+                    sb.Append("<h2>" + Tx("Runtimes not installed") + "</h2><table><tr><th>" + Tx("Component") + "</th><th>" + Tx("Why") + "</th></tr>");
+                    foreach (var r in miss) sb.Append("<tr><td>").Append(H(r.Name)).Append(r.Important ? " <span class=\"tag warn\">" + Tx("important") + "</span>" : "").Append("</td><td>").Append(Tx(r.Why)).Append("</td></tr>");
                     sb.Append("</table>");
                 }
             }
             if (st.Startup != null && st.Startup.Count > 0)
             {
-                sb.Append("<h2>Start-up apps</h2><table><tr><th>App</th><th>Publisher</th><th>On</th></tr>");
-                foreach (var i in st.Startup.OrderByDescending(i => i.Enabled)) sb.Append("<tr><td>").Append(H(i.Name)).Append("</td><td>").Append(H(i.Publisher)).Append("</td><td>").Append(i.Enabled ? "Yes" : "No").Append("</td></tr>");
+                sb.Append("<h2>" + Tx("Start-up apps") + "</h2><table><tr><th>" + Tx("App") + "</th><th>" + Tx("Publisher") + "</th><th>" + Tx("On") + "</th></tr>");
+                foreach (var i in st.Startup.OrderByDescending(i => i.Enabled)) sb.Append("<tr><td>").Append(H(i.Name)).Append("</td><td>").Append(H(i.Publisher)).Append("</td><td>").Append(Tx(i.Enabled ? "Yes" : "No")).Append("</td></tr>");
                 sb.Append("</table>");
             }
             if (st.Targets != null)
@@ -105,26 +105,28 @@ namespace PCTuner
                 var j = st.Targets.Where(t => t.Bytes > 10L * 1024 * 1024).OrderByDescending(t => t.Bytes).ToList();
                 if (j.Count > 0)
                 {
-                    sb.Append("<h2>Junk found</h2><table><tr><th>What</th><th>Size</th><th>Cleaned by default</th></tr>");
-                    foreach (var t in j) sb.Append("<tr><td>").Append(H(t.Group + " — " + t.Name)).Append("</td><td>").Append(H(Util.Size(t.Bytes))).Append("</td><td>").Append(t.DefaultOn ? "Yes" : "No").Append("</td></tr>");
+                    sb.Append("<h2>" + Tx("Junk found") + "</h2><table><tr><th>" + Tx("What") + "</th><th>" + Tx("Size") + "</th><th>" + Tx("Cleaned by default") + "</th></tr>");
+                    foreach (var t in j) sb.Append("<tr><td>").Append(H(L.T(t.Group) + " — " + L.T(t.Name))).Append("</td><td>").Append(H(Util.Size(t.Bytes))).Append("</td><td>").Append(Tx(t.DefaultOn ? "Yes" : "No")).Append("</td></tr>");
                     sb.Append("</table>");
                 }
             }
             var hist = History.Load().Take(25).ToList();
             if (hist.Count > 0)
             {
-                sb.Append("<h2>Recent changes made with Cantos PC Tuner</h2><table><tr><th>When</th><th>Change</th><th>Details</th></tr>");
-                foreach (var h in hist) sb.Append("<tr><td>").Append(H(h.When.ToString("g"))).Append("</td><td>").Append(H(h.Title)).Append(h.Undone ? " <span class=\"tag info\">undone</span>" : "").Append("</td><td>").Append(H(h.Detail)).Append("</td></tr>");
+                sb.Append("<h2>" + Tx("Recent changes made with Cantos PC Tuner") + "</h2><table><tr><th>" + Tx("When") + "</th><th>" + Tx("Change") + "</th><th>" + Tx("Details") + "</th></tr>");
+                foreach (var h in hist) sb.Append("<tr><td>").Append(H(h.When.ToString("g", L.Culture))).Append("</td><td>").Append(Tx(h.Title)).Append(h.Undone ? " <span class=\"tag info\">" + Tx("undone") + "</span>" : "").Append("</td><td>").Append(Tx(h.Detail)).Append("</td></tr>");
                 sb.Append("</table>");
             }
             sb.Append("</main></body></html>");
             return sb.ToString();
         }
 
+        static string Tx(string s) { return H(L.T(s)); }
+
         static void Kv(StringBuilder sb, string k, string v)
         {
             if (string.IsNullOrWhiteSpace(v)) return;
-            sb.Append("<div><div class=\"k\">").Append(H(k)).Append("</div><div class=\"v\">").Append(H(v)).Append("</div></div>");
+            sb.Append("<div><div class=\"k\">").Append(Tx(k)).Append("</div><div class=\"v\">").Append(H(v)).Append("</div></div>");
         }
     }
 }

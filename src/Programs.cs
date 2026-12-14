@@ -107,7 +107,7 @@ namespace PCTuner
         public static Process StartUninstall(InstalledProgram p)
         {
             string cmd = p.UninstallString;
-            if (string.IsNullOrWhiteSpace(cmd)) throw new InvalidOperationException(p.Name + " has no uninstaller registered.");
+            if (string.IsNullOrWhiteSpace(cmd)) throw new InvalidOperationException(L.F("{0} has no uninstaller registered.", p.Name));
             string exe, args;
             Util.SplitCommand(Environment.ExpandEnvironmentVariables(cmd), out exe, out args);
             if (Path.GetFileName(exe).Equals("msiexec.exe", StringComparison.OrdinalIgnoreCase) || exe.Equals("msiexec", StringComparison.OrdinalIgnoreCase))
@@ -297,7 +297,7 @@ namespace PCTuner
                 if (holdsOther(path)) warn = "ANOTHER INSTALLED PROGRAM IS INSIDE";
                 else if (byName && loc != null && Under(loc, path) && !OnlyChild(path, Path.GetFileName(loc))) warn = "holds the install folder AND other things — check it first";
                 else if (byName && versioned) warn = "may be shared with other versions — check it first";
-                add(new Leftover { Kind = "Folder", Path = path, Why = warn == null ? why : why + " — " + warn + " (left unticked)", Checked = warn == null });
+                add(new Leftover { Kind = "Folder", Path = path, Why = warn == null ? why : L.F("{0} — {1} (left unticked)", why, warn), Checked = warn == null });
             };
 
             if (loc != null) tryFolder(loc, "Install folder", false);
@@ -315,7 +315,7 @@ namespace PCTuner
                 if (!Directory.Exists(root)) continue;
                 foreach (var n in names)
                 {
-                    tryFolder(Path.Combine(root, n), "Folder named \"" + n + "\"", true);
+                    tryFolder(Path.Combine(root, n), L.F("Folder named \"{0}\"", n), true);
                     foreach (var pb in pubs)
                     {
                         string pd = Path.Combine(root, pb);
@@ -333,13 +333,13 @@ namespace PCTuner
                 foreach (var soft in softs)
                     foreach (var n in names)
                     {
-                        TryKey(add, hive, soft + "\\" + n, "Settings key \"" + n + "\"", versioned);
+                        TryKey(add, hive, soft + "\\" + n, L.F("Settings key \"{0}\"", n), versioned);
                         foreach (var pb in pubs)
                         {
                             string pk = soft + "\\" + pb;
                             if (!Util.KeyExists(hive, RegistryView.Registry64, pk + "\\" + n)) continue;
                             if (KeyOnlyChild(hive, pk, n)) TryKey(add, hive, pk, "Maker's key (holds only this program)", false);
-                            else TryKey(add, hive, pk + "\\" + n, "Settings key " + pb + "\\" + n, versioned);
+                            else TryKey(add, hive, pk + "\\" + n, L.F("Settings key {0}\\{1}", pb, n), versioned);
                         }
                     }
             }
@@ -420,7 +420,7 @@ namespace PCTuner
                     string target = loc != null || byName ? ShortcutTarget(lnk) : null;
                     bool byTarget = loc != null && Under(target, loc);
                     if (byTarget || (byName && (target == null || !File.Exists(target) || (loc != null && Under(target, loc)))))
-                        add(new Leftover { Kind = "Shortcut", Path = lnk, Why = string.IsNullOrEmpty(target) ? "Shortcut named like the program" : "Points to " + target, Checked = true });
+                        add(new Leftover { Kind = "Shortcut", Path = lnk, Why = string.IsNullOrEmpty(target) ? "Shortcut named like the program" : L.F("Points to {0}", target), Checked = true });
                 }
             }
 
@@ -437,7 +437,7 @@ namespace PCTuner
             add(new Leftover
             {
                 Kind = "Registry", Path = (hive == RegistryHive.LocalMachine ? "HKLM\\" : "HKCU\\") + path, Hive = hive, SubPath = path,
-                Why = shared ? why + " — may be shared with other versions (left unticked)" : why, Checked = !shared
+                Why = shared ? L.F("{0} — may be shared with other versions (left unticked)", why) : why, Checked = !shared
             });
         }
 
@@ -473,12 +473,12 @@ namespace PCTuner
             {
                 Util.Run(Util.Sys("sc.exe"), "stop \"" + it.Path + "\"", 30000);
                 var r = Util.Run(Util.Sys("sc.exe"), "delete \"" + it.Path + "\"", 30000);
-                log((r.Code == 0 ? "Removed service " : "Could not remove service ") + it.Path);
+                log(L.F(r.Code == 0 ? "Removed service {0}" : "Could not remove service {0}", it.Path));
             }
             foreach (var it in items.Where(i => i.Kind == "Task"))
             {
                 var r = Util.Run(Util.Sys("schtasks.exe"), "/Delete /TN \"" + it.Path + "\" /F", 30000);
-                log((r.Code == 0 ? "Removed scheduled task " : "Could not remove scheduled task ") + it.Path);
+                log(L.F(r.Code == 0 ? "Removed scheduled task {0}" : "Could not remove scheduled task {0}", it.Path));
             }
             foreach (var it in items.Where(i => i.Kind == "Startup"))
             {
@@ -502,9 +502,9 @@ namespace PCTuner
                             k.DeleteValue(it.ValueName, false);
                         }
                     }
-                    log("Removed start-up entry " + it.ValueName);
+                    log(L.F("Removed start-up entry {0}", it.ValueName));
                 }
-                catch (Exception ex) { log("Could not remove start-up entry " + it.ValueName + ": " + ex.Message); }
+                catch (Exception ex) { log(L.F("Could not remove start-up entry {0}: {1}", it.ValueName, ex.Message)); }
             }
             foreach (var it in items.Where(i => i.Kind == "Folder" || i.Kind == "Shortcut" || i.Kind == "File"))
                 log(RemovePath(it.Path));
@@ -516,28 +516,28 @@ namespace PCTuner
                     Util.Run(Util.Sys("reg.exe"), "export \"" + it.Path + "\" \"" + file + "\" /y", 60000);
                     using (var b = RegistryKey.OpenBaseKey(it.Hive, RegistryView.Registry64))
                         b.DeleteSubKeyTree(it.SubPath, false);
-                    log("Removed registry key " + it.Path + " (backup: " + file + ")");
+                    log(L.F("Removed registry key {0} (backup: {1})", it.Path, file));
                 }
-                catch (Exception ex) { log("Could not remove registry key " + it.Path + ": " + ex.Message); }
+                catch (Exception ex) { log(L.F("Could not remove registry key {0}: {1}", it.Path, ex.Message)); }
             }
             foreach (var it in items) Util.Log("Leftover removed: " + it.Kind + " " + it.Path);
-            log("Backups of removed registry keys are in " + backup);
+            log(L.F("Backups of removed registry keys are in {0}", backup));
             return backup;
         }
 
         public static string RemovePath(string path)
         {
-            if (Fs.IsProtected(path)) return "Skipped (protected system location): " + path;
-            if (!File.Exists(path) && !Directory.Exists(path)) return "Already gone: " + path;
-            if (Fs.ToRecycleBin(path)) return "Moved to Recycle Bin: " + path;
+            if (Fs.IsProtected(path)) return L.F("Skipped (protected system location): {0}", path);
+            if (!File.Exists(path) && !Directory.Exists(path)) return L.F("Already gone: {0}", path);
+            if (Fs.ToRecycleBin(path)) return L.F("Moved to Recycle Bin: {0}", path);
             if (Directory.Exists(path))
             {
                 Util.Run(Util.Sys("takeown.exe"), "/F \"" + path + "\" /R /A /D Y", 600000);
                 Util.Run(Util.Sys("icacls.exe"), "\"" + path + "\" /grant *S-1-5-32-544:F /T /C /Q", 600000);
-                if (Fs.ToRecycleBin(path)) return "Moved to Recycle Bin (after taking ownership): " + path;
+                if (Fs.ToRecycleBin(path)) return L.F("Moved to Recycle Bin (after taking ownership): {0}", path);
             }
             int n = Fs.DeleteAtRestart(path);
-            return n > 0 ? "In use — " + n + " items will be deleted at the next restart: " + path : "Could not remove: " + path;
+            return n > 0 ? L.F("In use — {0} items will be deleted at the next restart: {1}", n, path) : L.F("Could not remove: {0}", path);
         }
     }
 
@@ -555,9 +555,9 @@ namespace PCTuner
 
         public static List<AppUpdate> ListUpdates()
         {
-            if (!Net.Online()) throw new InvalidOperationException(Net.NoInternet + ": app updates need internet.");
+            if (!Net.Online()) throw new InvalidOperationException(L.F("{0}: app updates need internet.", Net.NoInternet));
             var r = Util.Run("winget.exe", "upgrade --include-unknown --accept-source-agreements --disable-interactivity", 300000, new UTF8Encoding(false));
-            if (r.Code == -1 && r.Out.Length == 0) throw new InvalidOperationException("winget is not available (" + r.Err + "). Install \"App Installer\" from the Microsoft Store.");
+            if (r.Code == -1 && r.Out.Length == 0) throw new InvalidOperationException(L.F("winget is not available ({0}). Install \"App Installer\" from the Microsoft Store.", r.Err));
             return Parse(r.Out);
         }
 
@@ -679,14 +679,14 @@ namespace PCTuner
                 string adv;
                 bool sysName = Regex.IsMatch(a.Name, @"^(MicrosoftWindows\.|Microsoft\.Windows\.|Windows\.|Microsoft\.VCLibs|Microsoft\.UI\.Xaml|Microsoft\.NET\.|Microsoft\.WindowsAppRuntime|Microsoft\.Services\.Store|Microsoft\.LanguageExperiencePack|Microsoft\.AAD|Microsoft\.AccountsControl|Microsoft\.Win32WebViewHost|Microsoft\.ECApp|Microsoft\.LockApp|Microsoft\.CredDialogHost|Microsoft\.AsyncTextService|Microsoft\.BioEnrollment|NcsiUwpApp|Microsoft\.Windows\.)", RegexOptions.IgnoreCase)
                     || Regex.IsMatch(a.Name, @"Extension(s)?$", RegexOptions.IgnoreCase);
-                if (a.NonRemovable || a.Signature == "System") { a.System = true; a.Keep = true; a.Advice = "Part of Windows — can't be removed"; }
-                else if (KeepList.TryGetValue(a.Name, out adv)) { a.Keep = true; a.Advice = "Keep — " + (adv.Contains(" — ") ? adv.Substring(adv.IndexOf(" — ") + 3) : "useful Windows app"); }
+                if (a.NonRemovable || a.Signature == "System") { a.System = true; a.Keep = true; a.Advice = L.T("Part of Windows — can't be removed"); }
+                else if (KeepList.TryGetValue(a.Name, out adv)) { a.Keep = true; a.Advice = L.F("Keep — {0}", L.T(adv.Contains(" — ") ? adv.Substring(adv.IndexOf(" — ") + 3) : "useful Windows app")); }
                 else if (Remove.TryGetValue(a.Name, out adv))
                 {
                     a.Recommend = !adv.Contains(" — ");
-                    a.Advice = a.Recommend ? "Safe to remove" : "Optional: " + adv.Substring(adv.IndexOf(" — ") + 3);
+                    a.Advice = a.Recommend ? L.T("Safe to remove") : L.F("Optional: {0}", L.T(adv.Substring(adv.IndexOf(" — ") + 3)));
                 }
-                else if (sysName) { a.System = true; a.Keep = true; a.Advice = "Windows component or codec — keep"; }
+                else if (sysName) { a.System = true; a.Keep = true; a.Advice = L.T("Windows component or codec — keep"); }
                 else a.Advice = "";
                 list.Add(a);
             }
@@ -695,7 +695,7 @@ namespace PCTuner
 
         public static string RemoveScript(StoreApp a)
         {
-            if (!Regex.IsMatch(a.Name, @"^[A-Za-z0-9.\-_]+$")) throw new InvalidOperationException("Unexpected package name: " + a.Name);
+            if (!Regex.IsMatch(a.Name, @"^[A-Za-z0-9.\-_]+$")) throw new InvalidOperationException(L.F("Unexpected package name: {0}", a.Name));
             string n = a.Name;
             if (Util.IsAdmin)
                 return "$ErrorActionPreference='Continue'; Get-AppxPackage -AllUsers -Name '" + n + "' | ForEach-Object { Remove-AppxPackage -Package $_.PackageFullName -AllUsers }; " +

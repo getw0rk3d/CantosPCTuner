@@ -1,6 +1,10 @@
 # Cantos PC Tuner
 
-A cleaner, uninstaller, driver checker, Windows tidy-up and repair kit for Windows 10/11 (64-bit), all in one small program. There's nothing to install and it needs no internet: it runs on the .NET Framework 4.8 that comes with Windows. It follows Windows' light or dark mode.
+[![Build](https://github.com/getw0rk3d/CantosPCTuner/actions/workflows/build.yml/badge.svg)](https://github.com/getw0rk3d/CantosPCTuner/actions/workflows/build.yml)
+
+A cleaner, uninstaller, driver checker, Windows tidy-up and repair kit for Windows 10/11 (64-bit), all in one small program. There's nothing to install and it needs no internet: it runs on the .NET Framework 4.8 that comes with Windows. It follows Windows' light or dark mode, or the one you pick in Settings.
+
+**English and Spanish.** It speaks Spanish when Windows does, or when you pick it in **Settings → Look → Language**. *La app también está en español: si Windows no está en español, elígelo en Configuración → Apariencia → Idioma.*
 
 ## Download
 
@@ -9,17 +13,21 @@ A cleaner, uninstaller, driver checker, Windows tidy-up and repair kit for Windo
 1. Unzip it anywhere: Desktop, Downloads, or a **flash drive**.
 2. Double-click `CantosPCTuner.exe` and say **Yes** when it asks for administrator rights.
 
-> **"Windows protected your PC"?** That shows for any new program that isn't from a big publisher. Click **More info → Run anyway**. To skip it, right-click the zip before unzipping, choose **Properties**, tick **Unblock**, then **OK**.
+> **"Windows protected your PC"?** That shows for any new program that isn't from a big publisher. Click **More info → Run anyway**. To skip it, right-click the zip before unzipping, choose **Properties**, tick **Unblock**, then **OK**. From 1.2.0 on, the welcome note that shows the first time it opens has a **Stop the warning for this copy** button that does the same.
 
-**Updates:** from version 1.1.0 on, the program checks GitHub when it opens. When there's a newer version, an **Update to …** button appears at the bottom left. It downloads the new version, checks it against the checksum in the release notes, replaces the program file and opens again. **Check for updates** under it checks by hand. (Version 1.0.0 has no updater: download 1.1.0 once by hand.)
+> **Your antivirus removed it, or it doesn't open?** Some antivirus programs are wary of any PC cleaner they haven't seen before, and some remove it without a message, so double-clicking seems to do nothing. Open your antivirus, find Cantos PC Tuner under **quarantine** (or **protection history**), restore it and allow it. Only do that if you downloaded it from this page.
+
+**Code signing:** releases will be signed through SignPath Foundation's free program for open-source projects, which takes that warning away. See the [Code signing policy](#code-signing-policy).
+
+**Updates:** from version 1.1.0 on, the program checks GitHub when it opens (**Settings → Updates** turns that off). When there's a newer version, an **Update to …** button appears at the bottom left. It downloads the new version, checks it against the checksum in the release notes, replaces the program file and opens again. **Check for updates** under it checks by hand. (Version 1.0.0 has no updater: download 1.1.0 once by hand.)
 
 ## Use it from a flash drive or on PCs without internet
 
 Copy the whole `Cantos PC Tuner` folder to a flash drive. It runs straight from the drive on any Windows 10/11 64-bit PC. Nothing is installed.
 
-**What works without internet:** the scan, Tune up (without app updates), Cleaner, uninstall and force remove, Windows apps, start-up apps, Windows tidy-up, History and Undo, the driver checks, old driver packages, Disk space, Save report and every Repair tool except DISM RestoreHealth.
+**What works without internet:** the scan, Tune up (without app updates), Cleaner, uninstall and force remove, Windows apps, start-up apps and their start-up impact, Windows tidy-up, History and Undo, the driver checks, old driver packages, Disk space (with the duplicate finder and Unlock & delete), Save report, the health score history, battery health and every Repair tool except DISM RestoreHealth.
 
-**What needs internet:** app updates (winget), Windows Update, update checks for this program, maker websites and DISM RestoreHealth. Without internet, the scan says these weren't checked; it doesn't fail.
+**What needs internet:** app updates and **Set up a PC** (both winget), Windows Update, update checks for this program, maker websites and DISM RestoreHealth. Without internet, the scan says these weren't checked; it doesn't fail.
 
 **Get ready on a PC with internet, then use the drive offline.** Run Cantos PC Tuner from the flash drive:
 
@@ -33,18 +41,22 @@ Copy the whole `Cantos PC Tuner` folder to a flash drive. It runs straight from 
 
 | Page | What it does |
 |---|---|
-| **Overview** | Runs a full scan automatically: junk, app updates, Windows Update, drivers, start-up apps and start-up time, missing runtimes, disk health, free space, antivirus, restore points, Game Mode, Windows tidy-ups and more. A **health score** (0–100) sums it up. Many findings have a one-click **Action** (Restart, Turn on, Clean now, Update all, Remove, Apply); the rest open the page where they're fixed. |
-| **Overview → Tune up** | One click for the usual maintenance. You tick the steps first: restore point, clean junk, recommended tidy-ups, remove old driver versions, update apps. It then rescans and shows the health score before and after. |
+| **Overview** | Runs a full scan automatically: junk, app updates, Windows Update, drivers, start-up apps and start-up time, missing runtimes, disk health, free space, battery wear on laptops, antivirus, restore points, Game Mode, Windows tidy-ups and more. A **health score** (0–100) sums it up, with how it changed over the last week under it (▲ 6 since 6 Dec). Click the score for its history: a chart and every scan and weekly check. Many findings have a one-click **Action** (Restart, Turn on, Clean now, Update all, Remove, Apply); the rest open the page where they're fixed. |
+| **Overview → Tune up** | One click for the usual maintenance. You tick the steps first: restore point, clean junk, recommended tidy-ups, remove old driver versions, update apps. It remembers your ticks for next time, then rescans and shows the health score before and after. |
 | **Overview → Save report** | Writes a one-page HTML report of the PC (hardware, findings, drivers, updates, start-up apps, recent changes) to a `Reports` folder next to the program, to keep, print or send to whoever helps you with the PC. |
-| **Cleaner** | Cleans temp files, the Windows Update cache, crash dumps, error reports, old logs and the Recycle Bin. It also clears browser caches (Chrome, Edge, Brave, Vivaldi, Opera, Firefox), app caches (Discord, Slack, Teams, VS Code, OBS), game launchers (Steam, Epic, Riot), shader caches and developer caches. **Analyze** shows sizes first, and only ticked items are cleaned. **Clean automatically every week** (optional) adds a Windows scheduled task that cleans the recommended items every Sunday, or at the next start if the PC was off. It never empties the Recycle Bin. |
+| **Cleaner** | Cleans temp files, the Windows Update cache, crash dumps, error reports, old logs and the Recycle Bin. It also clears browser caches (Chrome, Edge, Brave, Vivaldi, Opera, Firefox), app caches (Discord, Slack, Teams, VS Code, OBS), game launchers (Steam, Epic, Riot), shader caches and developer caches. **Analyze** shows sizes first, and only ticked items are cleaned. Your ticks are remembered, and Tune up, **Clean now** and weekly maintenance clean what's ticked here (never the Recycle Bin). The **Weekly maintenance** box turns on the weekly clean (see Settings). |
 | **Programs → Installed** | Lists every installed program. **Uninstall** runs the program's own uninstaller, then offers to remove what it left behind. **Force remove** is for programs whose uninstaller is broken or missing: it closes the program and removes its folders, registry keys, services, scheduled tasks, start-up entries and shortcuts. |
 | **Programs → App updates** | Updates the ticked apps, or all of them, through winget. |
-| **Programs → Windows apps** | Removes built-in Store apps (Solitaire, Clipchamp, News, Bing apps and so on). **Tick recommended** only ticks apps that are safe to remove. |
-| **Start-up apps** | Turns start-up apps off and on the same way Task Manager does. It also covers start-up scheduled tasks. |
+| **Programs → Set up a PC** | For a new or reset PC: a list of popular free apps (browsers, chat, media, game launchers, 7-Zip, Notepad++, LibreOffice, PDF readers, cloud drives, remote help). It shows which are already installed; tick the ones you want and **Install ticked** installs them all in one go, each from its maker through winget. |
+| **Programs → Windows apps** | Removes built-in Store apps (Solitaire, Clipchamp, News, Bing apps and so on). **Tick recommended** only ticks apps that are safe to remove, and skips the ones you chose to keep last time. |
+| **Start-up apps** | Turns start-up apps off and on the same way Task Manager does. It also covers start-up scheduled tasks. The **Start-up impact** column (High, Medium, Low) is Windows' own measurement of the processor time and disk each app used at the last few sign-ins, the same figure Task Manager shows; it needs administrator. Apps with a high impact are also listed in the Overview. |
 | **Windows tidy-up** | Switches for things Windows adds that most people don't want: ads and suggested apps in Start, tips, apps installed without asking, lock-screen promotions, web results in search, Widgets, the advertising ID. Speed settings too: Game Mode, game recording, Edge in the background, start-up delay, transparency, animations, GPU scheduling, hibernation and the power plan. Recommended ones are marked ★. |
 | **Drivers** | Lists graphics, motherboard/BIOS, chipset, network and audio, with links to each maker's driver page. It shows devices with a missing or broken driver, every driver with its age, and Windows Update. Old driver packages and Missing components each have their own tab. **Driver tools** backs up drivers, installs drivers from a folder, scans for hardware changes and opens optional driver updates. |
-| **Disk space** | Scans a whole drive and shows the biggest folders as a **map** (bigger box = more space; double-click to go in) and a list, plus the 200 biggest files. It took 74 s on a 1.3 TB C: drive. Delete sends the selected item to the Recycle Bin. |
+| **Disk space → Drive map** | Scans a whole drive and shows the biggest folders as a **map** (bigger box = more space; double-click to go in) and a list, plus the 200 biggest files. It took 74 s on a 1.3 TB C: drive. Delete sends the selected item to the Recycle Bin. |
+| **Disk space → Duplicates & old downloads** | Finds files that are exact copies of each other (same size and same contents) in your own folders, and downloads that are over 30 days old. One copy of every file always stays: it's shown but can't be ticked. Only files of 1 MB or more are compared, never Windows or program folders. Deleted files go to the Recycle Bin. |
+| **Disk space → Unlock & delete** | For "the file is open in another program". Pick or drag a file or folder, and it lists the programs using it (the same check Windows' own Restart Manager makes). **Close them and delete** closes those programs and sends the item to the Recycle Bin; **Delete at next restart** is for files Windows itself holds. Closing a program loses anything unsaved in it, so it asks first. |
 | **Repair** | Runs a Windows repair tool with one click each: restore point, SFC, DISM, component store cleanup, chkdsk scan, TRIM, **fix network problems** (resets DNS, IP, Winsock and TCP/IP), flush DNS, memory test, reliability history or Disk Cleanup. Output shows on the page. |
+| **Settings** | **Weekly maintenance:** a Windows scheduled task on the day and hour you pick (Sunday at noon to start with, or at the next start if the PC was off). Tick what it does: clean junk, update apps, check the PC's health. It shows a Windows notification only when something needs you (a serious problem, or the health score dropping by 10 or more), and says it again the next time you open the program. **Look:** follow Windows, light or dark, and the **language** (follow Windows, English or Español). **Safety:** a restore point before big changes. **Your choices:** remember the Cleaner ticks, Tune up steps and the Windows apps you kept, or forget them. **Updates:** check when it opens, or check now. Settings are kept on each PC. |
 | **History** | Every change Cantos PC Tuner made on this PC, newest first. **Undo selected** reverses tidy-up settings, the power plan, start-up apps turned off or deleted, and removed leftovers (registry keys and start-up entries come back from their backup). Files point you to the Recycle Bin. Things that can't be undone (an uninstall, an app update) say how to get them back. |
 
 ## Safety rules
@@ -56,7 +68,7 @@ Copy the whole `Cantos PC Tuner` folder to a flash drive. It runs straight from 
 - **Registry keys and start-up entries** are exported to `%LOCALAPPDATA%\CantosPCTuner\Backups\<date-time>\` before they're deleted. **History → Undo** puts them back (or double-click a `.reg` file there).
 - **Settings changes** save the exact earlier values first, so Undo returns them as they were, not to a guess.
 - **Files go to the Recycle Bin** when they can. Locked ones are removed at the next restart.
-- **Force remove** and **Tune up** create a restore point first, ticked by default.
+- **A restore point comes first** before uninstalling programs, removing Windows apps or old driver versions, installing drivers from a folder, applying tidy-ups, resetting the network, Tune up and weekly app updates. It's on by default (**Settings → Safety**) and needs administrator. Changes in a row share one made in the last 30 minutes. Windows normally allows one restore point a day and quietly skips the rest, so Cantos PC Tuner lifts that limit for its own call and puts it back right after. It only says a restore point was created when one really was; otherwise it asks whether to carry on.
 - **Every action** is written to `%LOCALAPPDATA%\CantosPCTuner\actions.log` and listed in History (**History → Full action log**). The log, history and backups stay on the PC that was changed, not on the flash drive.
 
 ## What it doesn't do (on purpose)
@@ -65,6 +77,39 @@ Copy the whole `Cantos PC Tuner` folder to a flash drive. It runs straight from 
 - **No "RAM booster".** Windows manages memory better on its own.
 - **No "game booster" that closes your apps.** Game Mode does this properly, and the tidy-up page turns it on.
 - **No third-party driver downloads.** Drivers come from Windows Update, the maker's own site, or a folder you choose.
+
+## Privacy
+
+Cantos PC Tuner has no account, no ads, no tracking and no telemetry. It doesn't collect or send personal data. Reports, History, backups and the action log stay on your PC.
+
+It goes online only for these:
+
+- **When it opens:** it asks GitHub whether there's a newer version of Cantos PC Tuner (**Settings → Updates** turns this off), and checks whether the PC is online with Microsoft's connectivity test (the same one Windows uses).
+- **During the scan** (and the weekly health check, if you turned it on): Windows Update and winget (both part of Windows) check which updates exist.
+- **When you click:** app updates (winget), saving installers for offline use, DISM RestoreHealth, and maker pages, which open in your browser. Weekly maintenance updates apps only if you ticked **Update apps**.
+
+Those services have their own privacy statements: [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) and [Microsoft](https://privacy.microsoft.com/privacystatement).
+
+## Removing it
+
+There's no installer, so there's nothing to uninstall.
+
+1. If you turned on **weekly maintenance**, turn it off first: untick **Run weekly maintenance** in **Settings** (or the box on the Cleaner page). That removes the scheduled task and the copy of the program it runs.
+2. Delete the `Cantos PC Tuner` folder, together with its `Reports` folder if you saved reports.
+3. To remove everything, also delete `%LOCALAPPDATA%\CantosPCTuner`. It holds your settings, History, the backups that Undo uses and the action log, so undo anything you want back (**History → Undo selected**) **before** you delete it. Windows keeps its restore points either way.
+
+Settings it changed (tidy-ups, start-up apps, the power plan) stay as they are until you undo them.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+> **Status:** applied for. Until it's approved, releases aren't signed, so Windows may still show "Windows protected your PC" (see [Download](#download)).
+
+- **Committers and reviewers:** [getw0rk3d](https://github.com/getw0rk3d). Changes from anyone else come in as pull requests and are reviewed before they're merged.
+- **Approvers:** [getw0rk3d](https://github.com/getw0rk3d). Every release is approved by hand before it's signed.
+- **Builds:** signed releases are built by [GitHub Actions](.github/workflows/build.yml) from the source in this repository, so a signed program always matches the code you can read here.
+- **Privacy:** see [Privacy](#privacy). The program doesn't send personal data anywhere.
 
 ## Build it
 
@@ -75,14 +120,12 @@ powershell -ExecutionPolicy Bypass -File release.ps1    # also packs dist\Cantos
 
 The build uses the C# compiler that ships with Windows, so there's nothing to install. `release.ps1 -Publish` also uploads the zip as a GitHub release, using the GitHub sign-in that git already has. The release notes carry the zip's SHA256, which the in-app updater checks.
 
-## Test switches
+**Automatic builds:** GitHub Actions builds every change pushed to `main` and every pull request with the same `release.ps1`, runs `--selftest`, prints the SHA256 checksums and keeps the program as a download on the run's page ([Actions](https://github.com/getw0rk3d/CantosPCTuner/actions)).
 
-These are used for testing:
+## Testing
 
-- `CantosPCTuner.exe --report <file>` runs the full scan and writes it to a text file (read-only).
-- `CantosPCTuner.exe --leftovers <file> <name>` is a dry run of the leftover finder for programs matching *name*.
-- `CantosPCTuner.exe --snapshot <folder> [--size 1280x700] [--scan-disk]` saves a picture of every page, optionally at a window size. With `--scan-disk` it scans the first drive instead.
-- `CantosPCTuner.exe --offline-test <folder> [files…]` saves a few runtime installers into *folder* and checks their signatures and quiet-install switches. It installs nothing.
-- `CantosPCTuner.exe --selftest <file>` checks History and every kind of Undo on a throwaway registry key (`HKCU\Software\CantosPCTuner-SelfTest`, deleted afterwards), plus the report and the update check. It needs `CANTOSPCTUNER_DATA` set to an empty folder so the real history isn't touched.
-- `--no-elevate` skips the administrator prompt. `--auto-clean` is what the weekly task runs.
-- Environment variables: `CANTOSPCTUNER_OFFLINE=1` acts as if there's no internet; `CANTOSPCTUNER_THEME=light` or `dark` overrides Windows' mode; `CANTOSPCTUNER_DATA=<folder>` keeps history, backups and the log there.
+The test switches and environment variables are in [TESTING.md](TESTING.md).
+
+## License
+
+[MIT](LICENSE): free to use, copy, change and share, as long as the copyright notice stays with it.

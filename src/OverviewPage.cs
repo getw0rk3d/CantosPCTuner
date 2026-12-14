@@ -28,7 +28,7 @@ namespace PCTuner
             Bar.Controls.Add(Ui.Btn("Update apps", (s, e) => Main.Go("programs:1")));
 
             var tiles = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, BackColor = Theme.Bg, Padding = new Padding(0, Ui.S(4), 0, Ui.S(2)) };
-            ring = new ScoreRing((s, e) => { if (grid.Rows.Count > 0) { grid.ClearSelection(); grid.FirstDisplayedScrollingRowIndex = 0; } });
+            ring = new ScoreRing((s, e) => ScoreHistoryDialog.Open(this));
             tJunk = new Tile("junk you can clean", (s, e) => Main.Go("cleaner"));
             tUpd = new Tile("apps with updates", (s, e) => Main.Go("programs:1"));
             tDrv = new Tile("driver issues", (s, e) => Main.Go("drivers"));
@@ -49,10 +49,10 @@ namespace PCTuner
             dot.AutoSizeMode = DataGridViewAutoSizeColumnMode.None; dot.Width = Ui.S(34); dot.SortMode = DataGridViewColumnSortMode.NotSortable;
             dot.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
             dot.DefaultCellStyle.Font = new Font("Segoe UI", 12f);
-            Ui.Col(grid, "Area", 11);
-            Ui.Col(grid, "Finding", 34);
-            Ui.Col(grid, "What to do / details", 62);
-            var act = Ui.Col(grid, "Action", 13);
+            Ui.Tr(Ui.Col(grid, "Area", L.Es ? 15 : 11));   // "Controladores", "Almacenamiento"
+            Ui.Tr(Ui.Col(grid, "Finding", 34));
+            Ui.Tr(Ui.Col(grid, "What to do / details", 62));
+            var act = Ui.Tr(Ui.Col(grid, "Action", L.Es ? 17 : 13));   // "Actualizar todo"
             act.DefaultCellStyle.Font = Theme.Bold;
             act.DefaultCellStyle.ForeColor = Theme.Accent;
             act.DefaultCellStyle.SelectionForeColor = Theme.Accent;
@@ -63,7 +63,7 @@ namespace PCTuner
                 if (e.RowIndex < 0 || e.ColumnIndex != ActCol) return;
                 var f = grid.Rows[e.RowIndex].Tag as Finding;
                 if (f == null) return;
-                if (f.Fix != null) await Run("Fixing: " + f.Title + "…", () => DoFix(f));
+                if (f.Fix != null) await Run(L.F("Fixing: {0}…", f.Title), () => DoFix(f));
                 else if (f.Page != null) Main.Go(f.Page);
             };
             grid.CellDoubleClick += (s, e) =>
@@ -78,8 +78,7 @@ namespace PCTuner
                 grid.Cursor = hand ? Cursors.Hand : Cursors.Default;
             };
             grid.MouseLeave += (s, e) => grid.Cursor = Cursors.Default;
-            var hint = Ui.Lbl("Click an Action to fix it right here, or double-click a row to open the page for it. Every change is listed in History.", Theme.Base, Theme.Muted);
-            hint.Dock = DockStyle.Bottom; hint.AutoSize = false; hint.Height = Ui.S(26); hint.TextAlign = ContentAlignment.BottomLeft;
+            var hint = Ui.Hint("Click an Action to fix it right here, or double-click a row to open the page for it. Every change is listed in History.");
             Ui.Layout(Body, grid, tiles, hint);
         }
 
@@ -109,20 +108,23 @@ namespace PCTuner
                 {
                     done++;
                     List<Finding> res = t.Exception == null ? t.Result
-                        : new List<Finding> { new Finding(Sev.Info, s.Name, "Couldn't check " + s.Name.ToLower(), t.Exception.GetBaseException().Message, null) };
+                        : new List<Finding> { new Finding(Sev.Info, s.Name, L.F("Couldn't check {0}", L.T(s.Name).ToLower()), t.Exception.GetBaseException().Message, null) };
                     if (t.Exception != null) Util.Log("Scan step " + s.Name + " failed: " + t.Exception.GetBaseException());
                     findings.AddRange(res);
                     Refill();
                     UpdateTiles(st);
-                    SetStatus("Scanning… " + done + " of " + steps.Count + " checks finished (" + s.Name + " done)");
+                    SetStatus(L.F("Scanning… {0} of {1} checks finished ({2} done)", done, steps.Count, L.T(s.Name)));
                 }, ui));
             }
             await Task.WhenAll(tasks);
             Scanned = true;
             UpdateTiles(st);
+            int score = Fixes.Score(findings);
+            await Task.Run(() => Scores.Add(score, "scan"));
+            ring.Trend = Scores.Trend(Scores.Load());
             int bad = findings.Count(f => f.Sev >= Sev.Warn), fixable = findings.Count(f => f.Sev >= Sev.Info && f.Fix != null);
-            SetStatus("Scan finished at " + DateTime.Now.ToString("t") + " — " + (bad == 0 ? "everything looks good." : Util.Plural(bad, "thing", "things") + " to look at (top of the list).") +
-                      (fixable > 0 ? " " + Util.Plural(fixable, "has", "have") + " a one-click fix, or press Tune up." : ""));
+            SetStatus(L.F("Scan finished at {0} — {1}", DateTime.Now.ToString("t", L.Culture), bad == 0 ? L.T("everything looks good.") : L.F("{0} to look at (top of the list).", Util.Plural(bad, "thing", "things"))) +
+                      (fixable > 0 ? " " + L.F("{0} a one-click fix, or press Tune up.", Util.Plural(fixable, "has", "have")) : ""));
         }
 
         void Refill()
@@ -136,7 +138,7 @@ namespace PCTuner
                 row.Tag = f;
                 row.Cells[0].Style.ForeColor = Theme.For(f.Sev);
                 row.Cells[0].Style.SelectionForeColor = Theme.For(f.Sev);
-                row.Cells[0].ToolTipText = f.Sev == Sev.Bad ? "Needs fixing" : f.Sev == Sev.Warn ? "Should be looked at" : f.Sev == Sev.Info ? "Good to know" : "All good";
+                row.Cells[0].ToolTipText = L.T(f.Sev == Sev.Bad ? "Needs fixing" : f.Sev == Sev.Warn ? "Should be looked at" : f.Sev == Sev.Info ? "Good to know" : "All good");
                 row.Cells[3].ToolTipText = f.Detail;
                 if (f.Fix == null || f.Sev == Sev.Good)
                 {
@@ -144,7 +146,7 @@ namespace PCTuner
                     row.Cells[ActCol].Style.ForeColor = Theme.Muted;
                     row.Cells[ActCol].Style.SelectionForeColor = Theme.Muted;
                 }
-                if (f.Page != null) row.Cells[2].ToolTipText = "Double-click to open";
+                if (f.Page != null) row.Cells[2].ToolTipText = L.T("Double-click to open");
             }
             if (grid.Rows.Count > 0) grid.ClearSelection();
         }
@@ -153,7 +155,7 @@ namespace PCTuner
         {
             if (st.Targets != null)
             {
-                long b = st.Targets.Where(t => t.DefaultOn && !t.Blocked && t.Bytes > 0).Sum(t => t.Bytes);
+                long b = Fixes.AutoTargets(st.Targets).Where(t => t.Bytes > 0).Sum(t => t.Bytes);
                 tJunk.Set(Util.Size(b), b > 1024L * 1024 * 1024 ? Theme.Warn : Theme.Text);
             }
             if (st.Updates != null) tUpd.Set(st.Updates.Count.ToString(), st.Updates.Count > 0 ? Theme.Warn : Theme.Good);
@@ -199,7 +201,8 @@ namespace PCTuner
             {
                 var t = Tweaks.Get(fix.Substring(6));
                 if (t == null) return;
-                if (!Ask(t.Name + "?\n\n" + t.Desc + "\n\nYou can undo it in History.")) return;
+                if (!Ask(L.F("{0}?\n\n{1}\n\nYou can undo it in History.", L.T(t.Name), L.T(t.Desc)))) return;
+                if (!await RestorePointFirst()) return;
                 err = await Task.Run(() => Tweaks.Set(t, true, "Overview"));
                 done = t.Name + (t.After == "restart" ? " — restart the PC to finish" : t.After == "explorer" ? " — restart Explorer (Windows tidy-up page) to see it" : "");
             }
@@ -210,58 +213,60 @@ namespace PCTuner
             }
             else if (fix == "restore-point")
             {
-                string msg = await Task.Run(() => Fixes.RestorePoint());
-                if (!msg.StartsWith("Restore point created") && !msg.StartsWith("Note:")) err = msg; else done = msg;
+                var rp = await Task.Run(() => Fixes.RestorePoint("Overview"));
+                if (!rp.Ok) err = rp.Message; else done = "Restore point created";
             }
             else if (fix == "clean")
             {
                 if (st.Targets == null) return;
                 var todo = Fixes.AutoTargets(st.Targets).Where(t => t.Bytes != 0).ToList();
                 long sum = todo.Where(t => t.Bytes > 0).Sum(t => t.Bytes);
-                if (!Ask("Clean about " + Util.Size(sum) + " of junk now?\n\nThe Cleaner's recommended items: temporary files, caches and logs. The Recycle Bin is left alone. Close browsers first for the best result.")) return;
+                if (!Ask(L.F("Clean about {0} of junk now?\n\nThe Cleaner's recommended items: temporary files, caches and logs. The Recycle Bin is left alone. Close browsers first for the best result.", Util.Size(sum)))) return;
                 long freed = await Task.Run(() => Fixes.Clean(todo, SetStatus, "Overview"));
-                done = "Freed " + Util.Size(freed);
+                done = L.F("Freed {0}", Util.Size(freed));
             }
             else if (fix == "update-apps")
             {
                 if (st.Updates == null || st.Updates.Count == 0) return;
                 var list = st.Updates.Where(u => Winget.ValidId(u.Id)).ToList();
-                if (!Ask("Update " + Util.Plural(list.Count, "app", "apps") + " now?\n\n" + string.Join(", ", list.Select(u => u.Name).Take(15)) + (list.Count > 15 ? "…" : "") +
-                         "\n\nClose them first — an app that's running may fail to update. This can take a while.")) return;
+                if (!Ask(L.F("Update {0} now?", Util.Plural(list.Count, "app", "apps")) + "\n\n" + string.Join(", ", list.Select(u => u.Name).Take(15)) + (list.Count > 15 ? "…" : "") +
+                         "\n\n" + L.T("Close them first — an app that's running may fail to update. This can take a while."))) return;
                 var log = new StringBuilder();
                 int ok = await Task.Run(() => Fixes.UpdateApps(list, SetStatus, log, "Overview"));
                 st.Updates = await Task.Run(() => { try { return Winget.ListUpdates(); } catch { return st.Updates; } });
                 TextDialog.Show(this, "App updates", log.ToString());
-                if (ok < list.Count) err = (list.Count - ok) + " of " + list.Count + " didn't update (details in the window that just closed). Try those from Programs → App updates.";
-                else done = "Updated " + Util.Plural(ok, "app", "apps");
+                if (ok < list.Count) err = L.F("{0} of {1} didn't update (details in the window that just closed). Try those from Programs → App updates.", (list.Count - ok), list.Count);
+                else done = L.F("Updated {0}", Util.Plural(ok, "app", "apps"));
             }
             else if (fix == "old-packages")
             {
                 if (st.Packages == null) return;
                 var old = st.Packages.Where(p => p.Old && !p.InUse).ToList();
-                if (!Ask("Remove " + Util.Plural(old.Count, "old driver version", "old driver versions") + " (" + Util.Size(old.Where(p => p.Bytes > 0).Sum(p => p.Bytes)) + ")?\n\nOnly older copies no device uses. Windows refuses to remove a driver that's in use.")) return;
+                if (!Ask(L.F("Remove {0} ({1})?\n\nOnly older copies no device uses. Windows refuses to remove a driver that's in use.", Util.Plural(old.Count, "old driver version", "old driver versions"), Util.Size(old.Where(p => p.Bytes > 0).Sum(p => p.Bytes))))) return;
+                if (!await RestorePointFirst()) return;
                 var log = new StringBuilder();
                 int ok = await Task.Run(() => Fixes.RemoveOldPackages(st.Packages, SetStatus, log, "Overview"));
                 TextDialog.Show(this, "Old driver packages", log.ToString());
-                done = "Removed " + Util.Plural(ok, "old driver package", "old driver packages");
+                done = L.F("Removed {0}", Util.Plural(ok, "old driver package", "old driver packages"));
             }
             else if (fix == "tidy")
             {
                 var todo = await Task.Run(() => Fixes.TidyTodo());
                 if (todo.Count == 0) return;
-                if (!Ask("Apply " + Util.Plural(todo.Count, "recommended tidy-up", "recommended tidy-ups") + "?\n\n" + string.Join("\n", todo.Select(t => "• " + t.Name)) + "\n\nEach one can be undone in History. To pick them one by one, use the Windows tidy-up page.")) return;
+                if (!Ask(L.F("Apply {0}?\n\n{1}\n\nEach one can be undone in History. To pick them one by one, use the Windows tidy-up page.", Util.Plural(todo.Count, "recommended tidy-up", "recommended tidy-ups"), string.Join("\n", todo.Select(t => "• " + L.T(t.Name)))))) return;
+                if (!await RestorePointFirst()) return;
                 var errs = await Task.Run(() => Fixes.ApplyTidy(todo, "Overview"));
-                if (errs.Count > 0) err = string.Join("\n", errs); else done = "Applied " + Util.Plural(todo.Count, "tidy-up", "tidy-ups") + (todo.Any(t => t.After == "explorer") ? " — restart Explorer (Windows tidy-up page) to see them all" : "");
+                if (errs.Count > 0) err = string.Join("\n", errs); else done = L.F("Applied {0}", Util.Plural(todo.Count, "tidy-up", "tidy-ups")) + (todo.Any(t => t.After == "explorer") ? " — " + L.T("restart Explorer (Windows tidy-up page) to see them all") : "");
             }
             else return;
 
-            if (err != null) { Tell("That didn't work:\n\n" + err); return; }
+            if (err != null) { Tell(L.F("That didn't work:\n\n{0}", err)); return; }
             f.Sev = Sev.Good;
-            f.Detail = "Fixed just now. " + (done ?? "");
+            f.Detail = L.F("Fixed just now. {0}", (done ?? ""));
             f.Fix = null;
             Refill();
             UpdateTiles(st);
-            SetStatus("✓ " + (done ?? "Done") + ". Undo it in History if you change your mind.");
+            SetStatus("✓ " + (done ?? L.T("Done")) + ". " + L.T("Undo it in History if you change your mind."));
         }
 
         // ---- Tune up ----
@@ -277,8 +282,8 @@ namespace PCTuner
             }
             await Scan();
             int after = Fixes.Score(findings);
-            SetStatus("Tune up finished. Health score " + before + " → " + after + ". Every change is in History.");
-            Tell("Tune up finished.\n\nHealth score: " + before + " → " + after + " (" + Fixes.ScoreWord(after) + ").\n\nSome things (like a restart waiting, or apps that need updates done by hand) are still in the list. Every change is in History.", "Tune up");
+            SetStatus(L.F("Tune up finished. Health score {0} → {1}. Every change is in History.", before, after));
+            Tell(L.F("Tune up finished.\n\nHealth score: {0} → {1} ({2}).\n\nSome things (like a restart waiting, or apps that need updates done by hand) are still in the list. Every change is in History.", before, after, L.T(Fixes.ScoreWord(after))), "Tune up");
         }
 
         // ---- Report ----
@@ -299,7 +304,7 @@ namespace PCTuner
                 Directory.CreateDirectory(dir); path = Path.Combine(dir, name);
                 File.WriteAllText(path, html, new UTF8Encoding(false));
             }
-            SetStatus("Report saved: " + path);
+            SetStatus(L.F("Report saved: {0}", path));
             Util.Open(path);
         }
     }

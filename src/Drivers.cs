@@ -40,13 +40,13 @@ namespace PCTuner
                 if (code == 45) continue;
                 var d = new DeviceIssue
                 {
-                    Name = Util.Prop(o, "Name") ?? "(unknown device)", Class = Util.Prop(o, "PNPClass") ?? "",
+                    Name = Util.Prop(o, "Name") ?? L.T("(unknown device)"), Class = Util.Prop(o, "PNPClass") ?? "",
                     DeviceId = Util.Prop(o, "DeviceID") ?? "", Code = code
                 };
                 var hw = o["HardwareID"] as string[];
                 d.HardwareId = hw != null && hw.Length > 0 ? hw[0] : d.DeviceId;
                 string text;
-                d.Problem = Codes.TryGetValue(code, out text) ? text : code == 0 ? "Status: " + Util.Prop(o, "Status") + " (usually harmless for virtual/system devices)" : "Problem code " + code;
+                d.Problem = Codes.TryGetValue(code, out text) ? text : code == 0 ? L.F("Status: {0} (usually harmless for virtual/system devices)", L.T(Util.Prop(o, "Status"))) : L.F("Problem code {0}", code);
                 d.Missing = code == 28 || code == 1 || code == 18 || code == 39;
                 d.Sev = code == 0 || code == 22 || code == 14 ? Sev.Info : Sev.Bad;
                 list.Add(d);
@@ -87,7 +87,7 @@ namespace PCTuner
 
         public static List<WuUpdate> WindowsUpdates()
         {
-            if (!Net.Online()) throw new InvalidOperationException(Net.NoInternet + ": Windows Update needs internet.");
+            if (!Net.Online()) throw new InvalidOperationException(L.F("{0}: Windows Update needs internet.", Net.NoInternet));
             const string script =
                 "$s = New-Object -ComObject Microsoft.Update.Session; $s.ClientApplicationID='Cantos PC Tuner'; $q = $s.CreateUpdateSearcher(); " +
                 "$r = $q.Search(\"IsInstalled=0 and IsHidden=0\"); " +
@@ -104,7 +104,7 @@ namespace PCTuner
                 w.Detail = w.IsDriver ? string.Join(" · ", new[] { f[3], f[4], f[5] }.Where(x => x.Length > 0)) : "Windows / Microsoft update";
                 list.Add(w);
             }
-            if (list.Count == 0 && r.Code != 0 && r.Err.Length > 0) throw new InvalidOperationException("Windows Update check failed: " + r.Err.Split('\n')[0]);
+            if (list.Count == 0 && r.Code != 0 && r.Err.Length > 0) throw new InvalidOperationException(L.F("Windows Update check failed: {0}", r.Err.Split('\n')[0]));
             return list;
         }
 
@@ -269,7 +269,7 @@ namespace PCTuner
                 if (bios != null) { k.Version = "BIOS " + Util.Prop(bios, "SMBIOSBIOSVersion"); k.Date = Util.CimDate(Util.Prop(bios, "ReleaseDate")); }
                 double age = k.Date.HasValue ? (DateTime.Now - k.Date.Value).TotalDays : 0;
                 k.Advice = age > 730
-                    ? "BIOS is from " + k.Date.Value.Year + ". Check the board's support page for a newer BIOS and chipset/LAN/audio drivers. Only flash a BIOS if it fixes something you need"
+                    ? L.F("BIOS is from {0}. Check the board's support page for a newer BIOS and chipset/LAN/audio drivers. Only flash a BIOS if it fixes something you need", k.Date.Value.Year)
                     : "Check the board's support page now and then for chipset, LAN and audio drivers";
                 k.Sev = age > 730 ? Sev.Info : Sev.Good;
                 list.Add(k);
@@ -310,7 +310,7 @@ namespace PCTuner
         {
             if (!d.Date.HasValue || d.Date.Value.Year < 2006) return "OK";
             double age = (DateTime.Now - d.Date.Value).TotalDays;
-            return age > 365 * 3 ? "Over 3 years old — check " + d.Provider + "'s site or your board's support page" : "OK";
+            return age > 365 * 3 ? L.F("Over 3 years old — check {0}'s site or your board's support page", d.Provider) : "OK";
         }
 
         static Sev OldSev(DriverInfo d)
@@ -366,7 +366,7 @@ namespace PCTuner
             l.Add(new RuntimeComponent
             {
                 Name = ".NET Desktop Runtime 10", Why = "Newer Windows apps built with .NET need it",
-                Installed = vers.Any(v => v.StartsWith("10.")), Detail = vers.Count > 0 ? "Installed: " + string.Join(", ", vers) : "None installed",
+                Installed = vers.Any(v => v.StartsWith("10.")), Detail = vers.Count > 0 ? L.F("Installed: {0}", string.Join(", ", vers)) : "None installed",
                 WingetId = "Microsoft.DotNet.DesktopRuntime.10"
             });
 

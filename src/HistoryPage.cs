@@ -30,13 +30,12 @@ namespace PCTuner
 
             grid = Ui.Grid();
             Ui.Col(grid, "When", 13, "g");
-            Ui.Col(grid, "Area", 11);
-            Ui.Col(grid, "Change", 36);
-            Ui.Col(grid, "Details", 34);
-            Ui.Col(grid, "Undo", 26);
+            Ui.Tr(Ui.Col(grid, "Area", 11));
+            Ui.Tr(Ui.Col(grid, "Change", 36));
+            Ui.Tr(Ui.Col(grid, "Details", 34));
+            Ui.Tr(Ui.Col(grid, "Undo", 26));
             grid.CellDoubleClick += async (s, e) => { if (e.RowIndex >= 0) await Run("Undoing…", Undo); };
-            var hint = Ui.Lbl("Stored on this PC in %LOCALAPPDATA%\\CantosPCTuner. For bigger rollbacks, Restore points takes the whole system back to an earlier date.", Theme.Base, Theme.Muted);
-            hint.Dock = DockStyle.Bottom; hint.AutoSize = false; hint.Height = Ui.S(26); hint.TextAlign = ContentAlignment.BottomLeft;
+            var hint = Ui.Hint("Stored on this PC in %LOCALAPPDATA%\\CantosPCTuner. For bigger rollbacks, Restore points takes the whole system back to an earlier date.");
             Ui.Layout(Body, grid, hint);
         }
 
@@ -54,28 +53,28 @@ namespace PCTuner
                 var r = grid.Rows[i];
                 r.Tag = h;
                 r.Cells[3].ToolTipText = h.Detail;
-                r.Cells[4].ToolTipText = h.Hint;
+                r.Cells[4].ToolTipText = L.T(h.Hint);
                 r.Cells[4].Style.ForeColor = h.Undone ? Theme.Muted : h.CanUndo ? Theme.Good : Theme.Muted;
                 if (h.Undone) { r.Cells[2].Style.ForeColor = Theme.Muted; }
             }
             if (grid.Rows.Count > 0) grid.ClearSelection();
-            SetStatus(entries.Count == 0 ? "Nothing has been changed yet." : Util.Plural(entries.Count, "change", "changes") + ", " + entries.Count(e => e.CanUndo && e.UndoKind != "recycle") + " can be undone here.");
+            SetStatus(entries.Count == 0 ? "Nothing has been changed yet." : L.F("{0}, {1} can be undone here.", Util.Plural(entries.Count, "change", "changes"), entries.Count(e => e.CanUndo && e.UndoKind != "recycle")));
         }
 
         async Task Undo()
         {
             var h = Ui.Selected<HistoryEntry>(grid).FirstOrDefault();
             if (h == null) { SetStatus("Select a change first."); return; }
-            if (!h.CanUndo) { Tell(h.Undone ? "That change was already undone." : "This one can't be undone here." + (h.Hint.Length > 0 ? "\n\n" + h.Hint : "")); return; }
-            if (h.UndoKind != "recycle" && !Ask("Undo this change?\n\n" + h.Title)) return;
+            if (!h.CanUndo) { Tell(h.Undone ? "That change was already undone." : L.F("This one can't be undone here.{0}", (h.Hint.Length > 0 ? "\n\n" + h.Hint : ""))); return; }
+            if (h.UndoKind != "recycle" && !Ask(L.F("Undo this change?\n\n{0}", h.Title))) return;
             string err = await Task.Run(() => History.Undo(h));
             if (err == "OPENED") { SetStatus("The Recycle Bin is open: right-click the item and choose Restore."); return; }
             Reload();
-            if (err != null) Tell("Couldn't undo it:\n\n" + err);
+            if (err != null) Tell(L.F("Couldn't undo it:\n\n{0}", err));
             else
             {
                 Main.State.Startup = null;
-                SetStatus("Undone: " + h.Title + ".");
+                SetStatus(L.F("Undone: {0}.", h.Title));
             }
         }
     }

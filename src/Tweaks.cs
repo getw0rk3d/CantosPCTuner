@@ -136,7 +136,7 @@ namespace PCTuner
             l.Add(new Tweak
             {
                 Id = "hibernate", Group = S, Name = "Turn off hibernation", Admin = true, After = "",
-                Desc = "Deletes the hibernation file (" + HiberSize() + "). Also turns off Fast Startup. Leave it on for laptops you put into hibernation.",
+                Desc = L.F("Deletes the hibernation file ({0}). Also turns off Fast Startup. Leave it on for laptops you put into hibernation.", HiberSize()),
                 ReadCustom = HibernationOff,
                 ApplyCustom = on => { var r = Util.Run(Util.Sys("powercfg.exe"), on ? "/hibernate off" : "/hibernate on", 30000); return r.Code == 0 ? null : (r.Out + r.Err).Trim(); },
             });
@@ -171,7 +171,7 @@ namespace PCTuner
 
         static string HiberSize()
         {
-            try { var f = new FileInfo(Path.Combine(Path.GetPathRoot(Util.W), "hiberfil.sys")); return f.Exists ? Util.Size(f.Length) + " here" : "none here"; }
+            try { var f = new FileInfo(Path.Combine(Path.GetPathRoot(Util.W), "hiberfil.sys")); return f.Exists ? L.F("{0} here", Util.Size(f.Length)) : "none here"; }
             catch { return "usually several GB"; }
         }
 
@@ -190,7 +190,7 @@ namespace PCTuner
             string snap = "id:power-high\npower|" + (ActiveScheme() ?? Balanced);
             string err = SetScheme(guid);
             if (err != null) return err;
-            History.Add(area, "Switched to the " + label + " power plan", "", "tweak", snap);
+            History.Add(area, L.F("Switched to the {0} power plan", label), "", "tweak", snap);
             return null;
         }
 
@@ -205,7 +205,7 @@ namespace PCTuner
                 var m = Regex.Match(d.Out, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
                 if (m.Success && Util.Run(Util.Sys("powercfg.exe"), "/setactive " + m.Value, 15000).Code == 0) return null;
             }
-            return "This PC doesn't offer that power plan. " + (r.Out + r.Err).Trim();
+            return L.F("This PC doesn't offer that power plan. {0}", (r.Out + r.Err).Trim());
         }
 
         public static bool Same(object v, object want)
@@ -225,7 +225,7 @@ namespace PCTuner
             string snap = Snapshot(t);
             string err = Apply(t, on);
             if (err != null) return err;
-            History.Add(source ?? "Windows tidy-up", (on ? "" : "Back to Windows' default: ") + t.Name, t.Desc, "tweak", snap);
+            History.Add(source ?? "Windows tidy-up", on ? L.T(t.Name) : L.F("Back to Windows' default: {0}", L.T(t.Name)), L.T(t.Desc), "tweak", snap);
             return null;
         }
 

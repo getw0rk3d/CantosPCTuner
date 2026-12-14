@@ -11,8 +11,10 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyTitle("Cantos PC Tuner")]
 [assembly: System.Reflection.AssemblyDescription("Cleans, uninstalls, checks drivers and repairs Windows")]
 [assembly: System.Reflection.AssemblyProduct("Cantos PC Tuner")]
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyCompany("Cantos")]
+[assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 getw0rk3d. MIT License.")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
 
 namespace PCTuner
 {
@@ -23,7 +25,19 @@ namespace PCTuner
         [STAThread]
         static int Main(string[] args)
         {
+            // Spanish: dates, days and times in Spanish too (Mexican Spanish formats when Windows isn't already set to Spanish).
+            if (L.Es && System.Globalization.CultureInfo.CurrentCulture.TwoLetterISOLanguageName != "es")
+            {
+                System.Globalization.CultureInfo.DefaultThreadCurrentCulture = L.Culture;
+                Thread.CurrentThread.CurrentCulture = L.Culture;
+            }
             if (args.Contains("--auto-clean")) return AutoClean.Run();
+            if (args.Contains("--notify-test"))
+            {
+                // Test aid: shows the notification weekly maintenance uses, with made-up text. Changes nothing.
+                AutoClean.Notify(L.T("Your PC needs a look"), L.T("This is a test of the weekly maintenance notification. Click to open Cantos PC Tuner."), 1);
+                return 0;
+            }
             string selftest = Arg(args, "--selftest");
             if (selftest != null) return SelfTest.Run(selftest);
             string report = Arg(args, "--report");
@@ -107,10 +121,40 @@ namespace PCTuner
             f.Go("drivers:5");
             Wait(800);
             Save(f, Path.Combine(dir, "drivers-tools.png"));
+            f.Go("programs:3");                      // Set up a PC: reads which apps are installed
+            Wait(400);
+            WaitIdle(f.Get<Page>("programs"), 180000);
+            Wait(800);
+            Save(f, Path.Combine(dir, "programs-kit.png"));
+            f.Go("disk:1");
+            Wait(600);
+            Save(f, Path.Combine(dir, "disk-dupes.png"));
+            f.Go("disk:2");
+            Wait(600);
+            Save(f, Path.Combine(dir, "disk-unlock.png"));
+            f.Go("settings");
+            Wait(400);
+            f.Get<SettingsPage>("settings").ScrollToEnd();
+            Wait(600);
+            Save(f, Path.Combine(dir, "settings-bottom.png"));
+            using (var w = new WelcomeDialog { StartPosition = FormStartPosition.Manual, Location = new Point(-30000, -30000) })
+            {
+                w.Show(f);
+                Wait(600);
+                Save(w, Path.Combine(dir, "welcome.png"));
+                w.Close();
+            }
             f.Go("overview");
             WaitIdle(f.Get<Page>("overview"), 420000);
             Wait(800);
             Save(f, Path.Combine(dir, "overview.png"));
+            using (var h = new ScoreHistoryDialog { StartPosition = FormStartPosition.Manual, Location = new Point(-30000, -30000) })
+            {
+                h.Show(f);
+                Wait(600);
+                Save(h, Path.Combine(dir, "score-history.png"));
+                h.Close();
+            }
             f.Close();
         }
 

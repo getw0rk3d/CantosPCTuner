@@ -1,0 +1,51 @@
+# Builds Cantos PC Tuner from this repository on every push and pull request, runs the self-test,
+# and keeps the built program as a download (Actions tab > the run > Artifacts).
+# Signed releases will be made from these builds through SignPath Foundation (README > Code signing policy).
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      # Same script as a local release: the C# compiler that ships with Windows, then the zip.
+      - name: Build and pack
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\release.ps1
+
+      # History and every kind of Undo, on a throwaway registry key and a throwaway data folder.
+      # CANTOSPCTUNER_OFFLINE skips the GitHub update check, which is rate-limited on shared build machines.
+      - name: Self-test
+        shell: powershell
+        env:
+          CANTOSPCTUNER_OFFLINE: '1'
+        run: |
+          $data = Join-Path $env:RUNNER_TEMP 'pctuner-data'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          $env:CANTOSPCTUNER_DATA = $data
+          $out = Join-Path $env:RUNNER_TEMP 'selftest.txt'
+          $p = Start-Process -FilePath (Resolve-Path 'bin\CantosPCTuner.exe') -ArgumentList "--selftest `"$out`"" -Wait -PassThru
+          if (Test-Path $out) { Get-Content $out }
+          if ($p.ExitCode -ne 0) { throw "Self-test failed (exit $($p.ExitCode))" }
+
+      - name: Checksums
+        shell: powershell
+        run: Get-FileHash 'bin\CantosPCTuner.exe', 'dist\CantosPCTuner.zip' -Algorithm SHA256 | Format-List Path, Hash
+
+      - name: Keep the program as a download
+        uses: actions/upload-artifact@v4
+        with:
+          name: CantosPCTuner
+          path: dist/Cantos PC Tuner/
+          if-no-files-found: error

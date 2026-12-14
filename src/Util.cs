@@ -43,6 +43,15 @@ namespace PCTuner
         public override string ToString() { return V < 0 ? "—" : Util.Size(V); }
     }
 
+    // A grid cell that shows text but sorts by a number (start-up impact: High > Medium > Low).
+    class Rank : IComparable
+    {
+        public readonly int V; readonly string text;
+        public Rank(int v, string t) { V = v; text = t; }
+        public int CompareTo(object o) { var r = o as Rank; return r == null ? 1 : V.CompareTo(r.V); }
+        public override string ToString() { return text; }
+    }
+
     static class Util
     {
         public static readonly bool IsAdmin = CheckAdmin();
@@ -304,11 +313,11 @@ namespace PCTuner
 
         public static string Span(TimeSpan t)
         {
-            if (t.TotalDays >= 1) return (int)t.TotalDays + " day" + ((int)t.TotalDays == 1 ? "" : "s") + " " + t.Hours + " h";
-            if (t.TotalHours >= 1) return (int)t.TotalHours + " h " + t.Minutes + " min";
-            return Math.Max(1, (int)t.TotalMinutes) + " min";
+            if (t.TotalDays >= 1) return PCTuner.L.F((int)t.TotalDays == 1 ? "{0} day {1} h" : "{0} days {1} h", (int)t.TotalDays, t.Hours);
+            if (t.TotalHours >= 1) return PCTuner.L.F("{0} h {1} min", (int)t.TotalHours, t.Minutes);
+            return PCTuner.L.F("{0} min", Math.Max(1, (int)t.TotalMinutes));
         }
 
-        public static string Plural(int n, string one, string many) { return n + " " + (n == 1 ? one : many); }
+        public static string Plural(int n, string one, string many) { return PCTuner.L.Plural(n, one, many); }
     }
 }

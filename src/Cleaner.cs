@@ -45,7 +45,7 @@ namespace PCTuner
 
         static string BrowserNote(string b)
         {
-            return "Cached web pages and images. Logins, passwords, history and bookmarks are kept. Close " + b + " for a full clean.";
+            return L.F("Cached web pages and images. Logins, passwords, history and bookmarks are kept. Close {0} for a full clean.", b);
         }
 
         static IEnumerable<string> SafeDirs(string dir)
@@ -55,7 +55,7 @@ namespace PCTuner
 
         static CleanTarget Chromium(string name, string userData)
         {
-            var t = new CleanTarget(Br, name + " — cache", true, BrowserNote(name));
+            var t = new CleanTarget(Br, L.F("{0} — cache", name), true, BrowserNote(name));
             if (!Directory.Exists(userData)) return t;
             foreach (var p in SafeDirs(userData))
             {

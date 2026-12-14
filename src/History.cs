@@ -87,7 +87,7 @@ namespace PCTuner
         // Undoes one change. Returns null when it worked, or what went wrong.
         public static string Undo(HistoryEntry e)
         {
-            if (!e.CanUndo) return "This change can't be undone here." + (e.Hint.Length > 0 ? " " + e.Hint : "");
+            if (!e.CanUndo) return L.T("This change can't be undone here.") + (e.Hint.Length > 0 ? " " + L.T(e.Hint) : "");
             string err = null;
             try
             {
@@ -114,16 +114,16 @@ namespace PCTuner
 
         static string ImportRegFolder(string dir)
         {
-            if (!Directory.Exists(dir)) return "The backup folder is gone: " + dir;
+            if (!Directory.Exists(dir)) return L.F("The backup folder is gone: {0}", dir);
             var files = Directory.GetFiles(dir, "*.reg");
-            if (files.Length == 0) return "There are no registry backups in " + dir + ". Removed files and folders are in the Recycle Bin.";
+            if (files.Length == 0) return L.F("There are no registry backups in {0}. Removed files and folders are in the Recycle Bin.", dir);
             var failed = new List<string>();
             foreach (var f in files)
             {
                 var r = Util.Run(Util.Sys("reg.exe"), "import \"" + f + "\"", 60000);
                 if (r.Code != 0) failed.Add(Path.GetFileName(f) + ": " + (r.Err + r.Out).Trim());
             }
-            return failed.Count == 0 ? null : "Some keys couldn't be put back (run as administrator?):\n" + string.Join("\n", failed);
+            return failed.Count == 0 ? null : L.F("Some keys couldn't be put back (run as administrator?):\n{0}", string.Join("\n", failed));
         }
 
         // ---- Start-up apps ----
@@ -164,7 +164,7 @@ namespace PCTuner
             int bar = data.LastIndexOf('|');
             if (bar < 0) return "Bad history entry.";
             string xml = data.Substring(0, bar), task = data.Substring(bar + 1);
-            if (!File.Exists(xml)) return "The task backup is gone: " + xml;
+            if (!File.Exists(xml)) return L.F("The task backup is gone: {0}", xml);
             var r = Util.Run(Util.Sys("schtasks.exe"), "/Create /TN \"" + task + "\" /XML \"" + xml + "\" /F", 30000);
             return r.Code == 0 ? null : (r.Err + r.Out).Trim();
         }

@@ -9,11 +9,18 @@ namespace PCTuner
     // Fixes shared by the Overview's Fix buttons and Tune up. Each one records itself in History.
     static class Fixes
     {
-        // The Cleaner's recommended items, except the Recycle Bin and the previous Windows installation:
-        // those stay a choice made on the Cleaner page.
+        // What Tune up, the Overview's Clean now and the weekly clean clean: what's ticked on the Cleaner page
+        // (remembered in Settings), or the recommended items when the user never changed the ticks. Never the
+        // Recycle Bin or the previous Windows installation: those stay a choice made on the Cleaner page.
         public static List<CleanTarget> AutoTargets(List<CleanTarget> all)
         {
-            return all.Where(t => t.DefaultOn && !t.Blocked && t.Special != "recycle" && t.Special != "windowsold").ToList();
+            var mine = Settings.CleanerChoices;
+            return all.Where(t =>
+            {
+                if (t.Blocked || t.Special == "recycle" || t.Special == "windowsold") return false;
+                bool on;
+                return mine != null && mine.TryGetValue(Settings.CleanKey(t), out on) ? on : t.DefaultOn;
+            }).ToList();
         }
 
         public static long Clean(List<CleanTarget> targets, Action<string> status, string area = "Cleaner")
@@ -21,7 +28,7 @@ namespace PCTuner
             long freed = 0; int deleted = 0, skipped = 0;
             foreach (var t in targets)
             {
-                status("Cleaning " + t.Name + "…");
+                status(L.F("Cleaning {0}…", L.T(t.Name)));
                 try
                 {
                     var r = Cleaner.Clean(t, CancellationToken.None);
@@ -30,7 +37,7 @@ namespace PCTuner
                 }
                 catch (Exception ex) { Util.Log("Clean " + t.Name + " failed: " + ex.Message); }
             }
-            History.Add(area, "Cleaned junk, freed " + Util.Size(freed), deleted.ToString("N0") + " files from " + Util.Plural(targets.Count, "place", "places") + (skipped > 0 ? "; " + skipped.ToString("N0") + " in use were skipped" : ""), "", "", "Junk files aren't needed, so there's nothing to put back.");
+            History.Add(area, L.F("Cleaned junk, freed {0}", Util.Size(freed)), L.F("{0} files from {1}", deleted.ToString("N0"), Util.Plural(targets.Count, "place", "places")) + (skipped > 0 ? L.F("; {0} in use were skipped", skipped.ToString("N0")) : ""), "", "", "Junk files aren't needed, so there's nothing to put back.");
             return freed;
         }
 
@@ -40,14 +47,14 @@ namespace PCTuner
             foreach (var u in list.Where(u => Winget.ValidId(u.Id)))
             {
                 n++;
-                status("Updating " + u.Name + " (" + n + " of " + list.Count + ")…");
+                status(L.F("Updating {0} ({1} of {2})…", u.Name, n, list.Count));
                 var uu = u;
                 int code = Util.RunStream("winget.exe", Winget.UpgradeArgs(uu), new UTF8Encoding(false), (l, p) => { if (!p) lock (log) log.AppendLine(l); }, CancellationToken.None);
                 lock (log) log.AppendLine((code == 0 ? "✓ " : "✗ ") + u.Name + ": " + u.Version + " → " + u.Available + (code == 0 ? "" : " (code " + code + ")"));
                 if (code == 0) ok++;
                 Util.Log("winget upgrade " + u.Id + " -> exit " + code);
             }
-            History.Add(area, "Updated " + ok + " of " + Util.Plural(list.Count, "app", "apps"), string.Join(", ", list.Select(u => u.Name).Take(12)), "", "", "Updates can't be rolled back here.");
+            History.Add(area, L.F("Updated {0} of {1}", ok, Util.Plural(list.Count, "app", "apps")), string.Join(", ", list.Select(u => u.Name).Take(12)), "", "", "Updates can't be rolled back here.");
             return ok;
         }
 
@@ -57,24 +64,50 @@ namespace PCTuner
             int ok = 0;
             foreach (var p in sel)
             {
-                status("Removing old driver " + p.Original + " " + p.Version + "…");
+                status(L.F("Removing old driver {0} {1}…", p.Original, p.Version));
                 var r = Util.Run(Util.Sys("pnputil.exe"), "/delete-driver " + p.Published, 120000);
                 lock (log) log.AppendLine(p.Published + " (" + p.Original + " " + p.Version + "): " + (r.Code == 0 ? "removed" : "kept — " + (r.Out + r.Err).Trim().Split('\n').Last().Trim()));
                 if (r.Code == 0) { ok++; p.Old = false; }
                 Util.Log("pnputil /delete-driver " + p.Published + " -> " + r.Code);
             }
             if (sel.Count > 0)
-                History.Add(area, "Removed " + Util.Plural(ok, "old driver package", "old driver packages"), string.Join(", ", sel.Select(p => p.Original + " " + p.Version).Take(8)), "", "", "Old versions aren't used; Windows Update or the maker's installer brings drivers back if ever needed.");
+                History.Add(area, L.F("Removed {0}", Util.Plural(ok, "old driver package", "old driver packages")), string.Join(", ", sel.Select(p => p.Original + " " + p.Version).Take(8)), "", "", "Old versions aren't used; Windows Update or the maker's installer brings drivers back if ever needed.");
             return ok;
         }
 
-        public static string RestorePoint(string area = "Safety")
+        public class RestoreResult { public bool Ok; public string Message; }
+
+        // Always a fresh restore point (Windows' once-a-day limit is lifted for the call). History only
+        // says "Created" when one really was made.
+        public static RestoreResult RestorePoint(string area = "Safety")
         {
-            var r = Util.PS(Health.RestorePointScript(), 300000);
+            if (!Util.IsAdmin) return new RestoreResult { Ok = false, Message = "Making a restore point needs administrator." };
+            return RestorePointWith(Health.RestorePointScript(), area);
+        }
+
+        // The self-test runs this with a stand-in for Checkpoint-Computer on a throwaway key.
+        public static RestoreResult RestorePointWith(string script, string area)
+        {
+            var r = Util.PS(script, 300000);
             string msg = (r.Out + r.Err).Trim();
-            bool ok = msg.StartsWith("Restore point created") || msg.StartsWith("Note:");
-            if (ok) History.Add(area, "Created a restore point", msg, "", "", "Use Restore points to take the whole PC back to it.");
-            return msg;
+            bool ok = msg.StartsWith("Restore point created");
+            if (ok)
+            {
+                Settings.LastRestorePoint = DateTime.Now;
+                History.Add(area, "Created a restore point", "", "", "", "Use Restore points (History page) to take the whole PC back to it.");
+            }
+            else Util.Log("Restore point not made: " + msg);
+            return new RestoreResult { Ok = ok, Message = msg };
+        }
+
+        // Before a change: a fresh restore point, or the one made in the last 30 minutes (several changes in a
+        // row share one; it still comes before all of them).
+        public static RestoreResult EnsureRestorePoint(string area)
+        {
+            var last = Settings.LastRestorePoint;
+            if (last.HasValue && last.Value <= DateTime.Now && DateTime.Now - last.Value < TimeSpan.FromMinutes(30))
+                return new RestoreResult { Ok = true, Message = L.F("Using the restore point made at {0}.", last.Value.ToString("t")) };
+            return RestorePoint(area);
         }
 
         public static void Restart()

@@ -19,7 +19,7 @@ namespace PCTuner
         static DateTime at = DateTime.MinValue;
         static bool last;
 
-        public const string NoInternet = "No internet connection";
+        public static string NoInternet { get { return L.T("No internet connection"); } }
 
         public static bool Online()
         {
@@ -139,7 +139,7 @@ namespace PCTuner
             try
             {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                line("Downloading " + url, false);
+                line(L.F("Downloading {0}", url), false);
                 var rq = (HttpWebRequest)WebRequest.Create(url);
                 rq.UserAgent = "CantosPCTuner"; rq.Timeout = 30000; rq.ReadWriteTimeout = 60000;
                 using (var rs = (HttpWebResponse)rq.GetResponse())
@@ -155,13 +155,13 @@ namespace PCTuner
                         dst.Write(buf, 0, n);
                         got += n;
                         int pct = total > 0 ? (int)(got * 100 / total) : -1;
-                        if (pct != lastPct) { lastPct = pct; line("  " + Util.Size(got) + (total > 0 ? " of " + Util.Size(total) + "  (" + pct + "%)" : ""), true); }
+                        if (pct != lastPct) { lastPct = pct; line("  " + Util.Size(got) + (total > 0 ? L.F(" of {0}  ({1}%)", Util.Size(total), pct) : ""), true); }
                     }
                 }
-                line("Saved " + Path.GetFileName(path), false);
+                line(L.F("Saved {0}", Path.GetFileName(path)), false);
                 return 0;
             }
-            catch (Exception ex) { line("✗ Download failed: " + ex.Message, false); return -1; }
+            catch (Exception ex) { line(L.F("✗ Download failed: {0}", ex.Message), false); return -1; }
         }
 
         // The quiet-install switches winget would use, read from the manifest saved next to the installer.
@@ -207,11 +207,11 @@ namespace PCTuner
         {
             if (r.Special == "netfx3")
             {
-                line("Installing .NET 3.5 from " + file, false);
+                line(L.F("Installing .NET 3.5 from {0}", file), false);
                 return Util.RunStream(Util.Sys("dism.exe"), "/Online /Enable-Feature /FeatureName:NetFx3 /All /LimitAccess /Source:\"" + file + "\" /NoRestart", null, line, ct);
             }
             string why;
-            if (!SignedByMicrosoft(file, out why)) { line("✗ Not installed. " + Path.GetFileName(file) + " " + why + ".", false); return -3; }
+            if (!SignedByMicrosoft(file, out why)) { line(L.F("✗ Not installed. {0} {1}.", Path.GetFileName(file), why), false); return -3; }
             if (r.Special == "directx")
             {
                 string tmp = Path.Combine(Util.IsAdmin ? Path.Combine(Util.W, "Temp") : Path.GetTempPath(), "CantosPCTuner-dx-" + DateTime.Now.Ticks);
@@ -221,7 +221,7 @@ namespace PCTuner
                     line("Unpacking DirectX…", false);
                     var x = Util.Run(file, "/Q /T:\"" + tmp + "\"", 600000);
                     string setup = Path.Combine(tmp, "DXSETUP.exe");
-                    if (!File.Exists(setup)) { line("✗ Couldn't unpack the DirectX installer (code " + x.Code + ").", false); return x.Code == 0 ? -4 : x.Code; }
+                    if (!File.Exists(setup)) { line(L.F("✗ Couldn't unpack the DirectX installer (code {0}).", x.Code), false); return x.Code == 0 ? -4 : x.Code; }
                     line("Installing DirectX (a minute or two)…", false);
                     return Util.Run(setup, "/silent", 900000).Code;
                 }
@@ -231,7 +231,7 @@ namespace PCTuner
                 return Util.RunStream(Util.Sys("msiexec.exe"), "/i \"" + file + "\" /qn /norestart", null, line, ct);
             string sw = "";
             try { string p = Path.Combine(Path.GetDirectoryName(file), "switches.txt"); if (File.Exists(p)) sw = File.ReadAllText(p).Trim(); } catch { }
-            line("Running " + Path.GetFileName(file) + (sw.Length > 0 ? " " + sw : ""), false);
+            line(L.F("Running {0}{1}", Path.GetFileName(file), (sw.Length > 0 ? " " + sw : "")), false);
             return Util.Run(file, sw, 1800000).Code;
         }
 
@@ -240,7 +240,7 @@ namespace PCTuner
         public static bool SignedByMicrosoft(string file, out string why)
         {
             int rc = Verify(file);
-            if (rc != 0) { why = "has no valid digital signature (0x" + rc.ToString("X8") + ")"; return false; }
+            if (rc != 0) { why = L.F("has no valid digital signature (0x{0})", rc.ToString("X8")); return false; }
             string subject = "";
             try { subject = X509Certificate.CreateFromSignedFile(file).Subject; } catch { }
             if (subject.IndexOf("O=Microsoft Corporation", StringComparison.OrdinalIgnoreCase) < 0) { why = "isn't signed by Microsoft"; return false; }

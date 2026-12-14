@@ -36,15 +36,15 @@ namespace PCTuner
 
             grid = Ui.Grid();
             grid.MultiSelect = false;
-            var on = Ui.CheckCol(grid); on.HeaderText = "On";
-            Ui.Col(grid, "Group", 16);
-            Ui.Col(grid, "Setting", 30);
-            Ui.Col(grid, "What it does", 58);
-            Ui.Col(grid, "Takes effect", 14);
+            var on = Ui.CheckCol(grid); on.HeaderText = L.T("On");
+            on.Width = Math.Max(on.Width, TextRenderer.MeasureText(on.HeaderText, grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font).Width + Ui.S(20));   // "Activado"
+            Ui.Tr(Ui.Col(grid, "Group", 16));
+            Ui.Tr(Ui.Col(grid, "Setting", 30));
+            Ui.Tr(Ui.Col(grid, "What it does", 58));
+            Ui.Tr(Ui.Col(grid, "Takes effect", 14));
             grid.RowTemplate.Height = Ui.S(34);
             grid.CellValueChanged += (s, e) => { if (!filling && e.ColumnIndex == 0) ShowPending(); };
-            var hint = Ui.Lbl("Ticked = the setting is on. Change the ticks, then Apply changes. Recommended ones are marked ★.", Theme.Base, Theme.Muted);
-            hint.Dock = DockStyle.Bottom; hint.AutoSize = false; hint.Height = Ui.S(26); hint.TextAlign = ContentAlignment.BottomLeft;
+            var hint = Ui.Hint("Ticked = the setting is on. Change the ticks, then Apply changes. Recommended ones are marked ★.");
             Ui.Layout(Body, grid, hint);
         }
 
@@ -68,10 +68,10 @@ namespace PCTuner
                 var t = kv.Key;
                 bool? cur = kv.Value;
                 string note = cur == null ? "Not on this PC" : t.Admin && !Util.IsAdmin ? "Needs admin" : t.AfterText;
-                int i = grid.Rows.Add(cur == true, t.Group, (t.Recommended ? "★ " : "") + t.Name, t.Desc, note);
+                int i = grid.Rows.Add(cur == true, t.Group, (t.Recommended ? "★ " : "") + L.T(t.Name), t.Desc, note);
                 var r = grid.Rows[i];
                 r.Tag = t;
-                r.Cells[3].ToolTipText = t.Desc;
+                r.Cells[3].ToolTipText = L.T(t.Desc);
                 if (cur == null || (t.Admin && !Util.IsAdmin)) { r.Cells[0].ReadOnly = true; r.DefaultCellStyle.ForeColor = Theme.Muted; }
                 if (t.Recommended && cur != true) r.Cells[2].Style.ForeColor = Theme.Warn;
             }
@@ -98,8 +98,8 @@ namespace PCTuner
         {
             int n = Pending().Count;
             int rec = state.Count(kv => kv.Key.Recommended && kv.Value == false);
-            SetStatus(n > 0 ? Util.Plural(n, "change", "changes") + " waiting — press Apply changes."
-                : rec > 0 ? Util.Plural(rec, "recommended setting is", "recommended settings are") + " still off. Press Tick recommended, then Apply changes."
+            SetStatus(n > 0 ? L.F("{0} waiting — press Apply changes.", Util.Plural(n, "change", "changes"))
+                : rec > 0 ? L.F("{0} still off. Press Tick recommended, then Apply changes.", Util.Plural(rec, "recommended setting is", "recommended settings are"))
                 : "All recommended settings are on.");
         }
 
@@ -107,8 +107,10 @@ namespace PCTuner
         {
             var todo = Pending();
             if (todo.Count == 0) { SetStatus("Nothing changed."); return; }
-            if (!Ask("Apply " + Util.Plural(todo.Count, "change", "changes") + "?\n\n" + string.Join("\n", todo.Select(x => (x.Item2 ? "• On: " : "• Off: ") + x.Item1.Name)) +
-                     "\n\nEach one can be undone in History.")) return;
+            if (!Ask(L.F("Apply {0}?", Util.Plural(todo.Count, "change", "changes")) + "\n\n" + string.Join("\n", todo.Select(x => "• " + L.T(x.Item2 ? "On" : "Off") + ": " + L.T(x.Item1.Name))) +
+                     "\n\n" + L.T("Each one can be undone in History."))) return;
+            if (!await RestorePointFirst()) return;
+            SetStatus("Applying…");
             var errors = new List<string>();
             await Task.Run(() =>
             {
@@ -122,8 +124,8 @@ namespace PCTuner
             await Reload();
             bool explorer = todo.Any(x => x.Item1.After == "explorer"), signout = todo.Any(x => x.Item1.After == "signout"), restart = todo.Any(x => x.Item1.After == "restart");
             string after = restart ? "Restart the PC to finish." : signout ? "Sign out and back in to see everything." : explorer ? "Press Restart Explorer to see the taskbar and search changes." : "";
-            if (errors.Count > 0) Tell("Some settings couldn't be changed:\n\n" + string.Join("\n", errors));
-            SetStatus("Applied " + (todo.Count - errors.Count) + " of " + todo.Count + ". " + after);
+            if (errors.Count > 0) Tell(L.F("Some settings couldn't be changed:\n\n{0}", string.Join("\n", errors)));
+            SetStatus(L.F("Applied {0} of {1}. {2}", (todo.Count - errors.Count), todo.Count, after));
         }
     }
 }

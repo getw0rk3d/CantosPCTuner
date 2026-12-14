@@ -22,20 +22,24 @@ namespace PCTuner
     class BigFile { public string Path; public long Size; public DateTime Written; }
 
     // Scans a whole drive and shows where the space went, biggest first.
-    class DiskPage : Page
+    partial class DiskPage : Page
     {
         readonly ComboBox drive;
         readonly DataGridView gDirs, gFiles;
         readonly Label where;
         readonly TreeMap map;
+        readonly TabStrip tabs;
         DirNode root, current;
         List<BigFile> bigFiles = new List<BigFile>();
         Dictionary<string, long> byExt = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         CancellationTokenSource cts;
         long scanned, scannedFiles;
 
-        public DiskPage() : base("Disk space", "Scans a whole drive and shows the biggest folders and files, so you can see what's filling it")
+        public DiskPage() : base("Disk space", "See what's filling a drive, find duplicate files and old downloads, and delete files that are stuck in use")
         {
+            tabs = new TabStrip(Body);
+            var pMap = new Panel { BackColor = Theme.Bg };
+            var barM = Ui.Toolbar();
             drive = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = Ui.S(240), Font = Theme.Sub, BackColor = Theme.Panel2, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat, Margin = new Padding(0, Ui.S(5), Ui.S(10), 0),
                                    DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = Ui.S(22) };
             drive.DrawItem += (s, e) =>
@@ -47,16 +51,16 @@ namespace PCTuner
                     TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
             };
             foreach (var d in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
-                drive.Items.Add(d.Name + "  " + (string.IsNullOrEmpty(d.VolumeLabel) ? "" : d.VolumeLabel + "  ") + "(" + Util.Size(d.TotalSize - d.TotalFreeSpace) + " used)");
+                drive.Items.Add(L.F("{0}  {1}({2} used)", d.Name, (string.IsNullOrEmpty(d.VolumeLabel) ? "" : d.VolumeLabel + "  "), Util.Size(d.TotalSize - d.TotalFreeSpace)));
             if (drive.Items.Count > 0) drive.SelectedIndex = 0;
-            Bar.Controls.Add(drive);
+            barM.Controls.Add(drive);
             Guard(drive);
-            Act(Bar, "Scan drive", Scan, true, "Scanning…");
+            Act(barM, "Scan drive", Scan, true, "Scanning…");
             var stop = Ui.Btn("Stop", (s, e) => { if (cts != null) cts.Cancel(); });
-            Bar.Controls.Add(stop);
-            Bar.Controls.Add(Ui.Btn("Up one level", (s, e) => { if (current != null && current.Parent != null) Show(current.Parent); }));
-            Bar.Controls.Add(Ui.Btn("Show in Explorer", (s, e) => { string p = SelectedPath(); if (p != null) Util.ShowInExplorer(p); }));
-            Act(Bar, "Delete (to Recycle Bin)", DeleteSelected, false, "Deleting…");
+            barM.Controls.Add(stop);
+            barM.Controls.Add(Ui.Btn("Up one level", (s, e) => { if (current != null && current.Parent != null) Show(current.Parent); }));
+            barM.Controls.Add(Ui.Btn("Show in Explorer", (s, e) => { string p = SelectedPath(); if (p != null) Util.ShowInExplorer(p); }));
+            Act(barM, "Delete (to Recycle Bin)", DeleteSelected, false, "Deleting…");
 
             where = Ui.Lbl("Pick a drive and press Scan drive. Scanning a big drive takes a minute or two.", Theme.Bold, Theme.Text);
             where.Dock = DockStyle.Top; where.AutoSize = false; where.Height = Ui.S(28); where.AutoEllipsis = true;
@@ -94,9 +98,14 @@ namespace PCTuner
             split.Panel1.Controls.Add(gDirs);
             split.Panel2.Controls.Add(gFiles);
             split.Panel1.BackColor = Theme.Bg; split.Panel2.BackColor = Theme.Bg;
-            Ui.Layout(Body, split, where, map, mapGap);
-            Body.Resize += (s, e) => { if (Body.Width > Ui.S(400)) split.SplitterDistance = (int)(Body.Width * 0.52); };
+            Ui.Layout(pMap, split, barM, where, map, mapGap);
+            pMap.Resize += (s, e) => { if (pMap.Width > Ui.S(400)) split.SplitterDistance = (int)(pMap.Width * 0.52); };
+            tabs.Add("Drive map", pMap);
+            tabs.Add("Duplicates & old downloads", BuildDupes());
+            tabs.Add("Unlock & delete", BuildUnlock());
         }
+
+        public override void ShowTab(int i) { tabs.Select(i); }
 
         void PaintShare(object sender, DataGridViewCellPaintingEventArgs e)
         {
@@ -134,7 +143,7 @@ namespace PCTuner
             var ct = cts.Token;
             scanned = 0; scannedFiles = 0;
             var timer = new System.Windows.Forms.Timer { Interval = 400 };
-            timer.Tick += (s, e) => SetStatus("Scanning " + rootPath + " … " + Util.Size(Interlocked.Read(ref scanned)) + " in " + Interlocked.Read(ref scannedFiles).ToString("N0") + " files");
+            timer.Tick += (s, e) => SetStatus(L.F("Scanning {0} … {1} in {2} files", rootPath, Util.Size(Interlocked.Read(ref scanned)), Interlocked.Read(ref scannedFiles).ToString("N0")));
             timer.Start();
             var started = DateTime.Now;
             DirNode r = null; List<BigFile> big = null; Dictionary<string, long> ext = null;
@@ -193,8 +202,9 @@ namespace PCTuner
                 gFiles.Rows[i].Tag = f;
             }
             var types = byExt.OrderByDescending(kv => kv.Value).Take(5).Select(kv => kv.Key + " " + Util.Size(kv.Value));
-            SetStatus((ct.IsCancellationRequested ? "Stopped early. " : "Scanned in " + (int)(DateTime.Now - started).TotalSeconds + " s. ") + Util.Size(root.Size) + " in " + root.Files.ToString("N0") + " files. Biggest types: " + string.Join(", ", types) +
-                      (Util.IsAdmin ? "" : "  (Not administrator: some system folders couldn't be read.)"));
+            SetStatus((ct.IsCancellationRequested ? L.T("Stopped early.") : L.F("Scanned in {0} s.", (int)(DateTime.Now - started).TotalSeconds)) + " " +
+                      L.F("{0} in {1} files. Biggest types: {2}", Util.Size(root.Size), root.Files.ToString("N0"), string.Join(", ", types)) +
+                      (Util.IsAdmin ? "" : "  " + L.T("(Not administrator: some system folders couldn't be read.)")));
         }
 
         void Show(DirNode n)
@@ -215,16 +225,12 @@ namespace PCTuner
         {
             string p = SelectedPath();
             if (p == null) { SetStatus("Select a folder or file first."); return; }
-            if (Fs.IsProtected(p) || p.StartsWith(Util.PF, StringComparison.OrdinalIgnoreCase) || p.StartsWith(Util.PF86, StringComparison.OrdinalIgnoreCase))
-            {
-                Tell("Cantos PC Tuner won't delete this location here:\n" + p + "\n\nIt's a Windows or program folder. To remove a program, use Programs → Uninstall.");
-                return;
-            }
+            if (Refused(p)) return;
             bool isDir = Directory.Exists(p);
-            if (!Ask("Move this " + (isDir ? "folder" : "file") + " to the Recycle Bin?\n\n" + p)) return;
+            if (!Ask(L.F(isDir ? "Move this folder to the Recycle Bin?\n\n{0}" : "Move this file to the Recycle Bin?\n\n{0}", p))) return;
             bool ok = await Task.Run(() => Fs.ToRecycleBin(p));
             if (!ok) { Util.Log("Could not recycle " + p); Tell("Couldn't delete it (it may be in use)."); return; }
-            History.Add("Disk space", "Moved to the Recycle Bin: " + Path.GetFileName(p.TrimEnd('\\')), p, "recycle", "", "Restore it from the Recycle Bin.");
+            History.Add("Disk space", L.F("Moved to the Recycle Bin: {0}", Path.GetFileName(p.TrimEnd('\\'))), p, "recycle", "", "Restore it from the Recycle Bin.");
             var n = Ui.Selected<DirNode>(gDirs).FirstOrDefault();
             if (isDir && n != null && n.Path.Equals(p, StringComparison.OrdinalIgnoreCase))
             {
@@ -244,7 +250,7 @@ namespace PCTuner
             Show(current);
             gFiles.Rows.Clear();
             foreach (var f in bigFiles) { int i = gFiles.Rows.Add(f.Path, new Sz(f.Size), f.Written == DateTime.MinValue ? null : (object)f.Written); gFiles.Rows[i].Tag = f; }
-            SetStatus("Moved to the Recycle Bin: " + p + ". Empty the Recycle Bin (Cleaner) to free the space.");
+            SetStatus(L.F("Moved to the Recycle Bin: {0}. Empty the Recycle Bin (Cleaner) to free the space.", p));
         }
     }
 }

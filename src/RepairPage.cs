@@ -13,7 +13,8 @@ namespace PCTuner
     {
         public string Name, Desc, File, Args, Script, Launch, Confirm, After;
         public Encoding Enc;
-        public bool Admin;
+        public bool Admin, RestorePointFirst;
+        public Func<string> Custom;   // runs in-process and returns the text to show (records its own History)
     }
 
     class RepairPage : Page
@@ -29,14 +30,14 @@ namespace PCTuner
 
             var tools = new List<Tool>
             {
-                new Tool { Name = "Create a restore point", Desc = "A snapshot of system settings you can roll back to. Do this before big changes.", Script = Health.RestorePointScript(), Admin = true },
+                new Tool { Name = "Create a restore point", Desc = "A snapshot of system settings you can roll back to. Always makes a new one.", Custom = () => Fixes.RestorePoint("Repair").Message, Admin = true },
                 new Tool { Name = "Turn on System Restore", Desc = "Switches on restore points for the Windows drive if they're off.", Script = "Enable-ComputerRestore -Drive \"$env:SystemDrive\\\"; 'System Restore is on for ' + $env:SystemDrive", Admin = true },
                 new Tool { Name = "Check Windows files (SFC)", Desc = "Finds and repairs damaged or missing Windows system files. 5–15 minutes.", File = "sfc.exe", Args = "/scannow", Enc = Encoding.Unicode, Admin = true },
                 new Tool { Name = "Repair the Windows image (DISM)", Desc = "Repairs the store SFC fixes files from. Run it if SFC can't fix everything, then run SFC again. Needs internet; 10–20 minutes.", File = "dism.exe", Args = "/Online /Cleanup-Image /RestoreHealth", Admin = true },
                 new Tool { Name = "Clean up old Windows updates", Desc = "Removes replaced update files from the component store (WinSxS). Often frees several GB.", File = "dism.exe", Args = "/Online /Cleanup-Image /StartComponentCleanup", Admin = true },
                 new Tool { Name = "Check drive C: for errors", Desc = "Scans the file system for errors while Windows runs (read-only scan).", File = "chkdsk.exe", Args = "C: /scan", Admin = true },
                 new Tool { Name = "Optimize drives", Desc = "Sends TRIM to SSDs and defragments hard drives — what Windows does weekly, now.", File = "defrag.exe", Args = "/C /O /H /U", Admin = true },
-                new Tool { Name = "Fix network problems", Desc = "Resets DNS, the IP address, Winsock and TCP/IP. Fixes most \"connected, no internet\" problems. Restart after.", File = "cmd.exe", Args = "/c ipconfig /flushdns & netsh winsock reset & netsh int ip reset & ipconfig /release & ipconfig /renew", Admin = true,
+                new Tool { Name = "Fix network problems", Desc = "Resets DNS, the IP address, Winsock and TCP/IP. Fixes most \"connected, no internet\" problems. Restart after.", File = "cmd.exe", Args = "/c ipconfig /flushdns & netsh winsock reset & netsh int ip reset & ipconfig /release & ipconfig /renew", Admin = true, RestorePointFirst = true,
                     Confirm = "Reset the network settings?\n\nThe internet drops for a moment while the address is renewed. Wi-Fi passwords and saved networks stay.\n\nIf this PC uses a fixed (static) IP address or custom DNS servers, write them down: you'll need to set them again.\n\nRestart the PC afterwards to finish.",
                     After = "Restart the PC to finish the network reset." },
                 new Tool { Name = "Flush the DNS cache", Desc = "Fixes websites that won't load after a network or DNS change.", File = "ipconfig.exe", Args = "/flushdns" },
@@ -50,6 +51,7 @@ namespace PCTuner
 
             var cards = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Bg, WrapContents = true, Padding = new Padding(0, 0, 0, Ui.S(6)) };
             foreach (var t in tools) cards.Controls.Add(Card(t));
+            Ui.EvenCards(cards);
             console = new ConsoleBox(230);
             var split = new Panel { Dock = DockStyle.Bottom, Height = Ui.S(10), BackColor = Theme.Bg };
             Ui.Layout(Body, cards, console, split);
@@ -59,32 +61,44 @@ namespace PCTuner
         {
             var p = new Panel { Width = Ui.S(330), Height = Ui.S(128), BackColor = Theme.Panel, Margin = new Padding(0, 0, Ui.S(12), Ui.S(12)), Padding = new Padding(Ui.S(14), Ui.S(10), Ui.S(12), Ui.S(10)) };
             var name = Ui.Lbl(t.Name, Theme.Bold, Theme.Text); name.Location = new Point(Ui.S(14), Ui.S(10));
-            var desc = new Label { Text = t.Desc, Font = Theme.Base, ForeColor = Theme.Muted, Location = new Point(Ui.S(14), Ui.S(34)), Size = new Size(Ui.S(302), Ui.S(48)), BackColor = Color.Transparent };
-            var b = t.Launch != null ? Ui.Btn("Open", (s, e) => Util.Open(t.Launch)) : Act(p, "Run", () => RunTool(t), true, t.Name + "…");
-            b.Location = new Point(Ui.S(14), Ui.S(84));
+            var desc = new Label { UseMnemonic = false, Text = L.T(t.Desc), Font = Theme.Base, ForeColor = Theme.Muted, Location = new Point(Ui.S(14), Ui.S(34)), Size = new Size(Ui.S(302), Ui.S(48)), BackColor = Color.Transparent };
+            int grow = Ui.Extra(desc.Text, desc.Font, desc.Width, desc.Height);   // long texts (and Spanish) get the room they need
+            desc.Height += grow; p.Height += grow;
+            desc.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            var b = t.Launch != null ? Ui.Btn("Open", (s, e) => Util.Open(t.Launch)) : Act(p, "Run", () => RunTool(t), true, L.T(t.Name) + "…");
+            b.Location = new Point(Ui.S(14), Ui.S(84) + grow); b.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
             if (t.Launch != null) p.Controls.Add(b);
-            if (t.Admin && !Util.IsAdmin) { var a = Ui.Lbl("needs administrator", Theme.Base, Theme.Warn); a.Location = new Point(Ui.S(110), Ui.S(92)); p.Controls.Add(a); }
+            if (t.Admin && !Util.IsAdmin) { var a = Ui.Lbl("needs administrator", Theme.Base, Theme.Warn); a.Location = new Point(Ui.S(110), Ui.S(92) + grow); a.Anchor = AnchorStyles.Left | AnchorStyles.Bottom; p.Controls.Add(a); }
             p.Controls.Add(name); p.Controls.Add(desc);
             return p;
         }
 
         async Task RunTool(Tool t)
         {
-            if (t.Admin && !Util.IsAdmin) { Tell("\"" + t.Name + "\" needs administrator rights. Use \"Restart as administrator\" at the bottom left."); return; }
+            if (t.Admin && !Util.IsAdmin) { Tell(L.F("\"{0}\" needs administrator rights. Use \"Restart as administrator\" at the bottom left.", L.T(t.Name))); return; }
             if (t.Confirm != null && !Ask(t.Confirm, t.Name)) return;
+            if (t.RestorePointFirst && !await RestorePointFirst()) return;
             cts = new CancellationTokenSource();
             var ct = cts.Token;
             console.Line("");
-            console.Line("══ " + t.Name + "  (" + DateTime.Now.ToString("T") + ")");
+            console.Line("══ " + L.T(t.Name) + "  (" + DateTime.Now.ToString("T", L.Culture) + ")");
+            if (t.Custom != null)
+            {
+                SetStatus(L.T(t.Name) + "…");
+                string msg = await Task.Run(t.Custom);
+                console.Line(msg);
+                SetStatus(msg.Split('\n')[0].Trim());
+                return;
+            }
             int code;
             if (t.Script != null)
                 code = await Task.Run(() => Util.RunStream(Util.PowerShellExe, Util.PsArgs(t.Script), new UTF8Encoding(false), (l, p) => console.Line(l, p), ct));
             else
                 code = await Task.Run(() => Util.RunStream(Util.Sys(t.File), t.Args, t.Enc, (l, p) => { if (l.Trim().Length > 0 || !p) console.Line(l, p); }, ct));
-            console.Line(code == -2 ? "■ Stopped." : code == 0 ? "✓ Finished." : "Finished with code " + code + ".");
-            if (code != -2) History.Add("Repair", "Ran: " + t.Name, code == 0 ? "Finished." : "Finished with code " + code + ".", "", "", t.After ?? "Repair tools fix Windows' own files and settings; there's nothing to undo.");
+            console.Line(code == -2 ? "■ Stopped." : code == 0 ? "✓ Finished." : L.F("Finished with code {0}.", code));
+            if (code != -2) History.Add("Repair", L.F("Ran: {0}", L.T(t.Name)), code == 0 ? "Finished." : L.F("Finished with code {0}.", code), "", "", t.After ?? "Repair tools fix Windows' own files and settings; there's nothing to undo.");
             if (code == 0 && t.After != null) console.Line(t.After);
-            SetStatus(t.Name + (code == 0 ? " finished." : code == -2 ? " was stopped." : " finished with code " + code + " — see the output."));
+            SetStatus(L.F(code == 0 ? "{0} finished." : code == -2 ? "{0} was stopped." : "{0} finished with code {1} — see the output.", L.T(t.Name), code));
         }
     }
 }

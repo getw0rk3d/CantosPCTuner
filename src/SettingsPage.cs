@@ -1,0 +1,316 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace PCTuner
+{
+    // Settings → saved per PC (Settings.cs). Every change is saved straight away.
+    class SettingsPage : Page
+    {
+        readonly FlowLayoutPanel flow;
+        readonly List<Control> sections = new List<Control>();
+        readonly List<Label> wraps = new List<Label>();
+        readonly CheckBox weeklyOn, wClean, wApps, wCheck, restoreFirst, remember, checkUpdates;
+        readonly ComboBox day, hour;
+        readonly Label weeklyNote, weeklyLast, themeNote;
+        readonly RadioButton tAuto, tLight, tDark, lAuto, lEn, lEs;
+        readonly Button restartBtn;
+        bool loading;
+
+        public SettingsPage() : base("Settings", "How Cantos PC Tuner works on this PC. Changes are saved straight away.")
+        {
+            flow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Theme.Bg, Padding = new Padding(0, 0, Ui.S(10), Ui.S(10)) };
+            Body.Controls.Add(flow);
+            Ui.DarkScroll(flow);
+
+            // ---- Weekly maintenance ----
+            var w = Section("Weekly maintenance", "Runs on its own once a week, as a Windows scheduled task. If the PC is off then, it runs the next time it's on. Every run is listed in History.");
+            weeklyOn = Check(w, "Run weekly maintenance", null);
+            var when = Row(w);
+            when.Controls.Add(Word("Every"));
+            day = Ui.Combo(140);
+            foreach (DayOfWeek d in Enum.GetValues(typeof(DayOfWeek))) day.Items.Add(L.Day(d));
+            when.Controls.Add(day);
+            when.Controls.Add(Word("at"));
+            hour = Ui.Combo(120);
+            for (int h = 0; h < 24; h++) hour.Items.Add(DateTime.Today.AddHours(h).ToString("t", L.Culture));
+            when.Controls.Add(hour);
+            var what = Ui.Lbl("What it does", Theme.Bold, Theme.Text);
+            what.Margin = new Padding(0, Ui.S(12), 0, 0);
+            w.Controls.Add(what);
+            wClean = Check(w, "Clean junk", "What's ticked on the Cleaner page. It never empties the Recycle Bin.");
+            wApps = Check(w, "Update apps", "Through winget, like Programs → App updates. Apps that are open may not update. Makes a restore point first if that's on under Safety.");
+            wCheck = Check(w, "Check the PC's health", "Runs the full scan. A Windows notification appears only when something needs you: a serious problem, or the health score dropping by 10 or more.");
+            weeklyNote = Wrap("", Theme.Base, Theme.Text, 12, 0);
+            weeklyLast = Wrap("", Theme.Base, Theme.Muted, 2, 0);
+            w.Controls.Add(weeklyNote); w.Controls.Add(weeklyLast);
+
+            weeklyOn.CheckedChanged += async (s, e) => { if (!loading) await Run(weeklyOn.Checked ? "Turning on weekly maintenance…" : "Turning off weekly maintenance…", SetWeekly); };
+            day.SelectedIndexChanged += async (s, e) => { if (!loading) { Settings.WeeklyDay = (DayOfWeek)day.SelectedIndex; await Reschedule(); } };
+            hour.SelectedIndexChanged += async (s, e) => { if (!loading) { Settings.WeeklyHour = hour.SelectedIndex; await Reschedule(); } };
+            wClean.CheckedChanged += (s, e) => { if (!loading) { Settings.WeeklyClean = wClean.Checked; Saved(); } };
+            wApps.CheckedChanged += (s, e) => { if (!loading) { Settings.WeeklyApps = wApps.Checked; Saved(); } };
+            wCheck.CheckedChanged += (s, e) => { if (!loading) { Settings.WeeklyCheck = wCheck.Checked; Saved(); } };
+            Guard(weeklyOn); Guard(day); Guard(hour);
+
+            // ---- Look ----
+            var look = Section("Look", null);
+            var themes = Row(look);
+            tAuto = Radio(themes, Theme.WindowsLight() ? "Follow Windows (light now)" : "Follow Windows (dark now)");
+            tLight = Radio(themes, "Light");
+            tDark = Radio(themes, "Dark");
+            var lang = Ui.Lbl("Language", Theme.Bold, Theme.Text);
+            lang.Margin = new Padding(0, Ui.S(12), 0, 0);
+            look.Controls.Add(lang);
+            var langs = Row(look);
+            lAuto = Radio(langs, L.WindowsSpanish ? "Same as Windows (Spanish now)" : "Same as Windows (English now)");
+            lEn = Radio(langs, ""); lEn.Text = "English";      // each language in its own words
+            lEs = Radio(langs, ""); lEs.Text = "Español";
+            foreach (var r in new[] { lAuto, lEn, lEs }) r.CheckedChanged += (s, e) => { var rb = (RadioButton)s; if (!loading && rb.Checked) SetLanguage(); };
+            themeNote = Wrap("", Theme.Base, Theme.Muted, 4, 0);
+            look.Controls.Add(themeNote);
+            restartBtn = Ui.Btn("Restart Cantos PC Tuner now", (s, e) => Main.Restart());
+            restartBtn.Margin = new Padding(0, Ui.S(8), 0, 0);
+            restartBtn.Visible = false;
+            look.Controls.Add(restartBtn);
+            foreach (var r in new[] { tAuto, tLight, tDark }) r.CheckedChanged += (s, e) => { var rb = (RadioButton)s; if (!loading && rb.Checked) SetTheme(); };
+
+            // ---- Safety ----
+            var safe = Section("Safety", null);
+            restoreFirst = Check(safe, "Make a restore point before big changes",
+                L.T("Before uninstalling programs, removing Windows apps or old drivers, installing drivers from a folder, applying tidy-ups, resetting the network and weekly app updates. Changes in a row share one restore point (a new one at most every 30 minutes). It can take a minute.") +
+                (Util.IsAdmin ? "" : " " + L.T("It only works when Cantos PC Tuner runs as administrator.")));
+            restoreFirst.CheckedChanged += (s, e) => { if (!loading) { Settings.RestorePointFirst = restoreFirst.Checked; Saved(); } };
+
+            // ---- Your choices ----
+            var ch = Section("Your choices", null);
+            remember = Check(ch, "Remember my choices",
+                "Keeps what you tick on the Cleaner page, the Tune up steps and the Windows apps you chose to keep. Tune up, Clean now and weekly maintenance then clean what's ticked on the Cleaner page.");
+            remember.CheckedChanged += (s, e) =>
+            {
+                if (loading) return;
+                Settings.RememberChoices = remember.Checked;
+                SetStatus(remember.Checked ? "Saved. Your ticks are remembered from now on." : "Saved. Your ticks won't be remembered, and the recommended ones are used.");
+            };
+            var forget = Ui.Btn("Forget my choices", (s, e) => Forget());
+            forget.Margin = new Padding(Ui.S(20), Ui.S(8), 0, 0);
+            ch.Controls.Add(forget);
+
+            // ---- Updates ----
+            var up = Section("Updates", null);
+            checkUpdates = Check(up, "Check for a new version when Cantos PC Tuner opens",
+                "It only asks GitHub which version is the newest; nothing about your PC is sent. When there's a new one, an Update button appears at the bottom left.");
+            checkUpdates.CheckedChanged += (s, e) => { if (!loading) { Settings.CheckUpdates = checkUpdates.Checked; Saved(); } };
+            var now = Ui.Btn("Check now", async (s, e) => await Main.CheckForUpdates());
+            now.Margin = new Padding(Ui.S(20), Ui.S(8), 0, 0);
+            up.Controls.Add(now);
+
+            // ---- Data + about ----
+            var data = Section("This PC's data", L.F("Settings, History, the backups that Undo uses and the action log are kept on this PC in {0}. Nothing is sent anywhere.", Util.AppDir));
+            var dr = Row(data);
+            dr.Controls.Add(Ui.Btn("Open the folder", (s, e) => { try { Directory.CreateDirectory(Util.AppDir); } catch { } Util.Open(Util.AppDir); }));
+            dr.Controls.Add(Ui.Btn("Show the welcome note again", (s, e) => Main.ShowWelcome()));
+
+            var about = Section("About", L.F("Cantos PC Tuner {0}. Free and open source under the MIT license.", Updater.CurrentText));
+            var links = Row(about);
+            Link(links, "Website and source code", "https://github.com/" + Updater.Repo);
+            Link(links, "Privacy", "https://github.com/" + Updater.Repo + "#privacy");
+            Link(links, "Code signing policy", "https://github.com/" + Updater.Repo + "#code-signing-policy");
+            Link(links, "Removing it", "https://github.com/" + Updater.Repo + "#removing-it");
+
+            flow.Resize += (s, e) => Relayout();
+        }
+
+        protected override void OnFirstShow() { Relayout(); LoadValues(); }
+        protected override void OnShowAgain() { if (!Busy) LoadValues(); }
+
+        // ---- Values ----
+
+        void LoadValues()
+        {
+            Settings.Reload();
+            loading = true;
+            day.SelectedIndex = (int)Settings.WeeklyDay;
+            hour.SelectedIndex = Settings.WeeklyHour;
+            wClean.Checked = Settings.WeeklyClean; wApps.Checked = Settings.WeeklyApps; wCheck.Checked = Settings.WeeklyCheck;
+            string mode = Settings.ThemeMode;
+            tAuto.Checked = mode == "auto"; tLight.Checked = mode == "light"; tDark.Checked = mode == "dark";
+            string lm = Settings.Language;
+            lAuto.Checked = lm == "auto"; lEn.Checked = lm == "en"; lEs.Checked = lm == "es";
+            restoreFirst.Checked = Settings.RestorePointFirst;
+            remember.Checked = Settings.RememberChoices;
+            checkUpdates.Checked = Settings.CheckUpdates;
+            loading = false;
+            ThemeNote();
+            WeeklyText(null);
+            var t = Run("Reading weekly maintenance…", async () =>
+            {
+                bool on = await Task.Run(() => AutoClean.IsOn());
+                loading = true; weeklyOn.Checked = on; loading = false;
+                WeeklyText(on);
+                SetStatus("");
+            });
+        }
+
+        void Saved() { WeeklyText(weeklyOn.Checked); SetStatus("Saved."); }
+
+        void WeeklyText(bool? on)
+        {
+            weeklyNote.Text = on == null ? "" : on.Value
+                ? L.F("On: {0}.", AutoClean.When()) + " " + AutoClean.Doing()
+                : L.T("Off. Tick \"Run weekly maintenance\" to turn it on.");
+            weeklyNote.ForeColor = on == true && !(Settings.WeeklyClean || Settings.WeeklyApps || Settings.WeeklyCheck) ? Theme.Warn : Theme.Text;
+            var last = Settings.Time("weeklyLastRun");
+            weeklyLast.Text = last.HasValue ? L.F("Last run: {0}, {1}.", last.Value.ToString("ddd d MMM", L.Culture), last.Value.ToString("t", L.Culture)) + " " + Settings.Get("weeklyLastSummary", "") : L.T("It hasn't run on this PC yet.");
+        }
+
+        async Task SetWeekly()
+        {
+            bool want = weeklyOn.Checked;
+            string err = await Task.Run(() => want ? AutoClean.Enable() : AutoClean.Disable());
+            if (err != null)
+            {
+                loading = true; weeklyOn.Checked = !want; loading = false;
+                Tell(L.F("Couldn't change weekly maintenance:\n\n{0}", err));
+            }
+            WeeklyText(weeklyOn.Checked);
+            if (err == null) SetStatus(want ? "Weekly maintenance is on." : "Weekly maintenance is off.");
+        }
+
+        // A new day or hour: the scheduled task moves too (when it's on).
+        async Task Reschedule()
+        {
+            if (!weeklyOn.Checked) { Saved(); return; }
+            await Run("Moving weekly maintenance…", async () =>
+            {
+                string err = await Task.Run(() => AutoClean.Enable());
+                if (err != null) Tell(L.F("Couldn't move weekly maintenance:\n\n{0}", err));
+                WeeklyText(true);
+                if (err == null) SetStatus(L.F("Saved. Weekly maintenance runs {0}.", AutoClean.When()));
+            });
+        }
+
+        void SetTheme()
+        {
+            Settings.ThemeMode = tLight.Checked ? "light" : tDark.Checked ? "dark" : "auto";
+            ThemeNote();
+            SetStatus("Saved.");
+        }
+
+        void SetLanguage()
+        {
+            Settings.Language = lEn.Checked ? "en" : lEs.Checked ? "es" : "auto";
+            ThemeNote();
+            SetStatus("Saved.");
+        }
+
+        // The look and the language change the next time the program opens: say so, and offer to restart now.
+        void ThemeNote()
+        {
+            string mode = Settings.ThemeMode;
+            bool wantLight = mode == "light" || (mode == "auto" && Theme.WindowsLight());
+            bool themeForced = Environment.GetEnvironmentVariable("CANTOSPCTUNER_THEME") != null;
+            bool themeDiffers = wantLight != Theme.Light && !themeForced;
+            string lm = Settings.Language;
+            bool wantEs = lm == "es" || (lm == "auto" && L.WindowsSpanish);
+            string forcedLang = Environment.GetEnvironmentVariable("CANTOSPCTUNER_LANG");
+            bool langForced = forcedLang == "en" || forcedLang == "es";
+            bool langDiffers = wantEs != L.Es && !langForced;
+            var notes = new List<string>();
+            if (themeForced) notes.Add(L.T("CANTOSPCTUNER_THEME is set, so it decides the look for now."));
+            if (langForced) notes.Add(L.T("CANTOSPCTUNER_LANG is set, so it decides the language for now."));
+            if (themeDiffers && langDiffers) notes.Add(L.T("The new look and language show the next time Cantos PC Tuner opens."));
+            else if (themeDiffers) notes.Add(L.T("The new look shows the next time Cantos PC Tuner opens."));
+            else if (langDiffers) notes.Add(wantEs ? "El español se verá la próxima vez que abras Cantos PC Tuner." : "English shows the next time Cantos PC Tuner opens.");
+            themeNote.Text = string.Join("\n", notes);
+            themeNote.Visible = themeNote.Text.Length > 0;
+            restartBtn.Visible = themeDiffers || langDiffers;
+        }
+
+        // Test aid (--snapshot): shows the bottom of the page.
+        public void ScrollToEnd() { flow.AutoScrollPosition = new Point(0, flow.DisplayRectangle.Height); }
+
+        void Forget()
+        {
+            if (!Ask("Forget your choices?\n\nThe Cleaner, the Tune up steps and \"Tick recommended\" for Windows apps go back to the recommended choices.")) return;
+            Settings.ForgetChoices();
+            if (Main.State.Targets != null) foreach (var t in Main.State.Targets) t.Checked = t.DefaultOn && !t.Blocked;
+            SetStatus("Forgotten. Everything is back to the recommended choices.");
+        }
+
+        // ---- Building blocks ----
+
+        FlowLayoutPanel Section(string title, string sub)
+        {
+            var p = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = Theme.Panel, Padding = new Padding(Ui.S(18), Ui.S(14), Ui.S(18), Ui.S(16)), Margin = new Padding(0, 0, 0, Ui.S(12))
+            };
+            p.Controls.Add(Ui.Lbl(title, Theme.Head, Theme.Text));
+            if (sub != null) p.Controls.Add(Wrap(sub, Theme.Base, Theme.Muted, 4, 2));
+            sections.Add(p);
+            flow.Controls.Add(p);
+            return p;
+        }
+
+        Label Wrap(string text, Font f, Color c, int top, int bottom, int left = 0)
+        {
+            var l = Ui.Lbl(text, f, c);
+            l.Margin = new Padding(Ui.S(left), Ui.S(top), 0, Ui.S(bottom));
+            wraps.Add(l);
+            return l;
+        }
+
+        static Label Word(string text)
+        {
+            var l = Ui.Lbl(text, Theme.Sub, Theme.Text);
+            l.Margin = new Padding(0, Ui.S(6), Ui.S(8), 0);
+            return l;
+        }
+
+        CheckBox Check(Control parent, string text, string desc)
+        {
+            var c = Ui.Chk(text);
+            c.BackColor = Theme.Panel; c.Font = Theme.Bold; c.Margin = new Padding(0, Ui.S(10), 0, 0);
+            parent.Controls.Add(c);
+            if (desc != null) parent.Controls.Add(Wrap(desc, Theme.Base, Theme.Muted, 0, 0, 20));
+            return c;
+        }
+
+        static FlowLayoutPanel Row(Control parent)
+        {
+            var r = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = true, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Theme.Panel, Margin = new Padding(0, Ui.S(8), 0, 0) };
+            parent.Controls.Add(r);
+            return r;
+        }
+
+        static RadioButton Radio(Control parent, string text)
+        {
+            var r = new RadioButton { Text = L.T(text), UseMnemonic = false, AutoSize = true, Font = Theme.Base, ForeColor = Theme.Text, BackColor = Theme.Panel, Margin = new Padding(0, Ui.S(4), Ui.S(18), 0) };
+            parent.Controls.Add(r);
+            return r;
+        }
+
+        static void Link(Control parent, string text, string url)
+        {
+            var l = new LinkLabel { Text = L.T(text), AutoSize = true, Font = Theme.Base, LinkColor = Theme.Accent, ActiveLinkColor = Theme.AccentHover, VisitedLinkColor = Theme.Accent, BackColor = Theme.Panel, Margin = new Padding(0, Ui.S(4), Ui.S(18), 0) };
+            l.LinkClicked += (s, e) => Util.Open(url);
+            parent.Controls.Add(l);
+        }
+
+        // Sections are as wide as the page allows (up to a readable width); long text wraps inside them.
+        void Relayout()
+        {
+            int w = Math.Max(Ui.S(480), Math.Min(Ui.S(900), flow.ClientSize.Width - Ui.S(14)));
+            flow.SuspendLayout();
+            foreach (var s in sections) { s.MinimumSize = new Size(w, 0); s.MaximumSize = new Size(w, 0); }
+            foreach (var l in wraps) l.MaximumSize = new Size(Math.Max(Ui.S(200), w - Ui.S(40) - l.Margin.Left), 0);
+            flow.ResumeLayout();
+        }
+    }
+}
