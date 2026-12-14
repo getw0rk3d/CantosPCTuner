@@ -136,7 +136,7 @@ namespace PCTuner
             l.Add(new Tweak
             {
                 Id = "hibernate", Group = S, Name = "Turn off hibernation", Admin = true, After = "",
-                Desc = L.F("Deletes the hibernation file ({0}). Also turns off Fast Startup. Leave it on for laptops you put into hibernation.", HiberSize()),
+                Desc = L.F("Deletes the hibernation file ({0}). Also turns off Fast Startup and hybrid sleep. Leave it on for laptops you put into hibernation, and on PCs that use hybrid sleep: it keeps your open work if the power goes out while the PC sleeps.", HiberSize()),
                 ReadCustom = HibernationOff,
                 ApplyCustom = on => { var r = Util.Run(Util.Sys("powercfg.exe"), on ? "/hibernate off" : "/hibernate on", 30000); return r.Code == 0 ? null : (r.Out + r.Err).Trim(); },
             });
@@ -241,6 +241,41 @@ namespace PCTuner
         {
             { "widgets", "You can still hide them yourself: Settings → Personalization → Taskbar → Widgets." },
         };
+
+        // ---- What uses the hibernation file ----
+        [System.Runtime.InteropServices.DllImport("powrprof.dll")]
+        static extern uint PowerGetActiveScheme(IntPtr root, out IntPtr scheme);
+        [System.Runtime.InteropServices.DllImport("powrprof.dll")]
+        static extern uint PowerReadACValueIndex(IntPtr root, ref Guid scheme, ref Guid sub, ref Guid setting, out uint value);
+        [System.Runtime.InteropServices.DllImport("powrprof.dll")]
+        static extern uint PowerReadDCValueIndex(IntPtr root, ref Guid scheme, ref Guid sub, ref Guid setting, out uint value);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        static extern IntPtr LocalFree(IntPtr mem);
+
+        // Hybrid sleep: when the PC sleeps, Windows also saves memory to the hibernation file, so a power cut loses nothing.
+        // Most desktops have it on. Read from the active power plan (plugged in or on battery).
+        public static bool HybridSleep()
+        {
+            IntPtr p;
+            if (PowerGetActiveScheme(IntPtr.Zero, out p) != 0) return false;
+            try
+            {
+                var scheme = (Guid)System.Runtime.InteropServices.Marshal.PtrToStructure(p, typeof(Guid));
+                var sub = new Guid("238c9fa8-0aad-41ed-83f4-97be242c8f20");       // sleep
+                var setting = new Guid("94ac6d29-73ce-41a6-809f-6363ba21b47e");   // hybrid sleep
+                uint ac, dc;
+                bool on = PowerReadACValueIndex(IntPtr.Zero, ref scheme, ref sub, ref setting, out ac) == 0 && ac != 0;
+                if (!on && System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline) on = PowerReadDCValueIndex(IntPtr.Zero, ref scheme, ref sub, ref setting, out dc) == 0 && dc != 0;
+                return on;
+            }
+            finally { LocalFree(p); }
+        }
+
+        public static bool FastStartup()
+        {
+            object v = Util.RegVal(RegistryHive.LocalMachine, RegistryView.Registry64, @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled");
+            return v is int && (int)v == 1;
+        }
 
         static string Apply(Tweak t, bool on)
         {

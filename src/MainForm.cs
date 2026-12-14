@@ -26,7 +26,7 @@ namespace PCTuner
 
         public MainForm()
         {
-            using (var g = CreateGraphics()) Ui.Scale = g.DpiX / 96f;
+            using (var g = CreateGraphics()) Dpi.Init((int)Math.Round(g.DpiX));
             Text = "Cantos PC Tuner" + (Util.IsAdmin ? "" : "  —  " + L.T("limited mode (not running as administrator)"));
             BackColor = Theme.Bg; ForeColor = Theme.Text; Font = Theme.Base;
             Theme.TitleBar(this);

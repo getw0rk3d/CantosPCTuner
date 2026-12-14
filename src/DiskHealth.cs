@@ -119,11 +119,34 @@ namespace PCTuner
                  : L.F("{0} ({1} years)", Util.Plural(h, "hour", "hours"), (h / 24.0 / 365).ToString("0.0", L.Culture));
         }
 
+        public static List<DiskInfo> LastRead;   // the scan's read, for the weekly check's comparison
+
+        // What changed since the last weekly check that's worth a notification: the drive's own health verdict
+        // got worse, wear jumped (3% or more in a week is far beyond normal use), or new errors it couldn't fix.
+        public static List<string> Changes(List<DiskInfo> disks, List<DiskPoint> points, IDictionary<string, string> lastHealth, DateTime today)
+        {
+            var l = new List<string>();
+            foreach (var d in disks)
+            {
+                string was;
+                if (lastHealth != null && lastHealth.TryGetValue(d.Key, out was) && was == "Healthy" && (d.Health == "Warning" || d.Health == "Unhealthy"))
+                    l.Add(L.F("{0}'s health changed to {1}: back up your files", d.Name, L.T(d.Health)));
+                var prev = points.Where(p => p.Key == d.Key && p.Day <= today.Date.AddDays(-5)).OrderByDescending(p => p.Day).FirstOrDefault();
+                if (prev == null) continue;
+                if (d.Wear.HasValue && prev.Wear.HasValue && d.Wear.Value - prev.Wear.Value >= 3)
+                    l.Add(L.F("{0} wore {1}% in a week", d.Name, d.Wear.Value - prev.Wear.Value));
+                if (prev.Errors.HasValue && d.Uncorrected > prev.Errors.Value)
+                    l.Add(L.F("{0} reported {1} new errors it couldn't fix: back up your files", d.Name, d.Uncorrected - prev.Errors.Value));
+            }
+            return l;
+        }
+
         // Findings for the Overview, from one read (saved to the history when the counters are there).
         public static List<Finding> Check()
         {
             var f = new List<Finding>();
             var disks = Read();
+            LastRead = disks;
             Record(disks, DateTime.Today);
             foreach (var d in disks)
             {

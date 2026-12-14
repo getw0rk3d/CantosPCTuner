@@ -24,6 +24,7 @@ namespace PCTuner
             Act(bar0, "Turn on", () => Toggle(true), false, "Turning on…");
             Act(bar0, "Delete entry", Delete, false, "Deleting…");
             Act(bar0, "Refresh", Reload, false, "Reading start-up apps…");
+            bar0.Controls.Add(Ui.Btn("Start-up times", (s, e) => BootHistoryDialog.Open(this)));
             bar0.Controls.Add(Ui.Btn("Open file location", (s, e) =>
             {
                 var i = Ui.Selected<StartupItem>(grid).FirstOrDefault();
@@ -39,6 +40,7 @@ namespace PCTuner
             Ui.Col(grid, "Publisher", 18);
             Ui.Tr(Ui.Col(grid, "Starts from", 16));
             Ui.Col(grid, "Command", 50);
+            Lookup.Attach(grid, 2, 5, null, 3);
             var hint = Ui.Hint("Turning an app off works like Task Manager's Startup tab and can be undone. Keep antivirus, audio and touchpad tools, and anything you want running as soon as you sign in.");
             Ui.Layout(p0, grid, bar0, hint);
             tabs.Add("Start-up apps", p0);

@@ -100,6 +100,8 @@ namespace PCTuner
                     case "startup-task": err = UndoStartupTask(e.UndoData); break;
                     case "service": err = Background.UndoService(e.UndoData); break;
                     case "ctx": err = Background.UndoCtx(e.UndoData); break;
+                    case "wu-pause": err = WinUpdate.Restore(e.UndoData); break;
+                    case "dns": err = Dns.Restore(e.UndoData); break;
                     case "recycle": Util.Open("shell:RecycleBinFolder"); return "OPENED";
                     default: err = "Unknown kind of change."; break;
                 }

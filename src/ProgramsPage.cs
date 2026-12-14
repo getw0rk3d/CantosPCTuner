@@ -17,7 +17,7 @@ namespace PCTuner
         readonly DataGridView gInst, gUpd, gApps;
         readonly TextBox search;
         readonly ConsoleBox cUpd, cApps;
-        readonly CheckBox showSys;
+        readonly CheckBox showSys, recent;
         List<InstalledProgram> programs = new List<InstalledProgram>();
         List<AppUpdate> updates;
         List<StoreApp> apps;
@@ -37,6 +37,9 @@ namespace PCTuner
             Act(barI, "Uninstall ticked", UninstallTicked, false, "Uninstalling…");
             Act(barI, "Force remove", ForceRemove, false, "Force removing…");
             Act(barI, "Refresh", LoadInst, false, "Reading installed programs…");
+            recent = Ui.Chk("Installed in the last 30 days");
+            recent.CheckedChanged += (s, e) => FillInst();
+            barI.Controls.Add(recent);
             barI.Controls.Add(Ui.Btn("Open install folder", (s, e) =>
             {
                 var p = Ui.Selected<InstalledProgram>(gInst).FirstOrDefault();
@@ -46,13 +49,23 @@ namespace PCTuner
             gInst = Ui.Grid();
             gInst.MultiSelect = false;
             Ui.CheckCol(gInst);
-            Ui.Col(gInst, "Name", 36);
-            Ui.Col(gInst, "Publisher", 22);
-            Ui.Col(gInst, "Version", 14);
-            var sz = Ui.Col(gInst, "Size", 9); sz.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
-            Ui.Col(gInst, "Installed", 10, "yyyy-MM-dd");
-            Ui.Tr(Ui.Col(gInst, "Type", 10));
+            Ui.Col(gInst, "Name", 32);
+            Ui.Col(gInst, "Publisher", 21);
+            Ui.Col(gInst, "Version", 13);
+            var sz = Ui.Col(gInst, "Size", 10); sz.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+            Ui.Col(gInst, "Installed", 11, "yyyy-MM-dd");
+            Ui.Tr(Ui.Col(gInst, "Type", 13));
+            Lookup.Attach(gInst, r => { var p = r.Tag as InstalledProgram; return p == null ? null : new Lookup.Item { Name = p.Name, Path = Programs.ValidLocation(p.InstallLocation), Hint = Lookup.Clean(p.Publisher) }; });
             gInst.CellDoubleClick += async (s, e) => { if (e.RowIndex >= 0 && e.ColumnIndex > 0) await Run("Uninstalling…", Uninstall); };
+            gInst.SelectionChanged += (s, e) =>
+            {
+                if (Busy) return;
+                var p = Ui.Selected<InstalledProgram>(gInst).FirstOrDefault();
+                if (p == null) return;
+                var with = Programs.Together(p, programs);
+                SetStatus(with.Count == 0 ? (p.KeyTime.HasValue ? L.F("{0}: installed or last updated {1}.", p.Name, p.KeyTime.Value.ToString("g", L.Culture)) : "")
+                    : L.F("Installed together with {0}. Installers sometimes add extra programs: remove any you didn't choose.", string.Join(", ", with.Take(5).Select(o => o.Name))));
+            };
             Ui.Layout(pInst, gInst, barI);
             tabs.Add("Installed programs", pInst);
 
@@ -62,12 +75,15 @@ namespace PCTuner
             Act(barU, "Check for updates", LoadUpdates, false, "Checking for app updates…");
             Act(barU, "Update selected", () => UpdateApps(false), true, "Updating apps…");
             Act(barU, "Update all", () => UpdateApps(true), false, "Updating apps…");
+            barU.Controls.Add(Ui.Btn("Skip this version", (s, e) => SkipVersions()));
             gUpd = Ui.Grid();
             Ui.CheckCol(gUpd);
-            Ui.Col(gUpd, "App", 36);
-            Ui.Col(gUpd, "Package id", 30);
-            Ui.Col(gUpd, "You have", 14);
-            Ui.Col(gUpd, "Newest", 14);
+            Ui.Col(gUpd, "App", 28);
+            Ui.Col(gUpd, "Package id", 24);
+            Ui.Col(gUpd, "You have", 12);
+            Ui.Col(gUpd, "Newest", 12);
+            Ui.Col(gUpd, "Note", 34);   // already in the right language
+            Lookup.Attach(gUpd, 1, -1, null);
             cUpd = new ConsoleBox(170);
             Ui.Layout(pUpd, gUpd, barU, cUpd);
             tabs.Add("App updates", pUpd);
@@ -92,6 +108,7 @@ namespace PCTuner
             Ui.Col(gApps, "Advice", 40);
             Ui.Col(gApps, "Package", 28);
             Ui.Col(gApps, "Version", 12);
+            Lookup.Attach(gApps, 1, -1, L.T("Windows app"));
             cApps = new ConsoleBox(150);
             Ui.Layout(pApps, gApps, barA, cApps);
             tabs.Add("Windows apps", pApps);
@@ -128,7 +145,10 @@ namespace PCTuner
             string q = search.Text.Trim();
             var ticked = new HashSet<InstalledProgram>(Ui.Checked<InstalledProgram>(gInst, 0));   // ticks survive a search
             gInst.Rows.Clear();
-            foreach (var p in programs.Where(p => q.Length == 0 || p.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 || p.Publisher.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0))
+            var shown = programs.Where(p => q.Length == 0 || p.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 || p.Publisher.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0);
+            if (recent.Checked)
+                shown = shown.Where(p => (p.KeyTime ?? p.Installed ?? DateTime.MinValue) > DateTime.Now.AddDays(-30)).OrderByDescending(p => p.KeyTime ?? p.Installed);
+            foreach (var p in shown)
             {
                 int i = gInst.Rows.Add(ticked.Contains(p), p.Name, p.Publisher, p.Version, new Sz(p.SizeBytes), p.Installed.HasValue ? (object)p.Installed.Value : null, p.Kind);
                 gInst.Rows[i].Tag = p;
@@ -281,7 +301,8 @@ namespace PCTuner
             updates = await Task.Run(() => Winget.ListUpdates());
             Main.State.Updates = updates;
             FillUpd();
-            SetStatus(updates.Count == 0 ? "All apps are up to date." : L.F("{0} an update. Tick the ones you want, or Update all.", Util.Plural(updates.Count, "app has", "apps have")));
+            string left = Winget.LastSkipped.Count == 0 ? "" : " " + L.F("{0} left out: they update themselves or are already up to date (greyed, at the bottom).", Util.Plural(Winget.LastSkipped.Count, "app", "apps"));
+            SetStatus((updates.Count == 0 ? L.T("All apps are up to date.") : L.F("{0} an update. Tick the ones you want, or Update all.", Util.Plural(updates.Count, "app has", "apps have"))) + left);
         }
 
         void FillUpd()
@@ -289,10 +310,30 @@ namespace PCTuner
             gUpd.Rows.Clear();
             foreach (var u in updates)
             {
-                int i = gUpd.Rows.Add(true, u.Name, u.Id, u.Version, u.Available);
+                int i = gUpd.Rows.Add(true, u.Name, u.Id, u.Version, u.Available, "");
                 gUpd.Rows[i].Tag = u;
                 if (!Winget.ValidId(u.Id)) { gUpd.Rows[i].Cells[0].Value = false; gUpd.Rows[i].Cells[0].ReadOnly = true; gUpd.Rows[i].DefaultCellStyle.ForeColor = Theme.Muted; }
             }
+            // Left out of the count, unticked; you can still tick one to try.
+            foreach (var u in Winget.LastSkipped)
+            {
+                int i = gUpd.Rows.Add(false, u.Name, u.Id, u.Version, u.Available, u.Skip);
+                gUpd.Rows[i].Tag = u;
+                gUpd.Rows[i].DefaultCellStyle.ForeColor = Theme.Muted;
+                if (!Winget.ValidId(u.Id)) gUpd.Rows[i].Cells[0].ReadOnly = true;
+            }
+        }
+
+        void SkipVersions()
+        {
+            var sel = Ui.Selected<AppUpdate>(gUpd).Where(u => u.Skip == null).ToList();
+            if (sel.Count == 0) { SetStatus("Select an update in the list first (click its row)."); return; }
+            foreach (var u in sel) Winget.SkipVersion(u);
+            updates = updates.Where(u => !sel.Contains(u)).ToList();
+            foreach (var u in sel) { u.Skip = L.T("You skipped this version"); u.SkipKind = "user"; Winget.LastSkipped.Add(u); }
+            Main.State.Updates = updates;
+            FillUpd();
+            SetStatus(L.F("Skipped {0}. It shows again when a newer version comes out.", string.Join(", ", sel.Select(u => u.Name + " " + u.Available))));
         }
 
         async Task UpdateApps(bool all)
@@ -300,7 +341,7 @@ namespace PCTuner
             gUpd.EndEdit();
             if (updates == null) await LoadUpdates();
             if (updates == null) return;
-            var list = (all ? updates : Ui.Checked<AppUpdate>(gUpd, 0)).Where(u => Winget.ValidId(u.Id)).ToList();
+            var list = (all ? updates : Ui.Checked<AppUpdate>(gUpd, 0)).Where(u => Winget.ValidId(u.Id)).ToList();   // Update all leaves out the greyed ones
             if (list.Count == 0) { SetStatus("Nothing to update."); return; }
             if (!Ask(L.F("Update {0}?\n\nClose them first — an app that's running may fail to update. Installers run silently; this can take a while.", Util.Plural(list.Count, "app", "apps")))) return;
             int ok = 0, n = 0;
@@ -310,8 +351,11 @@ namespace PCTuner
                 SetStatus(L.F("Updating {0} ({1} of {2})…", u.Name, n, list.Count));
                 cUpd.Line("── " + u.Name + ": " + u.Version + " → " + u.Available);
                 var uu = u;
-                int code = await Task.Run(() => Util.RunStream("winget.exe", Winget.UpgradeArgs(uu), new UTF8Encoding(false), (l, prog) => cUpd.Line(l, prog), CancellationToken.None));
+                var one = new StringBuilder();
+                int code = await Task.Run(() => Util.RunStream("winget.exe", Winget.UpgradeArgs(uu), new UTF8Encoding(false), (l, prog) => { if (!prog) lock (one) one.AppendLine(l); cUpd.Line(l, prog); }, CancellationToken.None));
                 cUpd.Line(code == 0 ? "✓ Done" : L.F("✗ Finished with code {0}", code));
+                string why = Winget.NoteResult(uu, code, one.ToString());
+                if (why != null) cUpd.Line("  " + why);
                 if (code == 0) ok++;
                 Util.Log("winget upgrade " + u.Id + " -> exit " + code);
             }
@@ -398,6 +442,7 @@ namespace PCTuner
             Ui.Col(grid, "Location", 52);
             Ui.Tr(Ui.Col(grid, "Why it was matched", 34));
             var sz = Ui.Col(grid, "Size", 9); sz.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+            Lookup.Attach(grid, r => { string loc = Lookup.Cell(r, 2); return loc == null ? null : new Lookup.Item { Name = loc.TrimEnd('\\').Substring(loc.TrimEnd('\\').LastIndexOf('\\') + 1), Path = Lookup.PathIn(loc) }; });
             foreach (var l in items.OrderBy(x => Order(x.Kind)))
             {
                 int i = grid.Rows.Add(l.Checked, l.Kind, l.Path, l.Why, new Sz(l.Bytes));

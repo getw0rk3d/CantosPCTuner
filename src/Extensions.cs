@@ -19,7 +19,7 @@ namespace PCTuner
 
     // Reads the extensions installed in Chrome, Edge, Brave, Vivaldi and Firefox from their profile files.
     // Read-only: removing one happens in the browser itself (Open in browser).
-    static class Extensions
+    static partial class Extensions
     {
         class Chromium { public string Name, Dir, Exe, Scheme; }
 

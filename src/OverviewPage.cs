@@ -197,6 +197,7 @@ namespace PCTuner
                 return;
             }
             if (fix.StartsWith("url:")) { Util.Open(fix.Substring(4)); return; }
+            if (fix == "boot-history") { BootHistoryDialog.Open(this); return; }
             if (fix.StartsWith("sec:")) { Security.OpenFix(fix.Substring(4)); return; }
             if (fix.StartsWith("tweak:"))
             {

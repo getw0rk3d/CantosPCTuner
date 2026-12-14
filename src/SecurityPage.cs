@@ -12,9 +12,10 @@ namespace PCTuner
     class SecurityPage : Page
     {
         readonly TabStrip tabs;
-        readonly DataGridView gChk, gExt;
+        readonly DataGridView gChk, gExt, gUse;
         List<Finding> checks;
         List<BrowserExt> exts;
+        List<DeviceUse> uses;
 
         public SecurityPage() : base("Security", "Check Windows' protections, old programs with security holes, and the extensions in your browsers")
         {
@@ -73,12 +74,45 @@ namespace PCTuner
             Ui.Tr(Ui.Col(gExt, "Can read", 14));
             Ui.Tr(Ui.Col(gExt, "Status", 8));
             Ui.Col(gExt, "Version", 10);
+            Lookup.Attach(gExt, 1, -1, L.T("browser extension"));
             gExt.CellDoubleClick += async (s, e) => { if (e.RowIndex >= 0) await Run("Opening…", OpenExt); };
             var hint1 = Ui.Hint("Extensions that aren't from the browser's own store, or that another program added, are the ones adware and data thieves use. \"All websites\" means it can read and change every page you visit. Remove one in the browser: select it and press Open in browser.");
             Ui.Layout(p1, gExt, bar1, hint1);
             tabs.Add("Browser extensions", p1);
 
-            tabs.Changed += i => { if (!Busy && i == 1 && exts == null) { var t = Run("Reading browser extensions…", LoadExts); } };
+            // ---- Camera, microphone and location ----
+            var p2 = new Panel { BackColor = Theme.Bg };
+            var bar2 = Ui.Toolbar();
+            Act(bar2, "Refresh", LoadUses, false, "Reading which apps used them…");
+            bar2.Controls.Add(Ui.Btn("Open privacy settings", (s, e) =>
+            {
+                var u = Ui.Selected<DeviceUse>(gUse).FirstOrDefault();
+                Util.Open(Privacy.Settings(u == null ? "webcam" : u.Capability));
+            }, true));
+            bar2.Controls.Add(Ui.Btn("Open file location", (s, e) =>
+            {
+                var u = Ui.Selected<DeviceUse>(gUse).FirstOrDefault();
+                if (u == null || u.Path == null || !System.IO.File.Exists(u.Path)) { SetStatus("Select a desktop program in the list first (Store apps have no file to show)."); return; }
+                Util.ShowInExplorer(u.Path);
+            }));
+            gUse = Ui.Grid();
+            gUse.MultiSelect = false;
+            Ui.Col(gUse, "App", 30);
+            Ui.Tr(Ui.Col(gUse, "Used", 13));
+            var lu = Ui.Tr(Ui.Col(gUse, "Last used", 16)); lu.SortMode = DataGridViewColumnSortMode.NotSortable;
+            Ui.Tr(Ui.Col(gUse, "Allowed", 10));
+            Ui.Col(gUse, "Program file", 40);
+            Lookup.Attach(gUse, 0, 4, null);
+            var hint2 = Ui.Hint("Windows records every app that turns on the camera or microphone or asks where you are. Something you don't recognise, or \"In use now\" when you aren't on a call, is worth a look: block it in the privacy settings.");
+            Ui.Layout(p2, gUse, bar2, hint2);
+            tabs.Add("Camera & microphone", p2);
+
+            tabs.Changed += i =>
+            {
+                if (Busy) return;
+                if (i == 1 && exts == null) { var t = Run("Reading browser extensions…", LoadExts); }
+                if (i == 2 && uses == null) { var t = Run("Reading which apps used them…", LoadUses); }
+            };
         }
 
         public override void ShowTab(int i) { tabs.Select(i); }
@@ -146,6 +180,29 @@ namespace PCTuner
             if (exts.Count == 0) SetStatus("No extensions found in Chrome, Edge, Brave, Vivaldi or Firefox.");
             else SetStatus(L.F("{0} in {1}.", Util.Plural(exts.Count, "extension", "extensions"), Util.Plural(browsers, "browser", "browsers")) + " " +
                            (odd == 0 ? L.T("All of them come from an official store.") : L.F("{0} to check (top of the list).", Util.Plural(odd, "isn't from an official store", "aren't from an official store"))));
+        }
+
+        // ---------- Camera, microphone and location ----------
+
+        async Task LoadUses()
+        {
+            uses = await Task.Run(() => Privacy.List());
+            gUse.Rows.Clear();
+            var now = DateTime.Now;
+            foreach (var u in uses)
+            {
+                int i = gUse.Rows.Add(u.App, u.What, Privacy.When(u, now), u.Allowed == "Deny" ? "No" : "Yes", u.Path ?? L.T("Store app"));
+                var row = gUse.Rows[i];
+                row.Tag = u;
+                if (u.InUse) row.Cells[2].Style.ForeColor = Theme.Warn;
+                if (u.Allowed == "Deny") row.DefaultCellStyle.ForeColor = Theme.Muted;
+                row.Cells[4].ToolTipText = u.Path ?? "";
+            }
+            if (gUse.Rows.Count > 0) gUse.ClearSelection();
+            int live = uses.Count(u => u.InUse), week = uses.Count(u => u.Last.HasValue && u.Last.Value > now.AddDays(-7));
+            SetStatus(uses.Count == 0 ? "No app has used the camera, microphone or location." :
+                (live > 0 ? L.F("{0} right now.", Util.Plural(live, "app is using one", "apps are using one")) + " " : "") +
+                L.F("{0} in the last 7 days.", Util.Plural(week, "use", "uses")));
         }
 
         async Task OpenExt()

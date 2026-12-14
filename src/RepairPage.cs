@@ -15,6 +15,7 @@ namespace PCTuner
         public Encoding Enc;
         public bool Admin, RestorePointFirst;
         public Func<string> Custom;   // runs in-process and returns the text to show (records its own History)
+        public Action<IWin32Window> Dialog;   // opens its own window
     }
 
     class RepairPage : Page
@@ -32,6 +33,7 @@ namespace PCTuner
             {
                 new Tool { Name = "Create a restore point", Desc = "A snapshot of system settings you can roll back to. Always makes a new one.", Custom = () => Fixes.RestorePoint("Repair").Message, Admin = true },
                 new Tool { Name = "Turn on System Restore", Desc = "Switches on restore points for the Windows drive if they're off.", Script = "Enable-ComputerRestore -Drive \"$env:SystemDrive\\\"; 'System Restore is on for ' + $env:SystemDrive", Admin = true },
+                new Tool { Name = "Restore points", Desc = "See the restore points Windows has, delete old ones, or open System Restore to go back to one.", Dialog = RestorePointsDialog.Open, Admin = true },
                 new Tool { Name = "Check Windows files (SFC)", Desc = "Finds and repairs damaged or missing Windows system files. 5–15 minutes.", File = "sfc.exe", Args = "/scannow", Enc = Encoding.Unicode, Admin = true },
                 new Tool { Name = "Repair the Windows image (DISM)", Desc = "Repairs the store SFC fixes files from. Run it if SFC can't fix everything, then run SFC again. Needs internet; 10–20 minutes.", File = "dism.exe", Args = "/Online /Cleanup-Image /RestoreHealth", Admin = true },
                 new Tool { Name = "Clean up old Windows updates", Desc = "Removes replaced update files from the component store (WinSxS). Often frees several GB.", File = "dism.exe", Args = "/Online /Cleanup-Image /StartComponentCleanup", Admin = true },
@@ -40,6 +42,7 @@ namespace PCTuner
                 new Tool { Name = "Fix network problems", Desc = "Resets DNS, the IP address, Winsock and TCP/IP. Fixes most \"connected, no internet\" problems. Restart after.", File = "cmd.exe", Args = "/c ipconfig /flushdns & netsh winsock reset & netsh int ip reset & ipconfig /release & ipconfig /renew", Admin = true, RestorePointFirst = true,
                     Confirm = "Reset the network settings?\n\nThe internet drops for a moment while the address is renewed. Wi-Fi passwords and saved networks stay.\n\nIf this PC uses a fixed (static) IP address or custom DNS servers, write them down: you'll need to set them again.\n\nRestart the PC afterwards to finish.",
                     After = "Restart the PC to finish the network reset." },
+                new Tool { Name = "DNS server", Desc = "Switch to Cloudflare, Google or Quad9 when sites load slowly or fail to open, or back to automatic. History can undo it.", Dialog = DnsDialog.Open, Admin = true },
                 new Tool { Name = "Flush the DNS cache", Desc = "Fixes websites that won't load after a network or DNS change.", File = "ipconfig.exe", Args = "/flushdns" },
                 new Tool { Name = "Turn TRIM on for SSDs", Desc = "Only needed if the Overview says TRIM is off.", File = "fsutil.exe", Args = "behavior set DisableDeleteNotify 0", Admin = true },
                 new Tool { Name = "Check memory (RAM)", Desc = "Windows Memory Diagnostic. Asks to restart and tests RAM before Windows starts.", Launch = "mdsched.exe" },
@@ -65,9 +68,9 @@ namespace PCTuner
             int grow = Ui.Extra(desc.Text, desc.Font, desc.Width, desc.Height);   // long texts (and Spanish) get the room they need
             desc.Height += grow; p.Height += grow;
             desc.Anchor = AnchorStyles.Top | AnchorStyles.Left;
-            var b = t.Launch != null ? Ui.Btn("Open", (s, e) => Util.Open(t.Launch)) : Act(p, "Run", () => RunTool(t), true, L.T(t.Name) + "…");
+            var b = t.Dialog != null ? Ui.Btn("Open", (s, e) => t.Dialog(this)) : t.Launch != null ? Ui.Btn("Open", (s, e) => Util.Open(t.Launch)) : Act(p, "Run", () => RunTool(t), true, L.T(t.Name) + "…");
             b.Location = new Point(Ui.S(14), Ui.S(84) + grow); b.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
-            if (t.Launch != null) p.Controls.Add(b);
+            if (t.Launch != null || t.Dialog != null) p.Controls.Add(b);
             if (t.Admin && !Util.IsAdmin) { var a = Ui.Lbl("needs administrator", Theme.Base, Theme.Warn); a.Location = new Point(Ui.S(110), Ui.S(92) + grow); a.Anchor = AnchorStyles.Left | AnchorStyles.Bottom; p.Controls.Add(a); }
             p.Controls.Add(name); p.Controls.Add(desc);
             return p;

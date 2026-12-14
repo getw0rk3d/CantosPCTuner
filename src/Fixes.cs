@@ -49,8 +49,11 @@ namespace PCTuner
                 n++;
                 status(L.F("Updating {0} ({1} of {2})…", u.Name, n, list.Count));
                 var uu = u;
-                int code = Util.RunStream("winget.exe", Winget.UpgradeArgs(uu), new UTF8Encoding(false), (l, p) => { if (!p) lock (log) log.AppendLine(l); }, CancellationToken.None);
+                var one = new StringBuilder();
+                int code = Util.RunStream("winget.exe", Winget.UpgradeArgs(uu), new UTF8Encoding(false), (l, p) => { if (!p) { one.AppendLine(l); lock (log) log.AppendLine(l); } }, CancellationToken.None);
                 lock (log) log.AppendLine((code == 0 ? "✓ " : "✗ ") + u.Name + ": " + u.Version + " → " + u.Available + (code == 0 ? "" : " (code " + code + ")"));
+                string why = Winget.NoteResult(u, code, one.ToString());
+                if (why != null) lock (log) log.AppendLine("  " + why);
                 if (code == 0) ok++;
                 Util.Log("winget upgrade " + u.Id + " -> exit " + code);
             }

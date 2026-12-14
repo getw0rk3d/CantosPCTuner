@@ -14,9 +14,12 @@ namespace PCTuner
     class DriversPage : Page
     {
         readonly TabStrip tabs;
-        readonly DataGridView gKeys, gDev, gAll, gWu, gPkg, gRt;
+        readonly DataGridView gKeys, gDev, gAll, gWu, gHist, gPkg, gRt;
         readonly ConsoleBox cWu, cPkg, cRt;
-        readonly CheckBox showMs;
+        readonly CheckBox showMs, showDefender;
+        readonly ComboBox pauseFor;
+        readonly Label pauseNote;
+        List<WuHistoryEntry> hist;
         List<DriverInfo> drivers;
         List<WuUpdate> wu;
         List<DriverPackage> pkgs;
@@ -41,7 +44,7 @@ namespace PCTuner
                 if (d == null) { SetStatus("Select a device in the bottom list first."); return; }
                 Util.Open("https://www.bing.com/search?q=" + Uri.EscapeDataString(d.HardwareId + " driver"));
             }));
-            bar0.Controls.Add(Ui.Btn("More driver tools ›", (s, e) => tabs.Select(5)));
+            bar0.Controls.Add(Ui.Btn("More driver tools ›", (s, e) => tabs.Select(6)));
 
             gKeys = Ui.Grid();
             gKeys.MultiSelect = false;
@@ -52,6 +55,7 @@ namespace PCTuner
             Ui.Col(gKeys, "Driver / BIOS", 18);
             Ui.Col(gKeys, "Date", 9, "yyyy-MM-dd");
             Ui.Tr(Ui.Col(gKeys, "What to do", 52));
+            Lookup.Attach(gKeys, 2, -1, L.T("driver"));
             gKeys.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) { var k = gKeys.Rows[e.RowIndex].Tag as KeyComponent; if (k != null && k.Link != null) Util.Open(k.Link); } };
             var keysWrap = new Panel { Dock = DockStyle.Top, Height = Ui.S(290), BackColor = Theme.Bg, Padding = new Padding(0, 0, 0, Ui.S(10)) };
             keysWrap.Controls.Add(gKeys);
@@ -62,6 +66,7 @@ namespace PCTuner
             Ui.Tr(Ui.Col(gDev, "Type", 10));
             Ui.Tr(Ui.Col(gDev, "Problem", 34));
             Ui.Col(gDev, "Hardware ID (search this to find the driver)", 34);
+            Lookup.Attach(gDev, r => string.IsNullOrEmpty(Lookup.Cell(r, 1)) ? null : new Lookup.Item { Name = Lookup.Clean(Lookup.Cell(r, 3)) ?? Lookup.Cell(r, 0), Hint = L.T("driver") });   // the hardware ID finds the right driver
             Ui.Layout(p0, gDev, bar0, keysWrap, devTitle);
             tabs.Add("Overview", p0);
 
@@ -78,6 +83,7 @@ namespace PCTuner
             Ui.Col(gAll, "Version", 13);
             Ui.Col(gAll, "Date", 9, "yyyy-MM-dd");
             Ui.Tr(Ui.Col(gAll, "Note", 34));
+            Lookup.Attach(gAll, 0, -1, L.T("driver"));
             Ui.Layout(p1, gAll, bar1);
             tabs.Add("All drivers", p1);
 
@@ -92,11 +98,40 @@ namespace PCTuner
             Ui.CheckCol(gWu);
             Ui.Col(gWu, "Update", 56);
             Ui.Tr(Ui.Col(gWu, "Kind", 10));
+            Lookup.Attach(gWu, r => { string t = Lookup.Cell(r, 1); var kb = t == null ? null : System.Text.RegularExpressions.Regex.Match(t, @"KB\d{6,8}"); return t == null || r.Cells[0].ReadOnly ? null : new Lookup.Item { Name = kb.Success ? kb.Value : t }; });
             Ui.Col(gWu, "Details", 30);
             var mb = Ui.Col(gWu, "MB", 6); mb.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             cWu = new ConsoleBox(160);
             Ui.Layout(p2, gWu, bar2, cWu);
             tabs.Add("Windows Update", p2);
+
+            // --- Update history: what Windows installed, removing one, pausing ---
+            var p2b = new Panel { BackColor = Theme.Bg };
+            var bar2b = Ui.Toolbar();
+            Act(bar2b, "Refresh", LoadHist, false, "Reading Windows Update's history…");
+            Act(bar2b, "Uninstall selected update", UninstallUpdate, true, "Removing the update (can take several minutes)…");
+            pauseFor = Ui.Combo(110);
+            foreach (var w in new[] { "1 week", "2 weeks", "5 weeks" }) pauseFor.Items.Add(L.T(w));
+            pauseFor.SelectedIndex = 0;
+            bar2b.Controls.Add(pauseFor);
+            Act(bar2b, "Pause updates", PauseUpdates, false, "Pausing updates…");
+            Act(bar2b, "Resume updates", ResumeUpdates, false, "Resuming updates…");
+            bar2b.Controls.Add(Ui.Btn("Open in Settings", (s, e) => Util.Open("ms-settings:windowsupdate-history")));
+            showDefender = Ui.Chk("Show daily Defender updates");
+            showDefender.CheckedChanged += (s, e) => FillHist();
+            bar2b.Controls.Add(showDefender);
+            pauseNote = Ui.Lbl("", Theme.Base, Theme.Muted);
+            pauseNote.Dock = DockStyle.Top; pauseNote.AutoSize = false; pauseNote.Height = Ui.S(24);
+            gHist = Ui.Grid();
+            gHist.MultiSelect = false;
+            Ui.Col(gHist, "Date", 13, "yyyy-MM-dd HH:mm");
+            Ui.Col(gHist, "Update", 52);
+            Ui.Col(gHist, "KB", 10);
+            Ui.Tr(Ui.Col(gHist, "Kind", 13));
+            Ui.Tr(Ui.Col(gHist, "Result", 15));
+            Lookup.Attach(gHist, r => r.Cells[0].Value == null ? null : new Lookup.Item { Name = Lookup.Clean(Lookup.Cell(r, 2)) ?? Lookup.Cell(r, 1) });
+            Ui.Layout(p2b, gHist, bar2b, pauseNote);
+            tabs.Add("Update history", p2b);
 
             // --- Old driver packages ---
             var p3 = new Panel { BackColor = Theme.Bg };
@@ -113,6 +148,7 @@ namespace PCTuner
             var psz = Ui.Col(gPkg, "Size", 8); psz.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             Ui.Col(gPkg, "Package", 8);
             Ui.Tr(Ui.Col(gPkg, "Status", 18));
+            Lookup.Attach(gPkg, 1, -1, L.T("driver"));
             cPkg = new ConsoleBox(130);
             var note3 = Ui.Lbl("Only old versions that no device uses are ticked. Windows refuses to delete a driver that is in use, so this is safe.", Theme.Base, Theme.Muted);
             note3.Dock = DockStyle.Top; note3.AutoSize = false; note3.Height = Ui.S(24);
@@ -136,6 +172,7 @@ namespace PCTuner
             Ui.Col(gRt, "Installed version", 20);
             Ui.Tr(Ui.Col(gRt, "Offline copy", 10));
             Ui.Tr(Ui.Col(gRt, "Why", 38));
+            Lookup.Attach(gRt, 1, -1, null);
             var note4 = Ui.Lbl("No internet? Installers saved next to this program (Offline folder, for example on a flash drive) are used instead.", Theme.Base, Theme.Muted);
             note4.Dock = DockStyle.Top; note4.AutoSize = false; note4.Height = Ui.S(24);
             cRt = new ConsoleBox(150);
@@ -166,8 +203,9 @@ namespace PCTuner
             {
                 if (Busy) return;
                 if (i == 2 && wu == null) { var t = Run("Asking Windows Update (can take a minute)…", LoadWu); }
-                if (i == 3 && pkgs == null) { var t = Run("Reading the driver store…", LoadPkgs); }
-                if (i == 4 && rts == null) { var t = Run("Checking runtimes…", LoadRt); }
+                if (i == 3 && hist == null) { var t = Run("Reading Windows Update's history…", LoadHist); }
+                if (i == 4 && pkgs == null) { var t = Run("Reading the driver store…", LoadPkgs); }
+                if (i == 5 && rts == null) { var t = Run("Checking runtimes…", LoadRt); }
             };
         }
 
@@ -289,6 +327,73 @@ namespace PCTuner
             int code = await Task.Run(() => Util.RunStream(Util.PowerShellExe, Util.PsArgs(script), new UTF8Encoding(false), (l, p) => cWu.Line(l, p), CancellationToken.None));
             Util.Log("Windows Update install of " + sel.Count + " updates -> exit " + code);
             await LoadWu();
+        }
+
+        // ---- Update history ----
+
+        async Task LoadHist()
+        {
+            hist = await Task.Run(() => WinUpdate.History());
+            FillHist();
+            int failed = hist.Count(h => h.Failed && h.Date > DateTime.Now.AddDays(-30) && !hist.Any(o => o.Title == h.Title && o.Date > h.Date && !o.Failed));
+            SetStatus(hist.Count == 0 ? "Windows Update's history is empty." :
+                failed > 0 ? L.F("{0} in the last 30 days and didn't succeed later.", Util.Plural(failed, "update failed", "updates failed")) :
+                L.F("{0} in the history. Select one and press Uninstall if it caused a problem.", Util.Plural(hist.Count, "update", "updates")));
+        }
+
+        void FillHist()
+        {
+            var until = WinUpdate.PausedUntil();
+            pauseNote.Text = until.HasValue ? L.F("Windows updates are paused until {0}.", Security.Date(until.Value)) : L.T("Windows updates aren't paused. Pausing is for when a new update causes a problem; Windows allows up to 5 weeks.");
+            pauseNote.ForeColor = until.HasValue ? Theme.Warn : Theme.Muted;
+            if (hist == null) return;
+            gHist.Rows.Clear();
+            foreach (var h in hist.Where(h => showDefender.Checked || h.Kind != "Defender"))
+            {
+                int i = gHist.Rows.Add(h.Date, h.Title, h.Kb, h.Kind, h.Result);
+                var r = gHist.Rows[i];
+                r.Tag = h;
+                if (h.Failed || h.Result == "Removal failed") r.Cells[4].Style.ForeColor = Theme.Bad;
+                else if (h.Removal) r.DefaultCellStyle.ForeColor = Theme.Muted;
+            }
+            if (gHist.Rows.Count == 0) gHist.Rows.Add(null, L.T("Nothing here yet."), "", "", "");
+        }
+
+        async Task UninstallUpdate()
+        {
+            var h = Ui.Selected<WuHistoryEntry>(gHist).FirstOrDefault();
+            if (h == null) { SetStatus("Select an update in the list first."); return; }
+            if (!Util.IsAdmin) { Tell("Removing updates needs administrator rights. Use \"Restart as administrator\" at the bottom left."); return; }
+            if (h.Removal || h.Failed) { SetStatus("That update isn't installed."); return; }
+            if (h.Kb.Length == 0 || h.Kind == "Defender" || h.Kind == "Driver")
+            {
+                Tell(h.Kind == "Driver" ? "Driver updates are rolled back in Device Manager: right-click the device → Properties → Driver → Roll Back Driver." : "This update can't be removed here. Settings → Windows Update → Update history lists what Windows lets you remove.");
+                return;
+            }
+            if (!Ask(L.F("Uninstall {0}?\n\n{1}\n\nOnly do this if the update caused a problem. Windows installs it again later unless you pause updates, so pause them afterwards.", h.Kb, h.Title))) return;
+            var r = await Task.Run(() => WinUpdate.Uninstall(h.Kb));
+            if (r.Ok) PCTuner.History.Add("Windows Update", L.F("Uninstalled {0}", h.Kb), h.Title, "", "", "Windows Update installs it again; or install it from Microsoft Update Catalog.");
+            if (r.UseSettings) Util.Open("ms-settings:windowsupdate-history");
+            Tell(r.Message);
+            await LoadHist();
+        }
+
+        async Task PauseUpdates()
+        {
+            if (!Util.IsAdmin) { Tell("Pausing updates needs administrator rights. Use \"Restart as administrator\" at the bottom left."); return; }
+            int days = new[] { 7, 14, 35 }[Math.Max(0, pauseFor.SelectedIndex)];
+            string err = await Task.Run(() => WinUpdate.Pause(days));
+            FillHist();
+            SetStatus(err ?? L.F("Paused. Windows won't install updates until {0}. Undo is in History.", Security.Date(DateTime.Now.AddDays(days))));
+        }
+
+        async Task ResumeUpdates()
+        {
+            if (!Util.IsAdmin) { Tell("Resuming updates needs administrator rights. Use \"Restart as administrator\" at the bottom left."); return; }
+            if (!WinUpdate.PausedUntil().HasValue) { SetStatus("Windows updates aren't paused."); return; }
+            string err = await Task.Run(() => WinUpdate.Resume());
+            FillHist();
+            SetStatus(err ?? L.T("Resumed. Windows Update checks again on its own; Check Windows Update looks now."));
         }
 
         // ---- Driver store ----

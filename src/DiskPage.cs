@@ -71,6 +71,7 @@ namespace PCTuner
             var s1 = Ui.Col(gDirs, "Size", 12); s1.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             var pc = Ui.Col(gDirs, "Share", 14); pc.DefaultCellStyle.Font = new Font("Segoe UI", 8f);
             var fc = Ui.Col(gDirs, "Files", 10); fc.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+            Lookup.Attach(gDirs, r => { var d = r.Tag as DirNode; return d == null ? null : new Lookup.Item { Path = d.Path, Hint = L.T("folder") }; });
             gDirs.CellDoubleClick += (s, e) =>
             {
                 if (e.RowIndex < 0) return;
@@ -92,6 +93,7 @@ namespace PCTuner
             Ui.Col(gFiles, "Biggest files on the drive", 46);
             var s2 = Ui.Col(gFiles, "Size", 12); s2.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             Ui.Col(gFiles, "Changed", 12, "yyyy-MM-dd");
+            Lookup.Attach(gFiles, -1, 0, null);
             gFiles.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) { var f = gFiles.Rows[e.RowIndex].Tag as BigFile; if (f != null) Util.ShowInExplorer(f.Path); } };
 
             var split = new SplitContainer { Dock = DockStyle.Fill, BackColor = Theme.Bg, SplitterWidth = Ui.S(10), Orientation = Orientation.Vertical };

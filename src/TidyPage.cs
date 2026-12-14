@@ -42,6 +42,7 @@ namespace PCTuner
             Ui.Tr(Ui.Col(grid, "Setting", 30));
             Ui.Tr(Ui.Col(grid, "What it does", 58));
             Ui.Tr(Ui.Col(grid, "Takes effect", 14));
+            Lookup.Attach(grid, 2, -1, "Windows");
             grid.RowTemplate.Height = Ui.S(34);
             grid.CellValueChanged += (s, e) => { if (!filling && e.ColumnIndex == 0) ShowPending(); };
             var hint = Ui.Hint("Ticked = the setting is on. Change the ticks, then Apply changes. Recommended ones are marked ★.");

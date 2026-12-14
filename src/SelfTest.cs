@@ -175,9 +175,26 @@ namespace PCTuner
                 // 13. Weekly maintenance: a notification only when something needs the user.
                 var ok1 = new List<Finding> { new Finding(Sev.Warn, "", "Old drivers", "", null), new Finding(Sev.Info, "", "Info", "", null) };
                 var bad = new List<Finding> { new Finding(Sev.Bad, "", "Disk almost full", "", null), new Finding(Sev.Bad, "", "Disk almost full", "", null) };
-                Check("nothing serious: no notification", AutoClean.Needs(ok1, 80, 85).Count == 0 && AutoClean.Needs(ok1, 50, -1).Count == 0);
-                Check("a serious problem: notified once", AutoClean.Needs(bad, 80, 80).SequenceEqual(new[] { "Disk almost full" }));
-                Check("score dropped 10+: notified", AutoClean.Needs(ok1, 70, 80).Count == 1 && AutoClean.Needs(ok1, 71, 80).Count == 0);
+                var day0 = new DateTime(2026, 12, 7);
+                Func<List<Finding>, int, int, Dictionary<string, string>, DateTime, List<string>> needs = (fl, sc, last, al, dt) => AutoClean.Needs(fl, sc, last, al, null, dt);
+                Check("nothing serious: no notification", needs(ok1, 80, 85, new Dictionary<string, string>(), day0).Count == 0 && needs(ok1, 50, -1, new Dictionary<string, string>(), day0).Count == 0);
+                var al1 = new Dictionary<string, string>();
+                bool first = needs(bad, 80, 80, al1, day0).SequenceEqual(new[] { "Disk almost full" });
+                bool quietNextWeek = needs(bad, 80, 80, al1, day0.AddDays(7)).Count == 0;
+                bool againIn4Weeks = needs(bad, 80, 80, al1, day0.AddDays(28)).Count == 1;
+                needs(ok1, 80, 80, al1, day0.AddDays(35));                       // fixed: forgotten
+                bool newAgain = needs(bad, 80, 80, al1, day0.AddDays(42)).Count == 1;
+                Check("a serious problem: notified when new, then every 4 weeks", first && quietNextWeek && againIn4Weeks && al1.Count == 1 && newAgain);
+                var off = new List<Finding> { new Finding(Sev.Bad, "Security", "No antivirus is switched on", "", null).Always(), new Finding(Sev.Warn, "Windows version", "Windows 11 24H2: security updates end on 13 October 2026", "", null) };
+                var al2 = new Dictionary<string, string>();
+                var w1 = needs(off, 80, 80, al2, day0); var w2 = needs(off, 80, 80, al2, day0.AddDays(7));
+                Check("protection off: every week; support ending: once", w1.Count == 2 && w2.SequenceEqual(new[] { "No antivirus is switched on" }));
+                Check("score dropped 10+: notified", needs(ok1, 70, 80, new Dictionary<string, string>(), day0).Count == 1 && needs(ok1, 71, 80, new Dictionary<string, string>(), day0).Count == 0);
+                var dk1 = new List<DiskInfo> { new DiskInfo { Name = "SSD", Serial = "S1", Health = "Warning", Wear = 14, ReadUnc = 2 } };
+                var pts = new List<DiskPoint> { new DiskPoint { Day = day0.AddDays(-7), Key = "S1", Wear = 10, Errors = 0 }, new DiskPoint { Day = day0, Key = "S1", Wear = 14, Errors = 2 } };
+                var ch = DiskHealth.Changes(dk1, pts, new Dictionary<string, string> { { "S1", "Healthy" } }, day0);
+                var calm = DiskHealth.Changes(new List<DiskInfo> { new DiskInfo { Name = "SSD", Serial = "S1", Health = "Healthy", Wear = 11 } }, pts.Take(1).ToList(), new Dictionary<string, string> { { "S1", "Healthy" } }, day0);
+                Check("drive changes: " + string.Join(" | ", ch), ch.Count == 3 && calm.Count == 0 && AutoClean.Pairs("a\tb\nbad line\nc\td").Count == 2);
                 Settings.WeeklyApps = true;
                 Check("weekly text: " + AutoClean.When() + ". " + AutoClean.Doing(), L.Es ? AutoClean.Doing() == "Limpia la basura, actualiza las apps y revisa la salud de la PC." && AutoClean.When().StartsWith("cada domingo a las ")
                                                                                      : AutoClean.Doing() == "It cleans junk, updates apps and checks the PC's health." && AutoClean.When().StartsWith("Sundays at "));
@@ -418,6 +435,123 @@ namespace PCTuner
                       !LocalPolicy.IsProtectedPolicy(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows", new UnauthorizedAccessException()) &&
                       !LocalPolicy.IsProtectedPolicy(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Dsh", new IOException()) &&
                       LocalPolicy.Available == !edition.StartsWith("Core", StringComparison.OrdinalIgnoreCase));
+
+                // 31. App updates winget can't really do are left out: known self-updaters, a program file that's already newer
+                //     than Windows' list says, an update winget failed on before (remembered), and a version you skipped.
+                var wu = Winget.Parse("Name                  Id                            Version  Available Source\r\n" +
+                                      "-------------------------------------------------------------------------------\r\n" +
+                                      "Epic Online Services  EpicGames.EpicOnlineServices  2.8.1    5.8.0     winget\r\n" +
+                                      "Fake Stale App        Fake.StaleApp                 1.0      1.3       winget\r\n" +
+                                      "Fake Real App         Fake.RealApp                  1.0      9.0       winget\r\n" +
+                                      "Fake Real App         Fake.OtherApp                 2.0      3.0       winget\r\n");
+                string me = System.Windows.Forms.Application.ExecutablePath;
+                var wp = new List<InstalledProgram> { new InstalledProgram { Name = "Fake Stale App", Version = "1.0", DisplayIcon = "\"" + me + "\",0" },
+                                                      new InstalledProgram { Name = "Fake Real App", Version = "1.0", DisplayIcon = me } };
+                Winget.Classify(wu, wp, Winget.LoadSkips());
+                bool firstPass = wu.Count == 4 && wu[0].SkipKind == "self" && wu[1].SkipKind == "file" && wu[2].Skip == null && wu[3].Skip == null;
+                string cant = Winget.NoteResult(wu[3], -1978335189, "No applicable upgrade found.");
+                Winget.SkipVersion(wu[2]);
+                Winget.Classify(wu, wp, Winget.LoadSkips());
+                bool learned = cant != null && wu[3].SkipKind == "cant" && wu[2].SkipKind == "user";
+                Winget.NoteResult(wu[3], 0, "");
+                Winget.Classify(wu, wp, Winget.LoadSkips());
+                Check("app updates winget can't do are left out: " + string.Join(", ", wu.Select(x => x.Id + "=" + (x.SkipKind ?? "real"))) + "; " + Winget.Ver("0.134.0+gbf12404"),
+                      firstPass && learned && wu[3].Skip == null && wu[2].SkipKind == "user" && Winget.Ver("0.134.0+gbf12404") == new Version(0, 134, 0, 0) && Winget.Ver("Unknown") == null);
+                File.Delete(Winget.SkipFile);
+
+                // 32. Hijack checks on made-up data: hosts file lines, Defender exclusions, start-up commands.
+                var hClean = Hijack.HostsCheck(new[] { "# comment", "127.0.0.1 localhost", "::1 localhost" });
+                var hBlock = Hijack.HostsCheck(new[] { "0.0.0.0 ads.example.net tracker.example.org", "192.168.1.5 nas.home" });
+                var hAv = Hijack.HostsCheck(new[] { "127.0.0.1 update.microsoft.com", "0.0.0.0 www.malwarebytes.com" });
+                var hFake = Hijack.HostsCheck(new[] { "203.0.113.9 www.paypal.com   # fake" });
+                var exl = Hijack.ExclusionFindings(new List<Tuple<string, string>> { Tuple.Create("P", @"C:\"), Tuple.Create("E", ".exe"), Tuple.Create("P", @"D:\Games\Steam") });
+                string la = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                string fakeExe = Path.Combine(Path.GetTempPath(), "cantos-selftest-start.exe");
+                File.WriteAllText(fakeExe, "not a program");
+                var st = Hijack.StartFindings(new List<Tuple<string, string>> {
+                    Tuple.Create("Notepad", "\"" + Util.Sys("notepad.exe") + "\" x.txt"),                      // a Windows folder: ignored
+                    Tuple.Create("Fake", "\"" + fakeExe + "\" --x"),                                           // Temp + no signature: listed
+                    Tuple.Create("Script", "wscript.exe //B \"" + la + "\\x\\run.vbs\""),
+                    Tuple.Create("Hidden PS", "powershell.exe -w hidden -c Start-Sleep 1"),
+                    Tuple.Create("Python", "pythonw.exe \"" + la + "\\x\\listener.pyw\"") }, f => false);
+                Check("hijack checks: hosts " + hClean.Sev + "/" + hBlock.Sev + "/" + hAv.Sev + "/" + hFake.Sev + ", exclusions " + string.Join("/", exl.Select(x => x.Sev)) + ", start-up " + st.Count,
+                      hClean.Sev == Sev.Good && hBlock.Sev == Sev.Info && hAv.Sev == Sev.Bad && hFake.Sev == Sev.Bad && hFake.Title.Contains("www.paypal.com") &&
+                      exl.Count == 2 && exl[0].Sev == Sev.Bad && exl[0].Detail.Contains(".exe") && exl[1].Sev == Sev.Info && exl[1].Detail.Contains("Steam") &&
+                      st.Count == 2 && st[0].Detail.Contains("Script") && st[0].Detail.Contains("Hidden PS") && !st[0].Detail.Contains("Python") &&
+                      st[1].Detail.Contains("Fake") && !st[1].Detail.Contains("Notepad"));
+                try { File.Delete(fakeExe); } catch { }
+
+                // 33. Windows Update history: parsing, kinds, wusa's answers.
+                var wh = WinUpdate.Parse(
+                    "H\t2026-12-10T18:00:00.0000000Z\t1\t2\t2026-12 Cumulative Update for Windows 11 Version 25H2 for x64-based Systems (KB5071234)\r\n" +
+                    "H\t2026-12-12T08:00:00.0000000Z\t1\t2\tSecurity Intelligence Update for Microsoft Defender Antivirus - KB2267602 (Version 1.441.1.0)\r\n" +
+                    "H\t2026-12-11T09:00:00.0000000Z\t1\t4\tIntel Corporation - Display - 32.0.101.6000\r\n" +
+                    "H\t2026-12-09T09:00:00.0000000Z\t2\t2\t2026-11 Cumulative Update for .NET Framework 3.5 and 4.8.1 (KB5070000)\r\n" +
+                    "H\tbad date\t1\t2\tIgnored\r\nK\tKB5071234\r\nK\tKB5070000\r\n");
+                Check("update history: " + string.Join(", ", wh.Select(x => x.Kind + "/" + x.Result + (x.Installed ? "/inst" : ""))),
+                      wh.Count == 4 && wh[0].Kind == "Defender" && wh[1].Kind == "Driver" && wh[1].Failed && wh[2].Kb == "KB5071234" && wh[2].Kind == "Windows" && wh[2].Installed &&
+                      wh[3].Removal && wh[3].Result == "Removed" && !wh[3].Installed && wh[3].Kind == ".NET" &&
+                      WinUpdate.Kind("Feature update to Windows 11, version 25H2") == "New Windows version" && WinUpdate.Kind("Windows Malicious Software Removal Tool x64 - v5.130") == "Malware removal tool" &&
+                      WinUpdate.Kind("2026-12 Update (KB5143899) (26300.10253)") == "Windows" && WinUpdate.Kind("2026-12 Security Update (KB5143579) (26300.10251)") == "Windows" &&
+                      WinUpdate.Kind("Microsoft Corporation AudioProcessingObject Driver Update (1.0.4.55794)") == "Driver" &&
+                      WinUpdate.Kind("Update for Windows Security platform - KB5007651 (Version 10.0.29700.1004)") == "Defender" && WinUpdate.Kind("2026-11 .NET 8.0.34 Security Update for x64 Client (KB5135243)") == ".NET" &&
+                      WinUpdate.Explain("KB1", 3010).Restart && WinUpdate.Explain("KB1", 0).Ok && WinUpdate.Explain("KB1", -2145124329).UseSettings && !WinUpdate.Explain("KB1", 2359303).Ok &&
+                      WinUpdate.Uninstall("5071234").UseSettings);
+
+                // 34. Camera and microphone use: app names and "when" words.
+                var nowT = new DateTime(2026, 12, 14, 15, 0, 0);
+                Check("device use names: " + Privacy.PackageName("Microsoft.WindowsCamera_8wekyb3d8bbwe") + ", " + Privacy.PackageName("5319275A.WhatsAppDesktop_cv1g1gvanyjgm"),
+                      Privacy.PackageName("Microsoft.WindowsCamera_8wekyb3d8bbwe") == "Windows Camera" && Privacy.PackageName("5319275A.WhatsAppDesktop_cv1g1gvanyjgm") == "WhatsApp Desktop" &&
+                      Privacy.When(new DeviceUse { Start = nowT.AddMinutes(-5) }, nowT) == L.T("In use now") &&
+                      Privacy.When(new DeviceUse { Start = nowT.AddHours(-2), Stop = nowT.AddHours(-1) }, nowT).EndsWith("14:00") &&
+                      Privacy.When(new DeviceUse { Start = nowT.AddDays(-1), Stop = nowT.AddDays(-1) }, nowT).EndsWith("15:00") &&
+                      Privacy.List() != null);
+
+                // 35. Start-up times: reading Windows' measurement, the summary.
+                var bp = BootTimes.FromXml("<Data Name='BootTime'>45210</Data><Data Name='MainPathBootTime'>21000</Data>", nowT);
+                var bl = new List<BootPoint>();
+                for (int k = 0; k < 6; k++) bl.Add(new BootPoint { When = nowT.AddDays(-60 + k), TotalMs = 90000 });
+                for (int k = 0; k < 10; k++) bl.Add(new BootPoint { When = nowT.AddDays(-10 + k), TotalMs = 45000 + k * 100 });
+                string bsum = BootTimes.Summary(bl);
+                Check("start-up times: " + bsum, bp != null && bp.TotalMs == 45210 && bp.DesktopMs == 21000 && BootTimes.FromXml("<Data Name='BootTime'>0</Data>", nowT) == null &&
+                      bsum.Contains("45") && bsum.Contains("45 s") == bsum.Contains("45 s") && bsum.Contains(L.F("{0} s faster than before", 45)) && BootTimes.Word(130000) == "Slow");
+
+                // 36. Installed together: other makers within 20 minutes, not the same maker, not a setup day.
+                var t0 = new DateTime(2026, 12, 1, 10, 0, 0);
+                Func<string, string, int, InstalledProgram> prog = (n, pub, min) => new InstalledProgram { Name = n, Publisher = pub, KeyTime = t0.AddMinutes(min), Installed = t0.Date };
+                var main1 = prog("Free PDF Tool", "Example Soft LLC", 0);
+                var progs = new List<InstalledProgram> { main1, prog("Some Toolbar", "Adware Inc.", 2), prog("Free PDF Tool Helper", "Example Soft", 1), prog("Later App", "Other", 45) };
+                var tog = Programs.Together(main1, progs);
+                var crowd = new List<InstalledProgram> { main1 };
+                for (int k = 0; k < 12; k++) crowd.Add(prog("App " + k, "Maker " + k, k));
+                Check("installed together: " + string.Join(", ", tog.Select(x => x.Name)), tog.Count == 1 && tog[0].Name == "Some Toolbar" && Programs.Together(main1, crowd).Count == 0);
+
+                // 37. Restore point list, DNS choices and the undo script (nothing is changed).
+                var rps = RestorePoints.Parse("12\t20261201093012.000000-000\t0\tInstalled Some App\r\n13\t20261210120000.000000-000\t12\tCantos PC Tuner\r\nbad\tx\t0\ty\r\n");
+                var ad = new List<DnsAdapter> { new DnsAdapter { Name = "Wi-Fi", Guid = "{11111111-2222-3333-4444-555555555555}", Now = new[] { "192.168.68.78" } } };
+                int? curAuto = Dns.Current(ad); string home = Dns.HomeServer(ad);
+                ad[0].Static4 = Dns.Clean("9.9.9.9,149.112.112.112\0\0\0 ");
+                int? curQ9 = Dns.Current(ad);
+                string snap = Dns.Snapshot(ad);
+                string dscript = Dns.Script(new[] { Tuple.Create("{11111111-2222-3333-4444-555555555555}", new[] { "1.1.1.1", "bad'; rm" }, new string[0]), Tuple.Create("not-a-guid", new string[0], new string[0]) });
+                Check("restore points + DNS: " + rps.Count + " points, now " + curAuto + "/" + curQ9 + ", home " + home,
+                      rps.Count == 2 && rps[0].Seq == 13 && rps[0].Kind == "Settings changed" && rps[1].Kind == "Program installed" &&
+                      curAuto == 0 && curQ9 == 3 && home == "192.168.68.78" && snap == "{11111111-2222-3333-4444-555555555555}|9.9.9.9,149.112.112.112|" &&
+                      dscript.Contains("-ResetServerAddresses; Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ServerAddresses @('1.1.1.1')") && !dscript.Contains("rm") && !dscript.Contains("not-a-guid") && dscript.EndsWith("Clear-DnsClientCache; 'OK'"));
+
+                // 38. Right-click "Search online": only the name is searched, never the folder (it can hold the user name).
+                string tail = L.Es ? " qué es" : " what is it";
+                var it1 = new Lookup.Item { Name = "SuperF4", Path = Lookup.PathIn("\"C:\\Users\\someone\\AppData\\Roaming\\SuperF4\\SuperF4.exe\" -tray"), Hint = "Some Maker" };
+                string q1 = Lookup.Query(it1), url1 = Lookup.SearchUrl(it1);
+                string q2 = Lookup.Query(new Lookup.Item { Path = "D:\\Games\\SteamLibrary\\" });
+                string q3 = Lookup.Query(new Lookup.Item { Name = "Corsair iCUE5 Software", Hint = "Corsair" });
+                string q4 = Lookup.Query(new Lookup.Item { Name = "  Battle.net ", Hint = "Blizzard Entertainment" });
+                Check("search online: " + q1 + " | " + q2 + " | " + q3 + " | " + q4,
+                      it1.Path == "C:\\Users\\someone\\AppData\\Roaming\\SuperF4\\SuperF4.exe" &&
+                      q1 == "\"SuperF4.exe\" Some Maker" + tail && !url1.Contains("someone") && url1.StartsWith("https://www.google.com/search?q=") &&
+                      q2 == "\"SteamLibrary\"" + tail && q3 == "\"Corsair iCUE5 Software\"" + tail && q4 == "\"Battle.net\" Blizzard Entertainment" + tail &&
+                      Lookup.PathIn("HKLM\\SOFTWARE\\Corsair") == null && Lookup.PathIn(L.T("Store app")) == null && Lookup.PathIn("") == null &&
+                      Lookup.Query(new Lookup.Item { Path = "C:\\" }) == null && Lookup.Query(new Lookup.Item { Name = "—" }) == null);
 
                 // 8. The update check reads the newest GitHub release (read-only; skipped offline).
                 if (Net.Online())

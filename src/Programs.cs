@@ -17,6 +17,7 @@ namespace PCTuner
         public RegistryHive Hive;
         public string SubPath;
         public DateTime? Installed;
+        public DateTime? KeyTime;   // when its uninstall entry was last written (install or update), to the second
         public long SizeBytes = -1;
         public bool Msi;
     }
@@ -87,6 +88,8 @@ namespace PCTuner
                                 string d = Util.RegStr(k, "InstallDate");
                                 DateTime dt;
                                 if (d != null && DateTime.TryParseExact(d.Trim(), "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out dt)) p.Installed = dt;
+                                p.KeyTime = KeyWritten(k);
+                                if (!p.Installed.HasValue && p.KeyTime.HasValue) p.Installed = p.KeyTime.Value.Date;
                                 object wi = k.GetValue("WindowsInstaller");
                                 p.Msi = (wi is int && (int)wi == 1) || (p.UninstallString ?? "").IndexOf("msiexec", StringComparison.OrdinalIgnoreCase) >= 0;
                                 list.Add(p);
@@ -97,6 +100,40 @@ namespace PCTuner
                 }
             }
             catch { }
+        }
+
+        [System.Runtime.InteropServices.DllImport("advapi32.dll")]
+        static extern int RegQueryInfoKey(Microsoft.Win32.SafeHandles.SafeRegistryHandle key, IntPtr cls, IntPtr clsLen, IntPtr reserved, IntPtr subKeys, IntPtr maxSubKeyLen,
+                                          IntPtr maxClassLen, IntPtr values, IntPtr maxValueNameLen, IntPtr maxValueLen, IntPtr securityDescriptor, out long lastWrite);
+
+        static DateTime? KeyWritten(RegistryKey k)
+        {
+            try { long t; return RegQueryInfoKey(k.Handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out t) == 0 && t > 0 ? DateTime.FromFileTimeUtc(t).ToLocalTime() : (DateTime?)null; }
+            catch { return null; }
+        }
+
+        // Programs from other makers set up within 20 minutes of this one: installers sometimes add extras ("bundleware").
+        // More than 8 means a new PC being set up, so nothing is said.
+        public static List<InstalledProgram> Together(InstalledProgram p, IEnumerable<InstalledProgram> all)
+        {
+            var l = new List<InstalledProgram>();
+            if (!p.KeyTime.HasValue) return l;
+            foreach (var o in all)
+            {
+                if (o == p || !o.KeyTime.HasValue || Math.Abs((o.KeyTime.Value - p.KeyTime.Value).TotalMinutes) > 20) continue;
+                if (p.Installed.HasValue && o.Installed.HasValue && p.Installed.Value.Date != o.Installed.Value.Date) continue;   // one was only updated then
+                if (Maker(o.Publisher) == Maker(p.Publisher) && Maker(p.Publisher).Length > 0) continue;
+                l.Add(o);
+            }
+            return l.Count > 8 ? new List<InstalledProgram>() : l;
+        }
+
+        // "NVIDIA Corporation" and "NVIDIA" are one maker.
+        static string Maker(string publisher)
+        {
+            string s = Regex.Replace((publisher ?? "").ToLowerInvariant(), @"[,.]|\b(inc|llc|ltd|corp|corporation|co|gmbh|limited|software|technologies|s\.?a)\b", " ");
+            var w = s.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            return w.Length == 0 ? "" : w[0];
         }
 
         public static bool StillInstalled(InstalledProgram p)
@@ -597,7 +634,9 @@ namespace PCTuner
 
     // ---------- App updates (winget) ----------
 
-    class AppUpdate { public string Name, Id, Version, Available, Source; }
+    // Skip: why this isn't a real update (null when it is): the app updates itself, its file is already newer, or you skipped it.
+    // SkipKind: "self", "file", "cant" (winget failed on it before) or "user".
+    class AppUpdate { public string Name, Id, Version, Available, Source, Skip, SkipKind; }
 
     static class Winget
     {
@@ -612,7 +651,148 @@ namespace PCTuner
             if (!Net.Online()) throw new InvalidOperationException(L.F("{0}: app updates need internet.", Net.NoInternet));
             var r = Util.Run("winget.exe", "upgrade --include-unknown --accept-source-agreements --disable-interactivity", 300000, new UTF8Encoding(false));
             if (r.Code == -1 && r.Out.Length == 0) throw new InvalidOperationException(L.F("winget is not available ({0}). Install \"App Installer\" from the Microsoft Store.", r.Err));
-            return Parse(r.Out);
+            var all = Parse(r.Out);
+            List<InstalledProgram> progs;
+            try { progs = Programs.List(); } catch { progs = new List<InstalledProgram>(); }
+            Classify(all, progs, LoadSkips());
+            LastSkipped = all.Where(u => u.Skip != null).ToList();
+            return all.Where(u => u.Skip == null).ToList();
+        }
+
+        // ---- Updates winget lists but can't really do ----
+        // winget compares the version in Windows' list of programs with its own. Some apps update themselves and never
+        // change that number (Epic Online Services says 2.8.1 while its files are 5.8.1), and some match a different
+        // package of the same name (the per-user Epic Games Launcher), so winget keeps offering an update that fails.
+
+        // The updates the last check left out, with the reason in Skip.
+        public static List<AppUpdate> LastSkipped = new List<AppUpdate>();
+
+        // Apps known to update themselves, where winget's update fails or is a different product. Value: what keeps it current.
+        static readonly Dictionary<string, string> SelfUpdating = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "EpicGames.EpicGamesLauncher", "" }, { "EpicGames.EpicOnlineServices", "Epic Games Launcher" },
+        };
+
+        // winget's codes for "this update can't be done this way": no applicable update (0x8A15002B),
+        // no uninstall information (0x8A15002F), the old version's uninstall failed (0x8A150030).
+        static readonly int[] CantCodes = { -1978335189, -1978335185, -1978335184 };
+
+        public static string SkipFile { get { return Path.Combine(Util.AppDir, "skipped-updates.txt"); } }
+
+        // One line per skip: kind TAB id TAB version. "cant" is keyed on the version you have (it fails until that changes),
+        // "user" on the version you skipped (a newer one shows again).
+        public static List<string[]> LoadSkips()
+        {
+            var l = new List<string[]>();
+            try { if (File.Exists(SkipFile)) foreach (var line in File.ReadAllLines(SkipFile)) { var p = line.Split('\t'); if (p.Length >= 3) l.Add(p); } } catch { }
+            return l;
+        }
+
+        static void SaveSkips(List<string[]> l)
+        {
+            try { Directory.CreateDirectory(Util.AppDir); File.WriteAllLines(SkipFile, l.Select(p => string.Join("\t", p)).ToArray()); } catch { }
+        }
+
+        public static void Classify(List<AppUpdate> list, List<InstalledProgram> progs, List<string[]> skips)
+        {
+            foreach (var u in list)
+            {
+                u.Skip = null; u.SkipKind = null;
+                string by;
+                if (SelfUpdating.TryGetValue(u.Id ?? "", out by)) { u.SkipKind = "self"; u.Skip = by.Length == 0 ? L.T("It updates itself") : L.F("{0} keeps it up to date", by); continue; }
+                if (skips.Any(p => p[0] == "cant" && p[1].Equals(u.Id, StringComparison.OrdinalIgnoreCase) && p[2] == u.Version)) { u.SkipKind = "cant"; u.Skip = L.T("winget couldn't update it last time; it likely updates itself"); continue; }
+                if (skips.Any(p => p[0] == "user" && p[1].Equals(u.Id, StringComparison.OrdinalIgnoreCase) && p[2] == u.Available)) { u.SkipKind = "user"; u.Skip = L.T("You skipped this version"); continue; }
+                string fv = FileVersion(u, progs);
+                if (fv != null) { u.SkipKind = "file"; u.Skip = L.F("Already up to date: its program file is version {0}", fv); }
+            }
+        }
+
+        // When Windows' list of programs has an old number but the program's own file is newer than it and at least the
+        // version winget offers, the update is already there. Returns the file's version then, otherwise null.
+        static string FileVersion(AppUpdate u, List<InstalledProgram> progs)
+        {
+            Version have = Ver(u.Version), avail = Ver(u.Available);
+            if (have == null || avail == null) return null;
+            foreach (var p in progs.Where(p => SameText(p.Name, u.Name) && SameText(p.Version, u.Version)))
+            {
+                string exe = IconExe(p.DisplayIcon);
+                if (exe == null) continue;
+                try
+                {
+                    var fi = FileVersionInfo.GetVersionInfo(exe);
+                    Version f = Ver(fi.ProductVersion) ?? Ver(fi.FileVersion);
+                    if (f != null && f > have && f >= avail) return f.ToString();
+                }
+                catch { }
+            }
+            return null;
+        }
+
+        // winget cuts long names and versions with "…".
+        static bool SameText(string full, string shown)
+        {
+            if (full == null || shown == null) return false;
+            if (shown.EndsWith("…")) return full.StartsWith(shown.TrimEnd('…'), StringComparison.OrdinalIgnoreCase);
+            return full.Trim().Equals(shown.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        static string IconExe(string icon)
+        {
+            if (string.IsNullOrWhiteSpace(icon)) return null;
+            string s = icon.Trim();
+            int c = s.LastIndexOf(',');
+            if (c > 0 && Regex.IsMatch(s.Substring(c + 1).Trim(), @"^-?\d+$")) s = s.Substring(0, c);
+            s = Environment.ExpandEnvironmentVariables(s.Trim().Trim('"'));
+            return s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(s) ? s : null;
+        }
+
+        // "0.134.0+gbf12404" → 0.134.0.0; "5.8" → 5.8.0.0. Null when it doesn't start with a number.
+        public static Version Ver(string s)
+        {
+            var m = Regex.Match(s ?? "", @"^\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\.(\d+))?");
+            if (!m.Success) return null;
+            try
+            {
+                Func<int, int> g = i => m.Groups[i].Success ? int.Parse(m.Groups[i].Value) : 0;
+                return new Version(g(1), g(2), g(3), g(4));
+            }
+            catch { return null; }
+        }
+
+        // After winget ran an update: remembers one winget can't do, and forgets a skip once an update worked.
+        // Returns a plain explanation for the log, or null.
+        public static string NoteResult(AppUpdate u, int code, string output)
+        {
+            var skips = LoadSkips();
+            if (code == 0)
+            {
+                int before = skips.Count;
+                skips.RemoveAll(p => p[1].Equals(u.Id, StringComparison.OrdinalIgnoreCase));
+                if (skips.Count != before) SaveSkips(skips);
+                return null;
+            }
+            string o = output ?? "";
+            bool notApplicable = code == -1978335189 || o.IndexOf("No applicable upgrade", StringComparison.OrdinalIgnoreCase) >= 0 || o.IndexOf("does not apply to your system", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool oldGone = code == -1978335184 || code == -1978335185 || o.IndexOf("Uninstall failed", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!notApplicable && !oldGone && Array.IndexOf(CantCodes, code) < 0) return null;
+            if (!skips.Any(p => p[0] == "cant" && p[1].Equals(u.Id, StringComparison.OrdinalIgnoreCase) && p[2] == u.Version))
+            {
+                skips.Add(new[] { "cant", u.Id, u.Version });
+                SaveSkips(skips);
+            }
+            Util.Log("winget can't update " + u.Id + " " + u.Version + " (code " + code + "); left out of the update count from now on");
+            return notApplicable
+                ? L.F("{0}: winget can't update this copy (it was installed another way, and it updates itself). It isn't counted as an update from now on.", u.Name)
+                : L.F("{0}: winget couldn't remove the old version first. Windows' list of programs often shows an old number for apps that update themselves. It isn't counted as an update from now on.", u.Name);
+        }
+
+        // Skip this version: it shows again when a newer one comes out.
+        public static void SkipVersion(AppUpdate u)
+        {
+            var skips = LoadSkips();
+            if (!skips.Any(p => p[0] == "user" && p[1].Equals(u.Id, StringComparison.OrdinalIgnoreCase) && p[2] == u.Available)) skips.Add(new[] { "user", u.Id, u.Available });
+            SaveSkips(skips);
+            Util.Log("Skipped update " + u.Id + " " + u.Available);
         }
 
         public static List<AppUpdate> Parse(string text)

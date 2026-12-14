@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -13,8 +14,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("Cantos PC Tuner")]
 [assembly: System.Reflection.AssemblyCompany("Cantos")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 getw0rk3d. MIT License.")]
-[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.0.0")]
 
 namespace PCTuner
 {
@@ -52,7 +53,7 @@ namespace PCTuner
             if (ot != null) return OfflineTest(ot, args.Skip(Array.IndexOf(args, "--offline-test") + 2).ToArray());
             string snap = Arg(args, "--snapshot");
 
-            if (!Util.IsAdmin && snap == null && !args.Contains("--no-elevate"))
+            if (!Util.IsAdmin && snap == null && Arg(args, "--dpi-test") == null && !args.Contains("--no-elevate"))
             {
                 try
                 {
@@ -65,7 +66,8 @@ namespace PCTuner
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Crash.Hook();   // unexpected errors: logged, then a window with details to copy
-            if (snap != null) { Testing = true; Snapshot(snap, args.Contains("--scan-disk"), Arg(args, "--size")); return 0; }
+            if (snap != null) { Testing = true; InLoop(() => Snapshot(snap, args.Contains("--scan-disk"), Arg(args, "--size"))); return 0; }
+            if (Arg(args, "--dpi-test") != null) { Testing = true; InLoop(() => DpiTest(Arg(args, "--dpi-test"))); return 0; }
             Application.Run(new MainForm());
             return 0;
         }
@@ -77,6 +79,24 @@ namespace PCTuner
         }
 
         // Test aid: opens every page off-screen and saves a picture of each.
+        // The picture modes run inside a real message loop, like the app does. Outside one, WinForms drops its UI context each
+        // time a pause (DoEvents) ends, so the pages' awaits carried on on background threads: their lists then got scroll
+        // bars owned by those threads, and drawing the window for a picture waited on them (up to forever).
+        static void InLoop(Action a)
+        {
+            var ctx = new ApplicationContext();
+            Exception err = null;
+            var go = new System.Windows.Forms.Timer { Interval = 1 };
+            go.Tick += (s, e) =>
+            {
+                go.Stop(); go.Dispose();
+                try { a(); } catch (Exception ex) { err = ex; } finally { ctx.ExitThread(); }
+            };
+            go.Start();
+            Application.Run(ctx);
+            if (err != null) throw new Exception("Test run failed", err);
+        }
+
         static void Snapshot(string dir, bool scanDisk, string size)
         {
             Directory.CreateDirectory(dir);
@@ -110,11 +130,11 @@ namespace PCTuner
                 Wait(800);
                 Save(f, Path.Combine(dir, key + ".png"));
             }
-            f.Go("drivers:4");
+            f.Go("drivers:5");
             WaitIdle(f.Get<Page>("drivers"), 180000);
             Wait(800);
             Save(f, Path.Combine(dir, "drivers-components.png"));
-            f.Go("drivers:5");
+            f.Go("drivers:6");
             Wait(800);
             Save(f, Path.Combine(dir, "drivers-tools.png"));
             f.Go("programs:3");                      // Set up a PC: reads which apps are installed
@@ -128,15 +148,19 @@ namespace PCTuner
             f.Go("disk:2");
             Wait(600);
             Save(f, Path.Combine(dir, "disk-unlock.png"));
-            foreach (var shot in new[] { new[] { "disk:3", "disk", "disk-health" }, new[] { "security:1", "security", "security-extensions" }, new[] { "startup:1", "startup", "startup-services" },
+            foreach (var shot in new[] { new[] { "disk:3", "disk", "disk-health" }, new[] { "security:1", "security", "security-extensions" }, new[] { "security:2", "security", "security-privacy" }, new[] { "drivers:3", "drivers", "drivers-history" }, new[] { "startup:1", "startup", "startup-services" },
                                          new[] { "startup:2", "startup", "startup-tasks" }, new[] { "startup:3", "startup", "startup-menu" } })
             {
+                Util.Log("Snapshot: opening " + shot[0]);
                 f.Go(shot[0]);
                 Wait(400);
                 WaitIdle(f.Get<Page>(shot[1]), 180000);
                 Wait(800);
+                Util.Log("Snapshot: saving " + shot[2]);
                 Save(f, Path.Combine(dir, shot[2] + ".png"));
             }
+            SaveRightClick(f, "programs:0", Path.Combine(dir, "programs-rightclick.png"));
+            SaveRightClick(f, "startup:0", Path.Combine(dir, "startup-rightclick.png"));
             f.Go("settings");
             Wait(400);
             f.Get<SettingsPage>("settings").ScrollToEnd();
@@ -160,6 +184,16 @@ namespace PCTuner
                 Save(h, Path.Combine(dir, "score-history.png"));
                 h.Close();
             }
+            // Repair's two windows that read the PC (restore points need administrator to list anything).
+            foreach (var shot in new[] { Tuple.Create<Form, string, int>(new RestorePointsDialog(), "repair-restorepoints", 800), Tuple.Create<Form, string, int>(new DnsDialog(), "repair-dns", 6000) })
+                using (var d = shot.Item1)
+                {
+                    d.StartPosition = FormStartPosition.Manual; d.Location = new Point(-30000, -30000);
+                    d.Show(f);
+                    Wait(shot.Item3);
+                    Save(d, Path.Combine(dir, shot.Item2 + ".png"));
+                    d.Close();
+                }
             string crash;
             try { throw new InvalidOperationException("This is a test error for the picture."); } catch (Exception ex) { crash = Crash.Details(ex); }
             using (var c = new CrashDialog(crash) { StartPosition = FormStartPosition.Manual, Location = new Point(-30000, -30000) })
@@ -170,6 +204,110 @@ namespace PCTuner
                 c.Close();
             }
             f.Close();
+            DpiTest(dir);
+        }
+
+        // Test aid: a display scale change, as Windows sends it when the window moves to a 150% monitor and back,
+        // on the Programs page (grids) and the Overview (drawn score ring), plus a window opened while at 150%.
+        static void DpiTest(string dir)
+        {
+            Directory.CreateDirectory(dir);
+            var f = new MainForm { StartPosition = FormStartPosition.Manual, Location = new Point(-30000, -30000), ShowInTaskbar = false };
+            f.MinimumSize = new Size(100, 100);
+            f.Size = new Size(1180, 720);
+            f.Show();
+            Wait(1000);
+            foreach (var page in new[] { "programs", "repair" })
+            {
+                f.Go(page);
+                WaitIdle(f.Get<Page>(page), 120000);
+                Wait(500);
+                Save(f, Path.Combine(dir, "dpi-" + page + "-100.png"));
+                DumpTree(f, Path.Combine(dir, "dpi-" + page + "-100.txt"));
+                var b0 = f.Bounds;
+                SendDpi(f, 144, new Rectangle(b0.X, b0.Y, b0.Width * 3 / 2, b0.Height * 3 / 2));
+                Wait(800);
+                Save(f, Path.Combine(dir, "dpi-" + page + "-150.png"));
+                DumpTree(f, Path.Combine(dir, "dpi-" + page + "-150.txt"));
+                if (page == "repair")
+                    using (var h = new BootHistoryDialog(new System.Collections.Generic.List<BootPoint> { new BootPoint { When = DateTime.Now.AddDays(-1), TotalMs = 52000, DesktopMs = 20000 }, new BootPoint { When = DateTime.Now, TotalMs = 41000, DesktopMs = 18000 } })
+                           { StartPosition = FormStartPosition.Manual, Location = new Point(-30000, -30000) })
+                    {
+                        h.Show(f);
+                        Wait(600);
+                        Save(h, Path.Combine(dir, "dpi-dialog-150.png"));
+                        h.Close();
+                    }
+                SendDpi(f, 96, b0);
+                Wait(800);
+                Save(f, Path.Combine(dir, "dpi-" + page + "-100-back.png"));
+                DumpTree(f, Path.Combine(dir, "dpi-" + page + "-100-back.txt"));
+            }
+            f.Close();
+        }
+
+        static void DumpTree(Control root, string path)
+        {
+            var sb = new System.Text.StringBuilder();
+            Action<Control, string> walk = null;
+            walk = (c, ind) =>
+            {
+                if (!c.Visible && c.Parent != null) return;
+                sb.AppendLine(ind + c.GetType().Name + " '" + (c.Text.Length > 20 ? c.Text.Substring(0, 20) : c.Text) + "' " + c.Bounds + " min=" + c.MinimumSize + " pad=" + c.Padding + " mar=" + c.Margin + " font=" + c.Font.SizeInPoints + (c is ButtonBase || c is Label ? " auto=" + c.AutoSize : ""));
+                var g = c as DataGridView;
+                if (g != null)
+                    foreach (DataGridViewColumn col in g.Columns)
+                        sb.AppendLine(ind + "  col '" + col.HeaderText + "' w=" + col.Width + " min=" + col.MinimumWidth + " fill=" + col.FillWeight + " mode=" + col.InheritedAutoSizeMode + (g.Rows.Count > 0 ? " row=" + g.Rows[0].Height : ""));
+                foreach (Control x in c.Controls) walk(x, ind + "  ");
+            };
+            walk(root, "");
+            File.WriteAllText(path, sb.ToString());
+        }
+
+        [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, ref RECT r);
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+
+        // Right-clicks the second row of the first list on the page and saves the page with the menu drawn where it opened.
+        static void SaveRightClick(MainForm f, string page, string path)
+        {
+            f.Go(page);
+            WaitIdle(f.Get<Page>(page.Split(':')[0]), 180000);
+            Wait(500);
+            DataGridView g = null;
+            Action<Control> find = null;
+            find = c => { foreach (Control x in c.Controls) { if (g != null) return; var d = x as DataGridView; if (d != null && d.Visible && d.Rows.Count > 1) { g = d; return; } find(x); } };
+            find(f.Get<Page>(page.Split(':')[0]));
+            if (g == null) { Util.Log("Snapshot: no list on " + page); return; }
+            var r = g.GetRowDisplayRectangle(1, true);
+            var at = new Point(r.Left + Math.Min(Ui.S(160), r.Width / 3), r.Top + r.Height / 2);
+            var lp = (IntPtr)((at.Y << 16) | (at.X & 0xFFFF));
+            SendMessage(g.Handle, 0x0204 /* WM_RBUTTONDOWN */, (IntPtr)2, lp);
+            SendMessage(g.Handle, 0x0205 /* WM_RBUTTONUP */, IntPtr.Zero, lp);
+            Wait(500);
+            var m = Lookup.Shown;
+            using (var bmp = new Bitmap(f.Width, f.Height))
+            {
+                f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
+                if (m != null)
+                    using (var mb = new Bitmap(m.Width, m.Height))
+                    using (var gr = Graphics.FromImage(bmp))
+                    {
+                        m.DrawToBitmap(mb, new Rectangle(0, 0, m.Width, m.Height));
+                        var p = g.PointToScreen(at);
+                        gr.DrawImage(mb, p.X - f.Left, p.Y - f.Top);
+                    }
+                bmp.Save(path, ImageFormat.Png);
+            }
+            Util.Log("Snapshot: right-click menu " + (m == null ? "didn't open" : "with " + m.Items.Count + " items") + " on " + page);
+            if (m != null) m.Close();
+            Wait(300);
+        }
+
+        static void SendDpi(Form f, int dpi, Rectangle r)
+        {
+            var rc = new RECT { Left = r.Left, Top = r.Top, Right = r.Right, Bottom = r.Bottom };
+            SendMessage(f.Handle, Dpi.WM_DPICHANGED, (IntPtr)(dpi | (dpi << 16)), ref rc);
         }
 
         // Test aid: saves the named runtimes into <dir>\Runtimes and checks each saved installer

@@ -41,15 +41,18 @@ $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 
 if (-not $Notes) {
     $Notes = @"
 **What's new in $ver**
-- New Security page: a read-only check-up of Windows' protections (security updates and until when, antivirus, firewall, SmartScreen, UAC, drive encryption, Secure Boot, TPM, memory integrity, Remote Desktop, SMB 1.0, saved sign-in password) and old programs with known security holes. Each Action opens the Windows page to change it
-- Browser extensions: every extension in Chrome, Edge, Brave, Vivaldi and Firefox, where it came from and whether it can read every website, with a button that opens it in the browser to remove it
-- Uninstall several programs at once: tick them and press Uninstall ticked. Quiet where the uninstaller allows it, then one leftover check for all of them
-- Moving to a new PC: Programs -> Set up a PC -> Save this PC's apps, then Load a saved list on the new PC to tick what's missing
-- Start-up apps has three new tabs: Background services, Scheduled tasks and the Right-click menu from other programs. Turn them off or on, remove right-click entries left behind by removed programs, and undo any of it in History
-- Disk space -> Drive health: wear, temperature, hours and errors for each drive, saved over time, with an estimate of the years left
-- Fixed: Turn off Widgets failed with "Attempted to perform an unauthorized operation". Windows now blocks that setting for every app, so it's set through the local Group Policy (Windows Home: it says where to turn Widgets off in Settings)
-- An error window with Copy details instead of a bare message, screen reader names for the side menu, tiles and health score, and keyboard use of the side menu
-- The start-up impact column says once why it's empty instead of on every row
+- Right-click any list (programs, start-up apps, services, scheduled tasks, files, drivers, extensions) for Search online: what is this?, Open file location, Properties, Copy name and Copy path. Only the name is searched, never the folder it's in
+- Fixed: apps that update themselves (Epic Games Launcher and others) no longer show as needing an update. Skip this version hides an update you don't want until a newer one comes out
+- The security check-up also looks for adware and hijacking: the hosts file, a proxy, each browser's search engine and start pages, browser policies, Windows Defender exclusions (as administrator), and start-up programs that run a hidden script or are unsigned in your user folders. It still only reads
+- Security -> Camera & microphone: which apps used the camera, microphone and location, when, and whether one is in use right now
+- Drivers -> Update history: every Windows update and its result. Uninstall a recent update that caused a problem, or pause updates for 1, 2 or 5 weeks (undo in History)
+- Repair -> Restore points: see Windows' restore points and delete old ones. Repair -> DNS server: automatic, Cloudflare, Google or Quad9, with undo in History
+- Start-up apps -> Start-up times: how long Windows took to start, as a chart of the last 60 starts
+- Programs: Installed in the last 30 days, and a note when several programs were installed together (installers sometimes add extras)
+- Weekly maintenance also alerts when the antivirus or firewall is off, a drive's health or wear changes, or this Windows version's support is ending
+- The hibernation finding knows about hybrid sleep: on PCs that use it, it says to keep the hibernation file
+- Sharp on every monitor: moved to a monitor with a different display scale, the window redraws itself at that scale
+- Everything new is in Spanish too
 
 **Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit. If you have 1.1.0 or newer, the Update button at the bottom left installs this one.
 

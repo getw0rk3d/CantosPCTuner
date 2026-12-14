@@ -55,6 +55,7 @@ namespace PCTuner
             var sz = Ui.Col(gDup, "Size", 9); sz.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             Ui.Col(gDup, "Changed", 10, "yyyy-MM-dd");
             Ui.Col(gDup, "Same as (the copy that stays)", 40);
+            Lookup.Attach(gDup, -1, 2, null);
             gDup.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) { var d = gDup.Rows[e.RowIndex].Tag as DupFile; if (d != null) Util.ShowInExplorer(d.Path); } };
             var hint = Ui.Hint("One copy of every file always stays. Only files of 1 MB or more in your own folders are compared, never Windows or programs. Deleted files go to the Recycle Bin.");
             Ui.Layout(p, gDup, bar, hint);
@@ -178,6 +179,7 @@ namespace PCTuner
             Ui.Col(gLock, "Process id", 9);
             Ui.Col(gLock, "Can it be closed?", 34);
             Ui.Col(gLock, "Program file", 40);
+            Lookup.Attach(gLock, 0, 3, null);
             var hint = Ui.Hint("For \"The action can't be completed because the file is open in another program\". Closing a program loses anything unsaved in it. Deleted items go to the Recycle Bin.");
             foreach (Control c in new Control[] { p, gLock })
             {

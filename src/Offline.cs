@@ -248,6 +248,9 @@ namespace PCTuner
             return true;
         }
 
+        // Any valid signature (any maker). Offline, no revocation check.
+        public static bool HasValidSignature(string file) { try { return Verify(file) == 0; } catch { return false; } }
+
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct WintrustFileInfo { public uint cbStruct; public string pcwszFilePath; public IntPtr hFile; public IntPtr pgKnownSubject; }
 

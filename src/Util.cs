@@ -20,11 +20,13 @@ namespace PCTuner
         public Sev Sev;
         public string Area, Title, Detail, Page;
         public string Fix, FixText;   // a one-click fix the Overview can run (see OverviewPage.DoFix)
+        public bool AlwaysAlert;      // the weekly check says it every week (protection turned off), not just when new
         public Finding(Sev sev, string area, string title, string detail, string page)
         {
             Sev = sev; Area = area; Title = title; Detail = detail ?? ""; Page = page;
         }
         public Finding WithFix(string fix, string text) { Fix = fix; FixText = text; return this; }
+        public Finding Always() { AlwaysAlert = true; return this; }
     }
 
     class ProcResult

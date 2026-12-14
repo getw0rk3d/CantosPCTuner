@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -154,12 +155,18 @@ namespace PCTuner
                 {
                     try
                     {
+                        var before = DiskHealth.Load();   // before the scan adds today's reading
                         var findings = Report.ScanAll(new ScanState());
                         int score = Fixes.Score(findings), last = Settings.Int("weeklyScore", -1);
                         Settings.SetInt("weeklyScore", score);
                         Scores.Add(score, "weekly");
                         done.Add(L.F("health score {0} ({1})", score, L.T(Fixes.ScoreWord(score))));
-                        needs.AddRange(Needs(findings, score, last));
+                        var disks = DiskHealth.LastRead ?? new List<DiskInfo>();
+                        var diskChanges = DiskHealth.Changes(disks, before, Pairs(Settings.Get("weeklyDiskHealth")), DateTime.Today);
+                        if (disks.Count > 0) Settings.Set("weeklyDiskHealth", string.Join("\n", disks.Select(d => d.Key + "\t" + d.Health)));
+                        var alerted = Pairs(Settings.Get("weeklyAlerted"));
+                        needs.AddRange(Needs(findings, score, last, alerted, diskChanges, DateTime.Today));
+                        Settings.Set("weeklyAlerted", string.Join("\n", alerted.Select(kv => kv.Key + "\t" + kv.Value)));
                         History.Add("Weekly maintenance", L.F("Health check: score {0} ({1})", score, L.T(Fixes.ScoreWord(score))),
                             string.Join("; ", findings.Where(f => f.Sev >= Sev.Warn).OrderByDescending(f => (int)f.Sev).Take(4).Select(f => f.Title)),
                             "", "", "Open Cantos PC Tuner to see the full list.");
@@ -178,12 +185,42 @@ namespace PCTuner
             catch (Exception ex) { Util.Log("Weekly maintenance failed: " + ex); return 1; }
         }
 
-        // Worth a notification: a serious problem, or the score dropping 10 points or more since the last check.
-        public static List<string> Needs(List<Finding> findings, int score, int lastScore)
+        // Worth a notification:
+        //  - protection turned off (antivirus, firewall): every week until it's back on;
+        //  - another serious problem, or Windows' security updates ending soon: when it's new, then every 4 weeks while it lasts;
+        //  - the score dropping 10 points or more, and drive changes (health, wear, new errors).
+        // `alerted` (title → day last said) is updated in place, and problems that went away are dropped from it.
+        public static List<string> Needs(List<Finding> findings, int score, int lastScore, Dictionary<string, string> alerted, List<string> diskChanges, DateTime today)
         {
-            var l = findings.Where(f => f.Sev == Sev.Bad).Select(f => f.Title).Distinct().ToList();
+            var l = new List<string>();
+            var now = new HashSet<string>();
+            foreach (var f in findings)
+            {
+                bool supportEnd = f.Area == "Windows version" && f.Sev == Sev.Warn;
+                if (f.Sev != Sev.Bad && !supportEnd && !f.AlwaysAlert) continue;
+                if (!now.Add(f.Title)) continue;
+                string last; DateTime d;
+                bool due = f.AlwaysAlert || !alerted.TryGetValue(f.Title, out last) ||
+                           !DateTime.TryParseExact(last, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d) || (today - d).TotalDays >= 27;
+                if (!due) continue;
+                l.Add(f.Title);
+                alerted[f.Title] = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            }
+            foreach (var k in alerted.Keys.Where(k => !now.Contains(k)).ToList()) alerted.Remove(k);
             if (lastScore >= 0 && lastScore - score >= 10) l.Add(L.F("Health score dropped from {0} to {1}", lastScore, score));
+            if (diskChanges != null) l.AddRange(diskChanges);
             return l;
+        }
+
+        public static Dictionary<string, string> Pairs(string saved)
+        {
+            var d = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var line in (saved ?? "").Split('\n'))
+            {
+                int t = line.IndexOf('\t');
+                if (t > 0) d[line.Substring(0, t)] = line.Substring(t + 1).Trim();
+            }
+            return d;
         }
 
         static string Cap(string s) { return s.Length == 0 ? s : char.ToUpper(s[0]) + s.Substring(1); }

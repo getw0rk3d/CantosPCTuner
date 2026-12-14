@@ -34,6 +34,7 @@ namespace PCTuner
             Ui.Col(gSvc, "Publisher", 18);
             Ui.Tr(Ui.Col(gSvc, "Kind", L.Es ? 12 : 9));
             Ui.Col(gSvc, "What it does", L.Es ? 32 : 40);
+            Lookup.Attach(gSvc, 2, -1, L.T("Windows service"));
             var hint = Ui.Hint("Other companies' background services (Windows' own aren't listed). \"Start only when needed\" is the safe choice: the service still starts when its program asks for it. Leave audio, graphics, touchpad, VPN and antivirus services as they are. Changes take effect at the next restart and can be undone in History.");
             Ui.Layout(p, gSvc, bar, hint);
             return p;
@@ -116,6 +117,7 @@ namespace PCTuner
             Ui.Col(gTask, "Publisher", 18);
             Ui.Tr(Ui.Col(gTask, "Kind", 9));
             Ui.Col(gTask, "Command", 40);
+            Lookup.Attach(gTask, 1, 5, L.T("scheduled task"));
             var hint = Ui.Hint("Tasks other programs scheduled: updaters, helpers and reminders (Windows' own aren't listed). Turning one off stops it running; the program stays installed. Updater tasks keep apps patched: if you turn them off, update those apps in Programs → App updates.");
             Ui.Layout(p, gTask, bar, hint);
             return p;
@@ -189,6 +191,7 @@ namespace PCTuner
             Ui.Col(gMenu, "Publisher", 16);
             Ui.Tr(Ui.Col(gMenu, "Kind", 10));
             Ui.Col(gMenu, "File", 40);
+            Lookup.Attach(gMenu, 1, 5, L.T("context menu"));
             var hint = Ui.Hint("Entries other programs added to File Explorer's right-click menu. \"Left behind\" means the program is gone but its entry stayed: remove those. On Windows 11 most of these are under Show more options. Changes show in new File Explorer windows and can be undone in History.");
             Ui.Layout(p, gMenu, bar, hint);
             return p;

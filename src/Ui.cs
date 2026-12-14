@@ -58,17 +58,33 @@ namespace PCTuner
         public static void TitleBar(Form f)
         {
             f.HandleCreated += (s, e) => { try { int on = Light ? 0 : 1; DwmSetWindowAttribute(f.Handle, 20, ref on, 4); } catch { } };
+            Dpi.Follow(f);
         }
-        public static readonly Font Base = new Font("Segoe UI", 9.75f);
-        public static readonly Font Bold = new Font("Segoe UI Semibold", 9.75f);
-        public static readonly Font Title = new Font("Segoe UI Semibold", 20f);
-        public static readonly Font Sub = new Font("Segoe UI", 10f);
-        public static readonly Font Nav = new Font("Segoe UI", 10.5f);
-        public static readonly Font Mono = new Font("Consolas", 9.5f);
-        public static readonly Font Big = new Font("Segoe UI Semibold", 21f);
-        public static readonly Font Brand = new Font("Segoe UI Semibold", 15f);
-        public static readonly Font Head = new Font("Segoe UI Semibold", 12f);
-        public static readonly Font Icon = new Font(HasFont("Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets", 13f);
+        // Sizes in points at the app's base scale; Dpi.Rescale replaces them when the main window moves to a monitor with another scale.
+        public static Font Base = new Font("Segoe UI", 9.75f);
+        public static Font Bold = new Font("Segoe UI Semibold", 9.75f);
+        public static Font Title = new Font("Segoe UI Semibold", 20f);
+        public static Font Sub = new Font("Segoe UI", 10f);
+        public static Font Nav = new Font("Segoe UI", 10.5f);
+        public static Font Mono = new Font("Consolas", 9.5f);
+        public static Font Big = new Font("Segoe UI Semibold", 21f);
+        public static Font Brand = new Font("Segoe UI Semibold", 15f);
+        public static Font Head = new Font("Segoe UI Semibold", 12f);
+        public static Font Icon = new Font(HasFont("Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets", 13f);
+        static readonly float[] BaseSizes = { 9.75f, 9.75f, 20f, 10f, 10.5f, 9.5f, 21f, 15f, 12f, 13f };
+
+        static Font[] All() { return new[] { Base, Bold, Title, Sub, Nav, Mono, Big, Brand, Head, Icon }; }
+
+        // factor = the main window's scale ÷ the scale font points are drawn at. Returns old font → new font.
+        public static Dictionary<Font, Font> Rescale(float factor)
+        {
+            var old = All();
+            var now = old.Select((f, i) => new Font(f.FontFamily, (float)Math.Round(BaseSizes[i] * factor, 2), f.Style)).ToArray();
+            Base = now[0]; Bold = now[1]; Title = now[2]; Sub = now[3]; Nav = now[4]; Mono = now[5]; Big = now[6]; Brand = now[7]; Head = now[8]; Icon = now[9];
+            var map = new Dictionary<Font, Font>();
+            for (int i = 0; i < old.Length; i++) map[old[i]] = now[i];
+            return map;
+        }
 
         static bool HasFont(string n) { using (var f = new Font(n, 10f)) return f.Name == n; }
 

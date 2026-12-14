@@ -69,7 +69,8 @@ namespace PCTuner
                 int total = lb.Item1 / 1000, desk = lb.Item2 / 1000;
                 Sev bs = total > 120 ? Sev.Warn : total > 70 ? Sev.Info : Sev.Good;
                 f.Add(new Finding(bs, "Start-up", L.F(bs == Sev.Warn ? "Windows took {0} s to start (slow)" : "Windows took {0} s to start", total),
-                    L.F("Desktop ready after {0} s, everything settled after {1} s ({2}).", desk, total, lb.Item3.ToString("g", L.Culture)) + (bs == Sev.Good ? "" : " " + L.T("Fewer start-up apps make it faster.")), bs == Sev.Good ? null : "startup"));
+                    L.F("Desktop ready after {0} s, everything settled after {1} s ({2}).", desk, total, lb.Item3.ToString("g", L.Culture)) + (bs == Sev.Good ? "" : " " + L.T("Fewer start-up apps make it faster.")), bs == Sev.Good ? null : "startup")
+                    .WithFix("boot-history", "History"));
             }
 
             bool pending = Util.KeyExists(RegistryHive.LocalMachine, RegistryView.Registry64, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending")
@@ -139,7 +140,7 @@ namespace PCTuner
             {
                 var hf = new FileInfo(hib);
                 if (hf.Exists && hf.Length > 8L * 1024 * 1024 * 1024)
-                    f.Add(new Finding(Sev.Info, "Storage", L.F("Hibernation file uses {0}", Util.Size(hf.Length)), L.T("If you never hibernate, turning hibernation off frees it (it also turns off Fast Startup).") + (Util.IsAdmin ? "" : " " + L.T("Needs administrator.")), "tidy").WithFix(Util.IsAdmin ? "tweak:hibernate" : null, Util.IsAdmin ? "Turn off" : null));
+                    f.Add(Scanner.Hibernation(hf.Length, new DriveInfo(Path.GetPathRoot(Util.W))));
             }
             catch { }
 
@@ -213,7 +214,7 @@ namespace PCTuner
         {
             var all = Security.Checks(s.Programs, false);
             s.Security = all;
-            var f = all.Where(x => x.Sev != Sev.Good).Select(x => new Finding(x.Sev, "Security", x.Title, x.Detail, x.Page ?? "security") { Fix = x.Fix, FixText = x.FixText }).ToList();
+            var f = all.Where(x => x.Sev != Sev.Good).Select(x => new Finding(x.Sev, "Security", x.Title, x.Detail, x.Page ?? "security") { Fix = x.Fix, FixText = x.FixText, AlwaysAlert = x.AlwaysAlert }).ToList();
             if (f.Count == 0) f.Add(new Finding(Sev.Good, "Security", L.F("Security check-up: all {0} passed", Util.Plural(all.Count, "check", "checks")), "", "security"));
             return f;
         }
@@ -244,18 +245,44 @@ namespace PCTuner
                 return new List<Finding> { new Finding(Sev.Info, "Apps", "App updates not checked (winget isn't on this PC)", "Install \"App Installer\" from the Microsoft Store to get app updates.", null) };
             var u = Winget.ListUpdates();
             s.Updates = u;
-            if (u.Count == 0) return new List<Finding> { new Finding(Sev.Good, "Apps", "All apps are up to date", "Checked with winget.", "programs") };
+            string left = Winget.LastSkipped.Count == 0 ? "" : " " + L.F("{0} left out: they update themselves or are already up to date.", Util.Plural(Winget.LastSkipped.Count, "app", "apps"));
+            if (u.Count == 0) return new List<Finding> { new Finding(Sev.Good, "Apps", "All apps are up to date", L.T("Checked with winget.") + left, "programs") };
             return new List<Finding> { new Finding(Sev.Warn, "Apps", Util.Plural(u.Count, "app has an update", "apps have updates"),
                 string.Join(", ", u.Take(6).Select(x => x.Name)) + (u.Count > 6 ? " " + L.T("and more") : "") + ". " + L.T("Update them in Programs → App updates."), "programs:1").WithFix(OfflineKit.HasWinget ? "update-apps" : null, "Update all") };
         }
 
+        // Sleep itself doesn't use the hibernation file, but hybrid sleep (on most desktops) and Fast Startup do.
+        // Only suggest turning it off when nothing uses it, or when the drive is short on space (and then say what's lost).
+        public static Finding Hibernation(long size, DriveInfo d)
+        {
+            bool hybrid = false, fast = false;
+            try { hybrid = Tweaks.HybridSleep(); } catch { }
+            try { fast = Tweaks.FastStartup(); } catch { }
+            bool tight = d.IsReady && (d.AvailableFreeSpace < 30L * 1024 * 1024 * 1024 || d.AvailableFreeSpace < d.TotalSize / 10);
+            string title = L.F("Hibernation file uses {0}", Util.Size(size));
+            string admin = Util.IsAdmin ? "" : " " + L.T("Needs administrator.");
+            if (hybrid && !tight)
+                return new Finding(Sev.Good, "Storage", title, L.T("Keep it: your PC uses hybrid sleep, which saves your open work to this file so a power cut while the PC sleeps loses nothing."), "tidy");
+            if (hybrid)
+                return new Finding(Sev.Info, "Storage", title, L.T("The drive is short on space. Turning hibernation off frees it, but hybrid sleep stops too: a power cut while the PC sleeps would lose unsaved work. Sleep itself keeps working.") + admin, "tidy").WithFix(Util.IsAdmin ? "tweak:hibernate" : null, Util.IsAdmin ? "Turn off" : null);
+            return new Finding(Sev.Info, "Storage", title, L.T("Sleep doesn't use it. If you never hibernate, turning hibernation off frees it.") + (fast ? " " + L.T("It also turns off Fast Startup.") : "") + admin, "tidy").WithFix(Util.IsAdmin ? "tweak:hibernate" : null, Util.IsAdmin ? "Turn off" : null);
+        }
+
         static List<Finding> WindowsUpdate(ScanState s)
         {
+            var f = new List<Finding>();
+            DateTime? paused = null;
+            try { paused = WinUpdate.PausedUntil(); } catch { }
+            if (paused.HasValue)
+                f.Add(new Finding(paused.Value > DateTime.Now.AddDays(21) ? Sev.Warn : Sev.Info, "Windows", L.F("Windows updates are paused until {0}", Security.Date(paused.Value)),
+                    L.T("Security fixes wait too. Resume them once the problem update is fixed or removed."), "drivers:3"));
             if (!Net.Online())
-                return new List<Finding> { new Finding(Sev.Info, "Windows", "Windows Update not checked (no internet)", "Drivers already on this PC are still checked. To add drivers without internet, use Drivers → Install drivers from a folder.", null) };
+            {
+                f.Add(new Finding(Sev.Info, "Windows", "Windows Update not checked (no internet)", "Drivers already on this PC are still checked. To add drivers without internet, use Drivers → Install drivers from a folder.", null));
+                return f;
+            }
             var w = Drivers.WindowsUpdates();
             s.Wu = w;
-            var f = new List<Finding>();
             var sw = w.Where(x => !x.IsDriver).ToList();
             var dr = w.Where(x => x.IsDriver).ToList();
             f.Add(sw.Count == 0 ? new Finding(Sev.Good, "Windows", "Windows is up to date", "", null)
@@ -309,12 +336,12 @@ namespace PCTuner
             s.Runtimes = rts;
             var f = new List<Finding>();
             foreach (var r in rts.Where(r => r.Important && !r.Installed))
-                f.Add(new Finding(Sev.Warn, "Components", L.F("Missing: {0}", r.Name), L.F("{0}. Install it from Drivers → Missing components.", r.Why), "drivers:4"));
+                f.Add(new Finding(Sev.Warn, "Components", L.F("Missing: {0}", r.Name), L.F("{0}. Install it from Drivers → Missing components.", r.Why), "drivers:5"));
             var opt = rts.Where(r => !r.Important && !r.Installed).ToList();
             if (opt.Count > 0)
                 f.Add(new Finding(Sev.Info, "Components", Util.Plural(opt.Count, "optional runtime isn't installed", "optional runtimes aren't installed"),
-                    string.Join(", ", opt.Select(r => r.Name)) + ". " + L.T("Only needed if an app or older game asks for them."), "drivers:4"));
-            else f.Add(new Finding(Sev.Good, "Components", "All common runtimes are installed", "", "drivers:4"));
+                    string.Join(", ", opt.Select(r => r.Name)) + ". " + L.T("Only needed if an app or older game asks for them."), "drivers:5"));
+            else f.Add(new Finding(Sev.Good, "Components", "All common runtimes are installed", "", "drivers:5"));
             return f;
         }
 
@@ -337,7 +364,7 @@ static List<Finding> Tidy(ScanState s)
             long bytes = old.Where(x => x.Bytes > 0).Sum(x => x.Bytes);
             return new List<Finding> { new Finding(bytes > 1024L * 1024 * 1024 ? Sev.Warn : Sev.Info, "Drivers",
                 L.F("{0} stored ({1})", Util.Plural(old.Count, "old driver version is", "old driver versions are"), Util.Size(bytes)),
-                L.T("Windows keeps old copies after driver updates. Windows won't remove a driver that's in use.") + (Util.IsAdmin ? "" : " " + L.T("Removing them needs administrator.")), "drivers:3").WithFix(Util.IsAdmin ? "old-packages" : null, "Remove") };
+                L.T("Windows keeps old copies after driver updates. Windows won't remove a driver that's in use.") + (Util.IsAdmin ? "" : " " + L.T("Removing them needs administrator.")), "drivers:4").WithFix(Util.IsAdmin ? "old-packages" : null, "Remove") };
         }
     }
 

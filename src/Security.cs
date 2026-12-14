@@ -32,6 +32,7 @@ namespace PCTuner
             Add(f, Smb1);
             Add(f, AutoSignIn);
             try { f.AddRange(Risky(programs ?? PCTuner.Programs.List())); } catch (Exception ex) { Util.Log("Risky programs check failed: " + ex.Message); }
+            f.AddRange(Hijack.Checks());
             return f;
         }
 
@@ -47,9 +48,18 @@ namespace PCTuner
         // What the Action buttons open. All of them only open a Windows page; nothing is changed here.
         public static void OpenFix(string what)
         {
+            if (what.StartsWith("browser|", StringComparison.Ordinal))
+            {
+                // browser|<exe>|<page>: opens the browser's own settings or policy page, as the signed-in user.
+                var p = what.Split('|');
+                if (p.Length >= 3) try { Unelevated.Start(p[1], p[2]); } catch (Exception ex) { Util.Log("Couldn't open " + p[2] + ": " + ex.Message); }
+                return;
+            }
             switch (what)
             {
                 case "network": Util.Open("windowsdefender://network"); break;
+                case "hosts": System.Diagnostics.Process.Start(Util.Sys("notepad.exe"), "\"" + Hijack.HostsPath + "\""); break;
+                case "proxy": Util.Open("ms-settings:network-proxy"); break;
                 case "threat": Util.Open("windowsdefender://threat"); break;
                 case "coreisolation": Util.Open("windowsdefender://coreisolation"); break;
                 case "appbrowser": Util.Open("windowsdefender://appbrowser"); break;
@@ -158,7 +168,7 @@ namespace PCTuner
                 if (on && !fresh) f.Add(new Finding(Sev.Warn, area, L.F("{0} is out of date", n), "Open it and update its virus definitions.", null).WithFix("url:windowsdefender:", "Open"));
                 else if (on) f.Add(new Finding(Sev.Good, area, L.F("{0} is on and up to date", n), "", null));
             }
-            if (avs.Count > 0 && !anyOn) f.Add(new Finding(Sev.Bad, area, "No antivirus is switched on", "Open Windows Security and turn on real-time protection.", null).WithFix("url:windowsdefender:", "Open"));
+            if (avs.Count > 0 && !anyOn) f.Add(new Finding(Sev.Bad, area, "No antivirus is switched on", "Open Windows Security and turn on real-time protection.", null).WithFix("url:windowsdefender:", "Open").Always());
             return f;
         }
 
@@ -178,7 +188,7 @@ namespace PCTuner
                             .Where(o => ((Convert.ToInt32(o["productState"] ?? 0) >> 12) & 0xF) == 1).Select(o => Util.Prop(o, "displayName")).ToList();
             if (other.Count > 0) return new Finding(Sev.Good, A, L.F("{0} is on", string.Join(", ", other)), "", null);
             int? start = Dword(@"SYSTEM\CurrentControlSet\Services\mpssvc", "Start");
-            if (start == 4) return new Finding(Sev.Bad, A, "The firewall service is turned off", "Windows Firewall can't run. Other PCs on the network can reach this one's shared folders and services.", null).WithFix("sec:network", "Open");
+            if (start == 4) return new Finding(Sev.Bad, A, "The firewall service is turned off", "Windows Firewall can't run. Other PCs on the network can reach this one's shared folders and services.", null).WithFix("sec:network", "Open").Always();
             var off = new List<string>();
             foreach (var p in new[] { new[] { "StandardProfile", "PrivateProfile", "private" }, new[] { "PublicProfile", "PublicProfile", "public" } })
             {
@@ -188,7 +198,7 @@ namespace PCTuner
             }
             if (off.Count > 0)
                 return new Finding(Sev.Bad, A, L.F("The firewall is off for {0} networks", string.Join(L.T(" and "), off)),
-                    "Turn it back on in Windows Security. With it off, other devices on the same Wi-Fi can reach this PC.", null).WithFix("sec:network", "Turn on…");
+                    "Turn it back on in Windows Security. With it off, other devices on the same Wi-Fi can reach this PC.", null).WithFix("sec:network", "Turn on…").Always();
             return new Finding(Sev.Good, A, "Windows Firewall is on", "", null);
         }
 

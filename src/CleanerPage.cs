@@ -27,6 +27,7 @@ namespace PCTuner
             var size = Ui.Col(grid, "Size", 10); size.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             var files = Ui.Col(grid, "Files", 8); files.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             Ui.Tr(Ui.Col(grid, "Notes", 62));
+            Lookup.Attach(grid, 2, -1, "Windows");
             grid.CellValueChanged += (s, e) =>
             {
                 if (filling || e.RowIndex < 0 || e.ColumnIndex != 0) return;

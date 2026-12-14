@@ -17,7 +17,7 @@ Everything here is read-only or works on throwaway data, so it's safe to run on 
   10. remembered choices deciding what the automatic cleans clean;
   11. the restore-point wrapper, with stand-ins for the real restore point;
   12. the "downloaded from the internet" mark found and removed;
-  13. when weekly maintenance notifies;
+  13. when weekly maintenance notifies (new serious problems, then again after four weeks; the antivirus or firewall off every week; drive health and wear changes; a score drop);
   14. duplicates (same contents found once, same size with other contents not) and old downloads;
   15. Unlock & delete finding this program holding a file, and not after it's closed;
   16. start-up impact levels from a sample of Windows' measurements;
@@ -34,14 +34,23 @@ Everything here is read-only or works on throwaway data, so it's safe to run on 
   27. right-click menu entries in the test key: read, turned off and on, undone, removed with a backup and put back;
   28. the background services list (none by Microsoft) and scheduled task triggers in words;
   29. drive health read from a sample, saved once a day, and its change over time;
-  30. Widgets-style policy values that Windows protects even from administrators are recognised, and whether this Windows has a local Group Policy to set them through. It doesn't set a real policy.
+  30. Widgets-style policy values that Windows protects even from administrators are recognised, and whether this Windows has a local Group Policy to set them through. It doesn't set a real policy;
+  31. app updates winget can't do (apps that update themselves, like the Epic Games Launcher) recognised from winget's answer, and a skipped version;
+  32. the hosts file (blocked security sites, sites sent elsewhere, ad-blocker entries), Defender exclusions and unsigned or hidden-script start-up programs, from samples;
+  33. Windows Update history read from a sample, each update's kind, and what each uninstall result means;
+  34. Store app names and "last used" times for the camera and microphone list;
+  35. start-up times read from sample Windows events, and their summary;
+  36. programs installed together found (and not when too many were installed at once);
+  37. the restore point list from a sample, the DNS choice in use, a Pi-hole-style home server, and the DNS change script refusing bad input. Nothing is changed;
+  38. the right-click online search: a program file's name from a command line, never its folder, and no search for things that aren't files.
 
   The registry parts use `HKCU\Software\CantosPCTuner-SelfTest`, which is deleted afterwards. GitHub Actions runs the self-test on every build.
 - `CantosPCTuner.exe --report <file>` runs the full scan and writes it to a text file.
 - `CantosPCTuner.exe --leftovers <file> <name>` is a dry run of the leftover finder for programs matching *name*.
-- `CantosPCTuner.exe --snapshot <folder> [--size 1280x700] [--scan-disk]` saves a picture of every page, the extra tabs (Disk space, Set up a PC, Security, Start-up apps), the welcome note, the score history and the error window (with a test error), optionally at a window size. With `--scan-disk` it scans the first drive instead.
+- `CantosPCTuner.exe --snapshot <folder> [--size 1280x700] [--scan-disk]` saves a picture of every page, the extra tabs (Disk space, Set up a PC, Security, Start-up apps), the right-click menu on Programs and Start-up apps, the welcome note, the score history, Repair's Restore points and DNS server windows (restore points list only as administrator), and the error window (with a test error), then runs the `--dpi-test` steps into the same folder, optionally at a window size. With `--scan-disk` it scans the first drive instead.
 - `CantosPCTuner.exe --offline-test <folder> [files…]` saves a few runtime installers into *folder* and checks their signatures and quiet-install switches. It installs nothing.
 - `CantosPCTuner.exe --notify-test` shows the weekly maintenance notification with test text. It changes nothing.
+- `CantosPCTuner.exe --dpi-test <folder>` opens the window off-screen and sends it the message Windows sends when it moves to a 150% monitor and back, saving pictures and a list of every control's size at each step. Both lists at 100% should match.
 - `--no-elevate` skips the administrator prompt. `--auto-clean` is what the weekly maintenance task runs.
 
 ## Environment variables
