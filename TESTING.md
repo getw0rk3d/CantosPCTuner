@@ -58,6 +58,10 @@ Everything here is read-only or works on throwaway data, so it's safe to run on 
   51. Why is it slow?: a made-up busy PC (processor, memory, disk, a nearly full drive C:, a waiting restart, Power saver, many start-up apps, a program that keeps crashing) gives each answer with the page or fix it opens; a calm PC gives only good news; the Windows 11 power mode and a long time since the last restart are noticed; freezes while closing don't count;
   52. Prefetch: a made-up Windows 10/11 Prefetch file, packed the way Windows packs it, unpacks; the program's path comes from the volume serial (a drive that isn't here gives nothing), the newest run time wins, and a cut-off 29-letter name still finds its file; a launcher's game takes its date however old it is ("from Windows"), any other program only when it's newer; an installer, updater or crash reporter running isn't a use; damaged files give nothing;
   53. Storage Sense: "on" means on with a schedule (every day, week or month), not only when the drive runs low; History's undo puts back each value exactly, including one that wasn't there (on the test key);
+  54. This PC from a made-up PC: memory (slots used, stick sizes, DDR type, speed, maker), processor, graphics memory, Windows, drives and screens in their words; a self-built PC has no "Computer" row (its model is the motherboard's), a laptop has; the copied text has no network address and not the PC's name. Then the real read, which only reads, finds this PC's processor, memory, Windows and a screen;
+  55. Status icons: good, warning, problem and info each have their own shape;
+  56. An empty list shows why it's empty, the words go when a row comes, and can be taken away;
+  57. Buttons that need a word of explanation have a tooltip (Tune up, End task); plain ones (Close) don't;
 
   The registry parts use `HKCU\Software\CantosPCTuner-SelfTest`, which is deleted afterwards. GitHub Actions runs the self-test on every build.
 - `CantosPCTuner.exe --report <file>` runs the full scan and writes it to a text file.

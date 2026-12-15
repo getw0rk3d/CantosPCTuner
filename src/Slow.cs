@@ -236,13 +236,7 @@ namespace PCTuner
             Ui.Col(grid, "What was checked", 32);
             Ui.Col(grid, "What to do / details", 50);
             Ui.Col(grid, "Action", 15);
-            // Each answer in full: long advice wraps onto more lines instead of being cut off.
-            foreach (int c in new[] { 1, 2 })
-            {
-                grid.Columns[c].DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-                grid.Columns[c].DefaultCellStyle.Padding = new Padding(Ui.S(4), Ui.S(6), Ui.S(4), Ui.S(6));
-            }
-            grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
+            Ui.Wrap(grid, 1, 2);   // each answer in full
             grid.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) Act(grid.Rows[e.RowIndex].Tag as Finding); };
             grid.CellClick += (s, e) => { if (e.RowIndex >= 0 && e.ColumnIndex == 3) Act(grid.Rows[e.RowIndex].Tag as Finding); };
             grid.SelectionChanged += (s, e) => { var f = Sel(); act.Enabled = f != null && (f.Fix != null || f.Page != null); if (f != null && f.Fix != null) act.Text = L.T(f.FixText); else act.Text = L.T("Open"); };
@@ -285,7 +279,7 @@ namespace PCTuner
                 string action = f.Fix != null ? L.T(f.FixText) : f.Page != null ? L.T("Open ›") : "";
                 int r = grid.Rows.Add("●", L.T(f.Title), L.T(f.Detail), action);
                 grid.Rows[r].Tag = f;
-                grid.Rows[r].Cells[0].Style.ForeColor = f.Sev >= Sev.Warn ? Theme.Warn : f.Sev == Sev.Info ? Theme.Accent : Theme.Good;
+                grid.Rows[r].Cells[0].Style.ForeColor = grid.Rows[r].Cells[0].Style.SelectionForeColor = Theme.For(f.Sev);
                 if (action.Length > 0) grid.Rows[r].Cells[3].Style.ForeColor = Theme.Accent;
                 if (f.Sev == Sev.Good) grid.Rows[r].Cells[1].Style.ForeColor = Theme.Muted;
             }

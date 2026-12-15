@@ -47,6 +47,7 @@ namespace PCTuner
             var progs = programs;
             orphans = await Task.Run(() => Orphans.Find(progs, CancellationToken.None));
             FillOrphans();
+            Ui.Empty(gOrph, "No leftover folders found.");
             long total = orphans.Sum(o => o.Bytes);
             SetStatus(orphans.Count == 0 ? L.T("No leftover folders found.")
                 : L.F("{0} found ({1}). Open each one before you tick it: double-click a row to see what's inside.", Util.Plural(orphans.Count, "leftover folder", "leftover folders"), Util.Size(total)));

@@ -276,7 +276,7 @@ namespace PCTuner
                 gDev.Rows[i].Tag = d;
                 gDev.Rows[i].Cells[2].Style.ForeColor = Theme.For(d.Sev);
             }
-            if (dev.Count == 0) gDev.Rows.Add(L.T("Every device has a working driver ✓"), "", "", "");
+            Ui.Empty(gDev, "Every device has a working driver.");
         }
 
         void FillAll()
@@ -315,7 +315,7 @@ namespace PCTuner
                 int i = gWu.Rows.Add(true, w.Title, w.IsDriver ? "Driver" : "Windows", w.Detail, w.SizeMB.ToString());
                 gWu.Rows[i].Tag = w;
             }
-            if (wu.Count == 0) { int i = gWu.Rows.Add(false, "Nothing waiting — Windows and its drivers are up to date ✓", "", "", ""); gWu.Rows[i].Cells[0].ReadOnly = true; }
+            Ui.Empty(gWu, "Nothing waiting: Windows and its drivers are up to date.");
         }
 
         async Task InstallWu()
@@ -358,7 +358,7 @@ namespace PCTuner
                 if (h.Failed || h.Result == "Removal failed") r.Cells[4].Style.ForeColor = Theme.Bad;
                 else if (h.Removal) r.DefaultCellStyle.ForeColor = Theme.Muted;
             }
-            if (gHist.Rows.Count == 0) gHist.Rows.Add(null, L.T("Nothing here yet."), "", "", "");
+            Ui.Empty(gHist, "Nothing here yet.", false);
         }
 
         async Task UninstallUpdate()

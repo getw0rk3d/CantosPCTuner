@@ -352,6 +352,7 @@ namespace PCTuner
                 gUpd.Rows[i].DefaultCellStyle.ForeColor = Theme.Muted;
                 if (!Winget.ValidId(u.Id)) gUpd.Rows[i].Cells[0].ReadOnly = true;
             }
+            Ui.Empty(gUpd, "All apps are up to date.");
         }
 
         void SkipVersions()

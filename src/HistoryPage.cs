@@ -58,6 +58,7 @@ namespace PCTuner
                 if (h.Undone) { r.Cells[2].Style.ForeColor = Theme.Muted; }
             }
             if (grid.Rows.Count > 0) grid.ClearSelection();
+            Ui.Empty(grid, "Nothing has been changed yet.", false);
             SetStatus(entries.Count == 0 ? "Nothing has been changed yet." : L.F("{0}, {1} can be undone here.", Util.Plural(entries.Count, "change", "changes"), entries.Count(e => e.CanUndo && e.UndoKind != "recycle")));
         }
 

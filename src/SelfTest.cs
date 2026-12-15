@@ -852,6 +852,56 @@ namespace PCTuner
                       && Tweaks.StorageSenseScheduled(1, 30) && Tweaks.StorageSenseScheduled(1, 7) && Tweaks.StorageSenseScheduled(1, 1)
                       && !Tweaks.StorageSenseScheduled(1, 0) && !Tweaks.StorageSenseScheduled(0, 30) && !Tweaks.StorageSenseScheduled(null, null) && !Tweaks.StorageSenseScheduled("1", 30));
 
+                // 54. This PC from a made-up PC: the rows and their wording; a self-built PC has no "Computer" row (its model is
+                //     the motherboard's), a laptop has; the copied text has no network address and not the PC's name.
+                var pcParts = ThisPc.Build(ThisPc.Sample());
+                Func<string, PcPart> pcRow = name => pcParts.FirstOrDefault(p => p.Part == name);
+                var pcMem = pcRow("Memory"); var pcCpu = pcRow("Processor"); var pcGpu = pcRow("Graphics"); var pcWin = pcRow("Windows");
+                var pcDrives = pcParts.Where(p => p.Part == "Drive").ToList(); var pcScreens = pcParts.Where(p => p.Part == "Display").ToList();
+                var pcLaptop = new PcFacts { Maker = "Dell Inc.", Model = "XPS 15 9520", BoardMaker = "Dell Inc.", Board = "0RH1JY", Bios = "1.21.0" };
+                var pcLapRow = ThisPc.Build(pcLaptop).FirstOrDefault(p => p.Part == "Computer");
+                string pcText = ThisPc.Text(pcParts);
+                Check("this pc: " + pcParts.Count + " rows; memory " + (pcMem == null ? "-" : pcMem.Name + " / " + pcMem.Detail) + "; processor " + (pcCpu == null ? "-" : pcCpu.Detail)
+                      + "; graphics " + (pcGpu == null ? "-" : pcGpu.Detail) + "; laptop " + (pcLapRow == null ? "-" : pcLapRow.Name),
+                      pcParts.Count == 10 && pcRow("Computer") == null
+                      && pcMem != null && pcMem.Name == "32 GB" && pcMem.Detail.StartsWith("2 of 4 slots used: 2 × 16 GB DDR4, 3200 MT/s") && pcMem.Detail.Contains("Corsair")
+                      && pcCpu != null && pcCpu.Name == "AMD Ryzen 7 5800X 8-Core Processor" && pcCpu.Detail == "8 cores, 16 threads; base speed 3.8 GHz"
+                      && pcGpu != null && pcGpu.Detail.StartsWith("12 GB of video memory; driver 32.0.15.7680")
+                      && pcWin != null && pcWin.Name == "Windows 11 Pro 24H2" && pcWin.Detail.StartsWith("build 26100.4061, 64-bit")
+                      && pcDrives.Count == 2 && pcDrives[0].Detail == "932 GB, SSD, NVMe" && pcDrives[1].Detail == "1.82 TB, hard disk, SATA"
+                      && pcScreens.Count == 2 && pcScreens[0].Detail == "2560 × 1440, 165 Hz, scale 100%, main display" && pcScreens[1].Name == "Display 2"
+                      && pcLapRow != null && pcLapRow.Name == "Dell Inc. XPS 15 9520"
+                      && ThisPc.Gb(17179869184L) == "16 GB" && ThisPc.Gb(34282979328L) == "31.9 GB" && ThisPc.Ddr(34) == "DDR5" && ThisPc.Ddr(2) == null
+                      && ThisPc.Clean(" Intel(R) Core(TM)  i7-10700K ") == "Intel Core i7-10700K"
+                      && pcText.Contains("Memory: 32 GB (2 of 4 slots") && !pcText.Contains(Environment.MachineName)
+                      && !System.Text.RegularExpressions.Regex.IsMatch(pcText, "([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}"));
+                // ...and the real read (read-only) finds this PC's processor, memory and Windows.
+                var pcReal = ThisPc.Read();
+                Check("this pc, real: " + ThisPc.Clean(pcReal.Cpu) + ", " + ThisPc.Gb(pcReal.RamVisible) + ", " + pcReal.Drives.Count + " drive(s), " + pcReal.Screens.Count + " screen(s)",
+                      !string.IsNullOrEmpty(pcReal.Cpu) && pcReal.RamVisible > 0 && pcReal.Windows != null && pcReal.Screens.Count > 0);
+
+                // 55. Status icons: each colour has its own shape (tick, warning, error, info), so it doesn't rest on colour alone.
+                Check("status icons: " + string.Join(" ", new[] { Theme.Good, Theme.Warn, Theme.Bad, Theme.Info, Theme.Text }.Select(c => Theme.Glyph(c) == null ? "none" : ((int)Theme.Glyph(c)[0]).ToString("X"))),
+                      Theme.Glyph(Theme.Good) == "\uEC61" && Theme.Glyph(Theme.Warn) == "\uE7BA" && Theme.Glyph(Theme.Bad) == "\uEB90" && Theme.Glyph(Theme.Info) != null && Theme.Glyph(Theme.Text) == null);
+
+                // 56. Empty lists say why they're empty; the words go when a row comes, and can be taken away.
+                using (var eg = Ui.Grid())
+                {
+                    Ui.Col(eg, "Name", 1);
+                    Ui.Empty(eg, "No leftover folders found.");
+                    string emp1 = Ui.EmptyText(eg);
+                    eg.Rows.Add("x");
+                    string emp2 = Ui.EmptyText(eg);
+                    eg.Rows.Clear(); Ui.Empty(eg, null);
+                    string emp3 = Ui.EmptyText(eg);
+                    Check("empty list: \"" + emp1 + "\", with a row: " + (emp2 ?? "nothing") + ", cleared: " + (emp3 ?? "nothing"), emp1 == L.T("No leftover folders found.") && emp2 == null && emp3 == null);
+                }
+
+                // 57. Buttons that need a word of explanation have a tooltip; plain ones don't.
+                using (var tb1 = Ui.Btn("Tune up", null)) using (var tb2 = Ui.Btn("End task", null)) using (var tb3 = Ui.Btn("Close", null))
+                    Check("button tips: " + Ui.BtnTips.Count + "; Tune up \"" + Ui.TipOf(tb1) + "\"; Close \"" + Ui.TipOf(tb3) + "\"",
+                          Ui.TipOf(tb1) == L.T(Ui.BtnTips["Tune up"]) && Ui.TipOf(tb2).Contains("unsaved") && Ui.TipOf(tb3) == "");
+
                 // 8. The update check reads the newest GitHub release (read-only; skipped offline).
                 if (Net.Online())
                 {

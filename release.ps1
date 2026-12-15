@@ -41,11 +41,13 @@ $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 
 if (-not $Notes) {
     $Notes = @"
 **What's new in $ver**
-- Repair -> Crashes and freezes: which programs crashed or stopped responding in the last 30 days, with what to do about each, plus blue screens (stop code and its usual cause), sudden power-offs and graphics driver resets. The Overview mentions a recent blue screen or a program that keeps crashing
-- Overview -> Why is it slow?: a 2-second look at what slows the PC down right now (processor, memory, disk, room on C:, restarts, power settings, start-up apps, crashes), each answer with where to fix it
-- Programs -> Last opened: run as administrator, it also reads Windows' Prefetch record, so games from Epic, Ubisoft, EA and other launchers get a date too
-- Windows tidy-up -> Storage Sense every month: Windows deletes temporary files apps aren't using once a month, not only when the drive runs low. History undoes it
-- Fixed: Repair -> Reliability history didn't open
+- New page, This PC: processor, graphics card and its memory, memory sticks and free slots, motherboard and BIOS, drives, Windows version, screens (resolution, refresh rate, scale), network and battery. Copy as text puts it all on the clipboard for a forum post or whoever helps you. No serial numbers, network addresses or PC name
+- A calmer look: status icons (tick, warning, error, info) instead of coloured dots, rows that light up under the mouse, and the title bar takes the window's colour on Windows 11
+- Empty lists say why they're empty ("No leftover folders found") instead of showing a blank box
+- Tooltips on the buttons whose name doesn't say it all (Tune up, Force remove, End task, Start later and more)
+- Overview: four buttons instead of six (Clean junk and Update apps are the tiles below), and the selected finding shows in full under the list
+- Long advice wraps instead of being cut off in Why is it slow?, Crashes and freezes, and Sleep and wake
+- Fixed: the main window's title bar stayed white in the dark theme
 - Everything new is in Spanish too
 
 **Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit. If you have 1.1.0 or newer, the Update button at the bottom left installs this one.

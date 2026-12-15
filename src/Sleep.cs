@@ -238,6 +238,7 @@ namespace PCTuner
             Ui.Col(gArmed, "Device", 30);
             Ui.Tr(Ui.Col(gArmed, "Kind", 16));
             Ui.Tr(Ui.Col(gArmed, "What to do", 54));
+            Ui.Wrap(gArmed, 2);
             Lookup.Attach(gArmed, 0, -1, L.T("device"));
             gArmed.SelectionChanged += (s, e) =>
             {
@@ -280,6 +281,7 @@ namespace PCTuner
         internal async Task Reload()
         {
             status.Text = L.T("Reading Windows' sleep record…");
+            Ui.Empty(gWake, null); Ui.Empty(gArmed, null);
             List<WakeEvent> wakes = null; List<string> armed = null;
             await Task.Run(() => { wakes = Sleep.Wakes(); armed = Sleep.Armed(); timerNow = Sleep.Timers(); });
             gWake.Rows.Clear();
@@ -302,6 +304,8 @@ namespace PCTuner
                 gArmed.Rows[i].Tag = d;
             }
             gArmed.ClearSelection();
+            Ui.Empty(gWake, "Windows has no record of the PC waking from sleep.", false);
+            Ui.Empty(gArmed, "No device is allowed to wake the PC.");
             if (timerNow == null) timers.Text = L.T("Couldn't read the wake timer setting.");
             else timers.Text = L.F("Wake timers (scheduled tasks and updates waking the PC): {0} when plugged in, {1} on battery.", L.T(Sleep.TimersWord(timerNow[0])), L.T(Sleep.TimersWord(timerNow[1])));
             timerBtn.Text = timerNow != null && timerNow[0] == 0 && timerNow[1] == 0 ? L.T("Turn wake timers on") : L.T("Turn wake timers off");

@@ -14,8 +14,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("Cantos PC Tuner")]
 [assembly: System.Reflection.AssemblyCompany("Cantos")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 getw0rk3d. MIT License.")]
-[assembly: System.Reflection.AssemblyVersion("1.8.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.8.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.9.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.9.0.0")]
 
 namespace PCTuner
 {
@@ -235,6 +235,10 @@ namespace PCTuner
             WaitIdle(f.Get<Page>("overview"), 420000);
             Wait(800);
             Save(f, Path.Combine(dir, "overview.png"));
+            f.Get<OverviewPage>("overview").SelectRow(0);
+            Wait(300);
+            Save(f, Path.Combine(dir, "overview-selected.png"));
+            f.Get<OverviewPage>("overview").SelectRow(-1);
             // Ctrl+number: the pages in the sidebar's order, Ctrl+0 Settings (each one checked, then back to the Overview).
             var keyed = new System.Collections.Generic.List<string>();
             foreach (var k in new[] { System.Windows.Forms.Keys.D3, System.Windows.Forms.Keys.NumPad5, System.Windows.Forms.Keys.D9, System.Windows.Forms.Keys.D0 })

@@ -295,6 +295,7 @@ namespace PCTuner
             Ui.Col(gApps, "Publisher", 13);
             Ui.Tr(Ui.Col(gApps, "What to do", 36));
             Ui.Col(gApps, "Program file", 1).Visible = false;
+            Ui.Wrap(gApps, 5);
             Lookup.Attach(gApps, 0, 6, null, 4);
             t.Controls.Add(gApps);
             t.Controls.Add(label("Windows itself", Theme.Bold, Theme.Text));
@@ -304,6 +305,7 @@ namespace PCTuner
             Ui.Tr(Ui.Col(gWin, "What happened", 17));
             Ui.Col(gWin, "Details", 30);
             Ui.Tr(Ui.Col(gWin, "What to do", 35));
+            Ui.Wrap(gWin, 2, 3);
             t.Controls.Add(gWin);
             winNote = label("", Theme.Base, Theme.Muted);
             t.Controls.Add(winNote);
@@ -346,6 +348,7 @@ namespace PCTuner
         internal async Task Reload()
         {
             status.Text = L.T("Reading Windows' records…");
+            Ui.Empty(gApps, null); Ui.Empty(gWin, null);
             List<CrashEvent> l = null; List<CrashApp> apps = null; DateTime? start = null;
             await Task.Run(() => { l = Crashes.Read(Days); apps = Crashes.ByApp(l); start = Crashes.RecordStart("Application"); });
             summary.Text = Crashes.Summary(l, Days);
@@ -366,8 +369,9 @@ namespace PCTuner
                 if (w.Kind == "bluescreen") gWin.Rows[i].Cells[1].Style.ForeColor = Theme.Warn;
             }
             gWin.ClearSelection();
-            winNote.Text = gWin.Rows.Count == 0 ? L.F("No blue screens, sudden power-offs or graphics driver resets in the last {0} days.", Days) : "";
-            winNote.Visible = winNote.Text.Length > 0;
+            Ui.Empty(gWin, L.F("No blue screens, sudden power-offs or graphics driver resets in the last {0} days.", Days));
+            Ui.Empty(gApps, L.F("No program crashed or froze in the last {0} days.", Days));
+            winNote.Visible = false;
             status.Text = start.HasValue && start.Value > DateTime.Now.AddDays(-Days)
                 ? L.F("Windows' record of programs starts {0}: it keeps a fixed amount, so older events are gone.", start.Value.ToString("d", L.Culture))
                 : apps.Count == 0 ? L.F("No program crashed or froze in the last {0} days.", Days) : L.T("Select a row to see what to do.");

@@ -103,6 +103,7 @@ namespace PCTuner
             }
             catch (OperationCanceledException) { SetStatus("Stopped. Press Find to look again."); return; }
             FillDupes(sets, old);
+            Ui.Empty(gDup, "No duplicates or old downloads found.");
             int n = sets.Sum(s => s.Count - 1);
             long bytes = sets.Sum(s => s.Skip(1).Sum(d => d.Size));
             var oldOnly = dupOld.Where(d => d.Group == 0).ToList();

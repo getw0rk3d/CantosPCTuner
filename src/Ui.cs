@@ -30,6 +30,7 @@ namespace PCTuner
         public static readonly Color Info = Light ? Color.FromArgb(0, 105, 210) : Color.FromArgb(110, 170, 255);
         public static readonly Color Warn = Light ? Color.FromArgb(186, 104, 0) : Color.FromArgb(255, 180, 50);
         public static readonly Color Bad = Light ? Color.FromArgb(205, 35, 35) : Color.FromArgb(255, 95, 95);
+        public static readonly Color RowHover = Light ? Color.FromArgb(234, 239, 248) : Color.FromArgb(42, 45, 56);   // the row under the mouse
         public static readonly Color Select = Light ? Color.FromArgb(204, 224, 255) : Color.FromArgb(38, 62, 110);
         public static readonly Color ConsoleBg = Light ? Color.FromArgb(250, 250, 252) : Color.FromArgb(12, 13, 16);
         public static readonly Color ConsoleText = Light ? Color.FromArgb(35, 38, 46) : Color.FromArgb(200, 205, 215);
@@ -54,12 +55,31 @@ namespace PCTuner
         [DllImport("dwmapi.dll")]
         static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
-        // Dark title bar to match the dark theme (Windows 10 2004+ / 11).
+        // Dark title bar to match the dark theme (Windows 10 2004+ / 11). On Windows 11 the title bar also takes the
+        // window's own colour, with a matching border and text, so the window looks like one piece (Windows 10 ignores these).
+        // The main window already has its handle here (it measured the screen first), so it's coloured at once too:
+        // before 1.9.0 its title bar stayed white in the dark theme.
         public static void TitleBar(Form f)
         {
-            f.HandleCreated += (s, e) => { try { int on = Light ? 0 : 1; DwmSetWindowAttribute(f.Handle, 20, ref on, 4); } catch { } };
+            if (f.IsHandleCreated) ColorTitle(f);
+            f.HandleCreated += (s, e) => ColorTitle(f);
             Dpi.Follow(f);
         }
+
+        static void ColorTitle(Form f)
+        {
+            try
+            {
+                int on = Light ? 0 : 1; DwmSetWindowAttribute(f.Handle, 20, ref on, 4);
+                int caption = ColorRef(Bg), border = ColorRef(Border), text = ColorRef(Text);
+                DwmSetWindowAttribute(f.Handle, 35, ref caption, 4);   // DWMWA_CAPTION_COLOR
+                DwmSetWindowAttribute(f.Handle, 34, ref border, 4);    // DWMWA_BORDER_COLOR
+                DwmSetWindowAttribute(f.Handle, 36, ref text, 4);      // DWMWA_TEXT_COLOR
+            }
+            catch { }
+        }
+
+        static int ColorRef(Color c) { return c.R | (c.G << 8) | (c.B << 16); }
         // Sizes in points at the app's base scale; Dpi.Rescale replaces them when the main window moves to a monitor with another scale.
         public static Font Base = new Font("Segoe UI", 9.75f);
         public static Font Bold = new Font("Segoe UI Semibold", 9.75f);
@@ -70,17 +90,20 @@ namespace PCTuner
         public static Font Big = new Font("Segoe UI Semibold", 21f);
         public static Font Brand = new Font("Segoe UI Semibold", 15f);
         public static Font Head = new Font("Segoe UI Semibold", 12f);
-        public static Font Icon = new Font(HasFont("Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets", 13f);
-        static readonly float[] BaseSizes = { 9.75f, 9.75f, 20f, 10f, 10.5f, 9.5f, 21f, 15f, 12f, 13f };
+        public static readonly bool Fluent = HasFont("Segoe Fluent Icons");   // Windows 11's icon font; Windows 10 has Segoe MDL2 Assets
+        public static Font Icon = new Font(Fluent ? "Segoe Fluent Icons" : "Segoe MDL2 Assets", 13f);
+        public static Font IconSmall = new Font(Fluent ? "Segoe Fluent Icons" : "Segoe MDL2 Assets", 11f);
+        public static Font IconBig = new Font(Fluent ? "Segoe Fluent Icons" : "Segoe MDL2 Assets", 28f);
+        static readonly float[] BaseSizes = { 9.75f, 9.75f, 20f, 10f, 10.5f, 9.5f, 21f, 15f, 12f, 13f, 11f, 28f };
 
-        static Font[] All() { return new[] { Base, Bold, Title, Sub, Nav, Mono, Big, Brand, Head, Icon }; }
+        static Font[] All() { return new[] { Base, Bold, Title, Sub, Nav, Mono, Big, Brand, Head, Icon, IconSmall, IconBig }; }
 
         // factor = the main window's scale ÷ the scale font points are drawn at. Returns old font → new font.
         public static Dictionary<Font, Font> Rescale(float factor)
         {
             var old = All();
             var now = old.Select((f, i) => new Font(f.FontFamily, (float)Math.Round(BaseSizes[i] * factor, 2), f.Style)).ToArray();
-            Base = now[0]; Bold = now[1]; Title = now[2]; Sub = now[3]; Nav = now[4]; Mono = now[5]; Big = now[6]; Brand = now[7]; Head = now[8]; Icon = now[9];
+            Base = now[0]; Bold = now[1]; Title = now[2]; Sub = now[3]; Nav = now[4]; Mono = now[5]; Big = now[6]; Brand = now[7]; Head = now[8]; Icon = now[9]; IconSmall = now[10]; IconBig = now[11];
             var map = new Dictionary<Font, Font>();
             for (int i = 0; i < old.Length; i++) map[old[i]] = now[i];
             return map;
@@ -91,6 +114,16 @@ namespace PCTuner
         public static Color For(Sev s)
         {
             switch (s) { case Sev.Bad: return Bad; case Sev.Warn: return Warn; case Sev.Info: return Info; default: return Good; }
+        }
+
+        // The icon a status colour stands for: a tick, a warning sign, an error or an "i". Null for any other colour.
+        public static string Glyph(Color c)
+        {
+            if (c == Good) return "\uEC61";                        // CompletedSolid
+            if (c == Warn) return "\uE7BA";                        // Warning
+            if (c == Bad) return "\uEB90";                         // StatusErrorFull
+            if (c == Info || c == Accent) return Fluent ? "\uF167" : "\uE946";   // InfoSolid (Windows 11) / Info
+            return null;
         }
 
         public static Color ForScore(int score) { return score >= 85 ? Good : score >= 70 ? Info : score >= 50 ? Warn : Bad; }
@@ -114,8 +147,67 @@ namespace PCTuner
             b.Margin = new Padding(0, 0, S(8), S(6));
             b.MinimumSize = new Size(0, S(34));
             if (click != null) b.Click += click;
+            string tip;
+            if (BtnTips.TryGetValue(text, out tip)) TipOn(b, tip);
             return b;
         }
+
+        // ---- Tooltips: what a button does when its name doesn't say it all (in the app's colours) ----
+        public static readonly Dictionary<string, string> BtnTips = new Dictionary<string, string>
+        {
+            { "Tune up", "The usual maintenance in one go: a restore point, junk, recommended tidy-ups, old driver versions and app updates. You pick the steps first." },
+            { "Why is it slow?", "A 2-second look at what slows the PC down right now, each answer with where to fix it." },
+            { "Scan again", "Runs every check again. Scanning changes nothing." },
+            { "Save report", "Writes a one-page report of this PC to keep, print or send to whoever helps you with it." },
+            { "Analyze", "Measures how much each item would free. Nothing is deleted." },
+            { "Uninstall ticked", "Removes the ticked programs one after another, quietly when their uninstaller allows it, then looks for what they left behind." },
+            { "Force remove", "For a program whose uninstaller is broken or missing: closes it and removes its folders, registry keys, services, tasks and shortcuts." },
+            { "Find leftover folders", "Looks for folders left by programs you removed. Nothing is ticked: you check each one first." },
+            { "Skip this version", "Hides this update until a newer version comes out." },
+            { "Tick recommended", "Ticks only the recommended items, which are safe for most PCs." },
+            { "Apply changes", "Makes the ticks real. Every change is listed in History, where you can undo it." },
+            { "Restart Explorer", "Restarts the taskbar and File Explorer so some changes show. Open File Explorer windows close." },
+            { "Start only when needed", "The service starts when a program asks for it, instead of with Windows." },
+            { "Start later", "The app starts 30 seconds to 2 minutes after you sign in, so the desktop is ready sooner." },
+            { "Close app", "Asks the program to close, like its X button." },
+            { "End task", "Stops the program at once. Anything unsaved in it is lost." },
+            { "Remove left-behind entries", "Removes right-click entries whose program is gone." },
+            { "Optional driver updates", "Opens Windows Update's optional driver updates." },
+            { "Search driver for device", "Searches online for a driver for the selected device." },
+            { "Open maker's page", "Opens the maker's driver download page." },
+            { "Close them and delete", "Closes the programs using it (anything unsaved in them is lost), then moves it to the Recycle Bin." },
+            { "Delete at next restart", "For files Windows itself holds: they're deleted when the PC restarts." },
+            { "Test which is fastest", "Times your DNS server and the public ones from this PC. Nothing changes." },
+            { "Stop the running tool", "Stops the repair tool that is running now." },
+            { "Reliability history", "Windows' own day-by-day record of crashes, failed updates and changes." },
+            { "Restart as administrator", "Some tools need administrator rights: drive health, start-up impact, restore points and more." },
+            { "Undo selected", "Puts back what the selected change did." },
+            { "Full action log", "Every action Cantos PC Tuner took, with the details." },
+        };
+
+        static ToolTip tipper;
+        public static void TipOn(Control c, string text)
+        {
+            if (tipper == null)
+            {
+                tipper = new ToolTip { AutoPopDelay = 20000, InitialDelay = 500, ReshowDelay = 100, OwnerDraw = true };
+                tipper.Popup += (s, e) =>
+                {
+                    var sz = TextRenderer.MeasureText(tipper.GetToolTip(e.AssociatedControl), Theme.Base, new Size(S(340), 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+                    e.ToolTipSize = new Size(sz.Width + S(20), sz.Height + S(14));
+                };
+                tipper.Draw += (s, e) =>
+                {
+                    using (var b = new SolidBrush(Theme.Panel2)) e.Graphics.FillRectangle(b, e.Bounds);
+                    using (var p = new Pen(Theme.Border)) e.Graphics.DrawRectangle(p, 0, 0, e.Bounds.Width - 1, e.Bounds.Height - 1);
+                    TextRenderer.DrawText(e.Graphics, e.ToolTipText, Theme.Base, new Rectangle(S(10), S(7), e.Bounds.Width - S(20), e.Bounds.Height - S(14)), Theme.Text,
+                        TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+                };
+            }
+            tipper.SetToolTip(c, L.T(text));
+        }
+
+        public static string TipOf(Control c) { return tipper == null ? "" : tipper.GetToolTip(c); }
 
         public static void Style(Button b, bool primary)
         {
@@ -222,6 +314,28 @@ namespace PCTuner
                 if (g.IsCurrentCellDirty && g.CurrentCell is DataGridViewCheckBoxCell) g.CommitEdit(DataGridViewDataErrorContexts.Commit);
             };
             g.DataError += (s, e) => { e.ThrowException = false; };
+            // The row under the mouse is highlighted (selected rows keep their own colour).
+            int hover = -1;
+            g.CellMouseEnter += (s, e) =>
+            {
+                if (e.RowIndex == hover) return;
+                int was = hover; hover = e.RowIndex;
+                if (was >= 0 && was < g.RowCount) g.InvalidateRow(was);
+                if (hover >= 0 && hover < g.RowCount) g.InvalidateRow(hover);
+            };
+            g.MouseLeave += (s, e) => { int was = hover; hover = -1; if (was >= 0 && was < g.RowCount) g.InvalidateRow(was); };
+            g.CellFormatting += (s, e) => { if (e.RowIndex >= 0 && e.RowIndex == hover) e.CellStyle.BackColor = Theme.RowHover; };
+            // A status dot ("●" coloured good, info, warning or bad) is drawn as its icon.
+            g.CellPainting += (s, e) =>
+            {
+                if (e.RowIndex < 0 || e.ColumnIndex < 0 || !"●".Equals(e.Value)) return;
+                string glyph = Theme.Glyph(e.CellStyle.ForeColor);
+                if (glyph == null) return;
+                e.PaintBackground(e.CellBounds, (e.State & DataGridViewElementStates.Selected) != 0);
+                TextRenderer.DrawText(e.Graphics, glyph, Theme.IconSmall, e.CellBounds, e.CellStyle.ForeColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                e.Handled = true;
+            };
             g.SortCompare += (s, e) =>
             {
                 object a = e.CellValue1, b = e.CellValue2;
@@ -242,6 +356,52 @@ namespace PCTuner
         }
 
         // ---- Simple mode (Settings → Look): tools that change Windows deeply are hidden ----
+        // ---- Empty lists: an icon and one line where the blank box was ----
+        static readonly Dictionary<DataGridView, Tuple<string, bool>> empties = new Dictionary<DataGridView, Tuple<string, bool>>();
+
+        // What the list says while it has no rows: good = a green tick (nothing wrong), otherwise a grey "i".
+        // Null shows nothing (while it's still loading). Set it after each load; rows hide it again.
+        public static void Empty(DataGridView g, string text, bool good = true)
+        {
+            bool first = !empties.ContainsKey(g);
+            empties[g] = text == null ? null : Tuple.Create(L.T(text), good);
+            if (first)
+            {
+                g.Paint += PaintEmpty;
+                g.RowsAdded += (s, e) => g.Invalidate();
+                g.RowsRemoved += (s, e) => g.Invalidate();
+                g.Resize += (s, e) => g.Invalidate();
+                g.Disposed += (s, e) => empties.Remove(g);
+            }
+            g.Invalidate();
+        }
+
+        // The text an empty list shows now (the self-test reads it), or null.
+        public static string EmptyText(DataGridView g)
+        {
+            Tuple<string, bool> t;
+            return g.Rows.Count == 0 && empties.TryGetValue(g, out t) && t != null ? t.Item1 : null;
+        }
+
+        static void PaintEmpty(object sender, PaintEventArgs e)
+        {
+            var g = (DataGridView)sender;
+            Tuple<string, bool> t;
+            if (g.Rows.Count > 0 || !empties.TryGetValue(g, out t) || t == null) return;
+            int top = g.ColumnHeadersVisible ? g.ColumnHeadersHeight : 0;
+            var area = new Rectangle(0, top, g.ClientSize.Width, g.ClientSize.Height - top);
+            if (area.Height < S(40) || area.Width < S(120)) return;
+            string glyph = t.Item2 ? "\uEC61" : (Theme.Fluent ? "\uF167" : "\uE946");
+            var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix;
+            int iconH = area.Height >= S(110) ? TextRenderer.MeasureText(e.Graphics, glyph, Theme.IconBig).Height : 0;   // a low list shows the line alone
+            int textW = Math.Max(S(80), area.Width - S(48));
+            var ts = TextRenderer.MeasureText(e.Graphics, t.Item1, Theme.Sub, new Size(textW, 0), flags | TextFormatFlags.WordBreak);
+            int gap = iconH > 0 ? S(6) : 0;
+            int y = area.Top + Math.Max(S(8), (area.Height - iconH - gap - ts.Height) / 2);
+            if (iconH > 0) TextRenderer.DrawText(e.Graphics, glyph, Theme.IconBig, new Rectangle(area.Left, y, area.Width, iconH), t.Item2 ? Theme.Good : Theme.Muted, flags);
+            TextRenderer.DrawText(e.Graphics, t.Item1, Theme.Sub, new Rectangle(area.Left + (area.Width - textW) / 2, y + iconH + gap, textW, ts.Height + S(4)), Theme.Muted, flags | TextFormatFlags.WordBreak);
+        }
+
         static readonly HashSet<Control> advanced = new HashSet<Control>();   // hidden in Simple mode
         static readonly HashSet<Control> areas = new HashSet<Control>();      // advanced tabs: their button and what's on them
 
@@ -284,6 +444,17 @@ namespace PCTuner
                 c.MinimumWidth = TextRenderer.MeasureText(new DateTime(2026, 12, 28, 23, 58, 0).ToString(format), Theme.Base).Width + S(16);
             g.Columns.Add(c);
             return c;
+        }
+
+        // Long text in these columns wraps onto more lines instead of being cut off (for short lists of advice).
+        public static void Wrap(DataGridView g, params int[] cols)
+        {
+            foreach (int c in cols)
+            {
+                g.Columns[c].DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+                g.Columns[c].DefaultCellStyle.Padding = new Padding(S(4), S(6), S(4), S(6));
+            }
+            g.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
         }
 
         public static DataGridViewCheckBoxColumn CheckCol(DataGridView g)
@@ -685,6 +856,27 @@ namespace PCTuner
 
         protected virtual void FocusChanged() { Invalidate(); }
 
+        // Tiles light up under the mouse, like buttons (the sidebar has its own look).
+        protected bool Hoverable;
+        bool hot;
+        Color rest;
+        protected override void OnControlAdded(ControlEventArgs e)
+        {
+            base.OnControlAdded(e);
+            e.Control.MouseEnter += (s, a) => Hot(true);
+            e.Control.MouseLeave += (s, a) => Cool();
+        }
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); Hot(true); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Cool(); }
+        void Cool() { if (!ClientRectangle.Contains(PointToClient(Cursor.Position))) Hot(false); }
+        void Hot(bool on)
+        {
+            if (!Hoverable || on == hot) return;
+            if (on) rest = BackColor;
+            hot = on;
+            BackColor = on ? Theme.RowHover : rest;
+        }
+
         protected override bool IsInputKey(Keys k) { return k == Keys.Up || k == Keys.Down || base.IsInputKey(k); }
 
         protected override void OnKeyDown(KeyEventArgs e)
@@ -781,7 +973,7 @@ namespace PCTuner
         public Tile(string caption, EventHandler click)
         {
             Spoken = () => val.Text + " " + cap.Text;   // "933 MB junk you can clean"
-            Size = new Size(Ui.S(186), Ui.S(88)); BackColor = Theme.Panel;
+            Size = new Size(Ui.S(186), Ui.S(88)); BackColor = Theme.Panel; Hoverable = true;
             Margin = new Padding(0, 0, Ui.S(12), Ui.S(12)); Cursor = Cursors.Hand;
             Padding = new Padding(Ui.S(14), Ui.S(8), Ui.S(10), Ui.S(8));
             val = new Label { UseMnemonic = false, Text = "…", Font = Theme.Big, ForeColor = Theme.Text, Dock = DockStyle.Top, Height = Ui.S(46), AutoSize = false, BackColor = Color.Transparent };
@@ -802,7 +994,7 @@ namespace PCTuner
         public ScoreRing(EventHandler click)
         {
             Spoken = () => score == null ? L.T(word) : L.F("Health score {0}: {1}", score.Value, L.T(word)) + (trend != null ? ". " + trend : "");
-            Size = new Size(Ui.S(186), Ui.S(88)); BackColor = Theme.Panel;
+            Size = new Size(Ui.S(186), Ui.S(88)); BackColor = Theme.Panel; Hoverable = true;
             Margin = new Padding(0, 0, Ui.S(12), Ui.S(12)); Cursor = Cursors.Hand;
             DoubleBuffered = true; ResizeRedraw = true;
             Click += click;

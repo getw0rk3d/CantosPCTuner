@@ -176,6 +176,7 @@ namespace PCTuner
                 if (!x.Enabled) foreach (int c in new[] { 1, 2, 5 }) row.Cells[c].Style.ForeColor = Theme.Muted;
             }
             if (gExt.Rows.Count > 0) gExt.ClearSelection();
+            Ui.Empty(gExt, "No extensions found in Chrome, Edge, Brave, Vivaldi or Firefox.", false);
             int browsers = exts.Select(x => x.Browser).Distinct().Count(), odd = exts.Count(x => x.Sev == Sev.Warn);
             if (exts.Count == 0) SetStatus("No extensions found in Chrome, Edge, Brave, Vivaldi or Firefox.");
             else SetStatus(L.F("{0} in {1}.", Util.Plural(exts.Count, "extension", "extensions"), Util.Plural(browsers, "browser", "browsers")) + " " +

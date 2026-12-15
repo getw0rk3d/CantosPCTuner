@@ -16,6 +16,9 @@ namespace PCTuner
 
         // The findings in the list, top to bottom (test aid: --snapshot opens a few of them).
         public List<Finding> Shown() { return grid.Rows.Cast<DataGridViewRow>().Select(r => r.Tag as Finding).Where(x => x != null).ToList(); }
+
+        // For the snapshot: one finding selected (its text in full under the list), or none.
+        public void SelectRow(int i) { grid.ClearSelection(); if (i >= 0 && i < grid.Rows.Count) grid.Rows[i].Selected = true; }
         readonly Tile tJunk, tUpd, tDrv, tStart;
         readonly ScoreRing ring;
         readonly List<Finding> findings = new List<Finding>();
@@ -24,8 +27,8 @@ namespace PCTuner
 
         public OverviewPage() : base("Overview", "A full check of this PC, and what to do about each thing it finds")
         {
+            // Four buttons: the main one, then the rest. Cleaning and app updates are the tiles below.
             Act(Bar, "Tune up", TuneUp, true, "Tuning up…");
-            Act(Bar, "Scan again", Scan, false, "Scanning your PC…");
             Bar.Controls.Add(Ui.Btn("Why is it slow?", async (s, e) =>
             {
                 var f = SlowDialog.Open(this);
@@ -35,9 +38,8 @@ namespace PCTuner
                 if (f.Fix != null) await Run(L.F("Fixing: {0}…", f.Title), () => DoFix(same ?? f));
                 else Main.Open(f);
             }));
+            Act(Bar, "Scan again", Scan, false, "Scanning your PC…");
             Act(Bar, "Save report", SaveReport, false, "Writing the report…");
-            Bar.Controls.Add(Ui.Btn("Clean junk", (s, e) => Main.Go("cleaner")));
-            Bar.Controls.Add(Ui.Btn("Update apps", (s, e) => Main.Go("programs:1")));
 
             var tiles = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, BackColor = Theme.Bg, Padding = new Padding(0, Ui.S(4), 0, Ui.S(2)) };
             ring = new ScoreRing((s, e) => ScoreHistoryDialog.Open(this));
@@ -91,6 +93,18 @@ namespace PCTuner
             };
             grid.MouseLeave += (s, e) => grid.Cursor = Cursors.Default;
             var hint = Ui.Hint("Click an Action to fix it right here, or double-click a row to open the page for it. Every change is listed in History.");
+            // The selected finding in full under the list (the column cuts long ones off); the tip again when none is.
+            string tipText = hint.Text;
+            grid.SelectionChanged += (s, e) =>
+            {
+                var sel = grid.SelectedRows.Count == 1 ? grid.SelectedRows[0].Tag as Finding : null;
+                bool full = sel != null && !string.IsNullOrEmpty(sel.Detail);
+                string text = full ? L.T(sel.Title) + ": " + L.T(sel.Detail) : tipText;
+                if (hint.Text == text) return;
+                hint.Text = text;
+                hint.ForeColor = full ? Theme.Text : Theme.Muted;
+                Body.PerformLayout();
+            };
             Ui.Layout(Body, grid, tiles, hint);
         }
 

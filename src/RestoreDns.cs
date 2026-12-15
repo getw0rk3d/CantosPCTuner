@@ -118,6 +118,7 @@ namespace PCTuner
             pts = RestorePoints.List();
             grid.Rows.Clear();
             foreach (var p in pts) { int i = grid.Rows.Add(false, p.When, p.Description, p.Kind); grid.Rows[i].Tag = p; }
+            Ui.Empty(grid, Util.IsAdmin ? "No restore points." : "Needs administrator.", false);
             head.Text = !Util.IsAdmin ? L.T("Restore points need administrator. Use \"Restart as administrator\" at the bottom left.")
                       : pts.Count == 0 ? L.T("There are no restore points. If System Restore is off, turn it on with the card on the Repair page.")
                       : L.F("{0}. Each one lets Windows roll system files, drivers and settings back to that moment (your documents aren't touched). Old ones use disk space; Windows also deletes the oldest by itself when space runs short.", Util.Plural(pts.Count, "restore point", "restore points"));

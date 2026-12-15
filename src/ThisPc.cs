@@ -1,0 +1,506 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Management;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace PCTuner
+{
+    // What's inside this PC, read from Windows (WMI, the registry and the screens). Nothing here changes anything.
+    // No serial numbers, network (MAC) addresses or the PC's name: the copied text is meant for forums and helpers.
+    class PcPart { public string Part, Name, Detail; }
+
+    class RamStick { public long Bytes; public int Speed, Type; public string Maker; }
+    class GpuFacts { public string Name, Driver; public DateTime? DriverDate; public long Vram; }
+    class DriveFacts { public string Name, Bus; public int Media; public long Bytes; }
+    class ScreenFacts { public string Name; public int W, H, Hz, Scale; public bool Main; }
+    class NetFacts { public string Name; public long Bps; public bool Wifi; }
+
+    class PcFacts
+    {
+        public string Cpu; public int Cores, Threads, MHz;
+        public List<GpuFacts> Gpus = new List<GpuFacts>();
+        public List<RamStick> Ram = new List<RamStick>();
+        public int Slots; public long RamVisible;
+        public string Maker, Model, BoardMaker, Board, Bios; public DateTime? BiosDate;
+        public List<DriveFacts> Drives = new List<DriveFacts>();
+        public string Windows, WinVersion, Build; public DateTime? Installed; public bool X64 = true;
+        public List<ScreenFacts> Screens = new List<ScreenFacts>();
+        public List<NetFacts> Nets = new List<NetFacts>();
+        public List<BatteryInfo> Batteries = new List<BatteryInfo>();
+    }
+
+    static class ThisPc
+    {
+        // ---- Reading (each part on its own: one that fails leaves the others) ----
+
+        public static PcFacts Read()
+        {
+            var f = new PcFacts();
+            Try("processor", () =>
+            {
+                foreach (var o in Util.Wmi("SELECT Name, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed FROM Win32_Processor"))
+                {
+                    if (f.Cpu == null) { f.Cpu = Util.Prop(o, "Name"); f.MHz = Int(o, "MaxClockSpeed"); }
+                    f.Cores += Int(o, "NumberOfCores"); f.Threads += Int(o, "NumberOfLogicalProcessors");
+                }
+            });
+            Try("graphics", () =>
+            {
+                var vram = VideoMemory();
+                foreach (var o in Util.Wmi("SELECT Name, DriverVersion, DriverDate, AdapterRAM FROM Win32_VideoController"))
+                {
+                    var g = new GpuFacts { Name = Util.Prop(o, "Name"), Driver = Util.Prop(o, "DriverVersion"), DriverDate = Util.CimDate(Util.Prop(o, "DriverDate")) };
+                    if (string.IsNullOrEmpty(g.Name) || g.Name.IndexOf("Remote Display", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    long v;
+                    if (vram.TryGetValue(g.Name, out v)) g.Vram = v;
+                    else { long ram = Long(o, "AdapterRAM"); if (ram > 0 && ram < uint.MaxValue) g.Vram = ram; }   // a 32-bit count: wrong above 4 GB
+                    f.Gpus.Add(g);
+                }
+            });
+            Try("memory", () =>
+            {
+                foreach (var o in Util.Wmi("SELECT Capacity, ConfiguredClockSpeed, Speed, SMBIOSMemoryType, Manufacturer FROM Win32_PhysicalMemory"))
+                {
+                    int sp = Int(o, "ConfiguredClockSpeed");
+                    f.Ram.Add(new RamStick { Bytes = Long(o, "Capacity"), Speed = sp > 0 ? sp : Int(o, "Speed"), Type = Int(o, "SMBIOSMemoryType"), Maker = Util.Prop(o, "Manufacturer") });
+                }
+                var arrays = Util.Wmi("SELECT MemoryDevices, Use FROM Win32_PhysicalMemoryArray");
+                var sys = arrays.Where(o => Int(o, "Use") == 3).ToList();   // 3 = system memory (not video or flash)
+                f.Slots = (sys.Count > 0 ? sys : arrays).Sum(o => Int(o, "MemoryDevices"));
+                var cs = Util.Wmi("SELECT Manufacturer, Model, TotalPhysicalMemory FROM Win32_ComputerSystem").FirstOrDefault();
+                if (cs != null) { f.RamVisible = Long(cs, "TotalPhysicalMemory"); f.Maker = Util.Prop(cs, "Manufacturer"); f.Model = Util.Prop(cs, "Model"); }
+            });
+            Try("motherboard", () =>
+            {
+                var b = Util.Wmi("SELECT Manufacturer, Product FROM Win32_BaseBoard").FirstOrDefault();
+                if (b != null) { f.BoardMaker = Util.Prop(b, "Manufacturer"); f.Board = Util.Prop(b, "Product"); }
+                var bios = Util.Wmi("SELECT SMBIOSBIOSVersion, ReleaseDate FROM Win32_BIOS").FirstOrDefault();
+                if (bios != null) { f.Bios = Util.Prop(bios, "SMBIOSBIOSVersion"); f.BiosDate = Util.CimDate(Util.Prop(bios, "ReleaseDate")); }
+            });
+            Try("drives", () =>
+            {
+                foreach (var o in Util.Wmi("SELECT FriendlyName, MediaType, BusType, Size, DeviceId FROM MSFT_PhysicalDisk", @"root\Microsoft\Windows\Storage")
+                                     .OrderBy(o => Int(o, "DeviceId")))
+                {
+                    int bus = Int(o, "BusType");
+                    if (bus == 15) continue;   // a virtual disk file (VHD) Windows has mounted
+                    f.Drives.Add(new DriveFacts { Name = Util.Prop(o, "FriendlyName"), Media = Int(o, "MediaType"), Bus = BusName(bus), Bytes = Long(o, "Size") });
+                }
+                if (f.Drives.Count == 0)
+                    foreach (var o in Util.Wmi("SELECT Model, Size, InterfaceType FROM Win32_DiskDrive"))
+                        f.Drives.Add(new DriveFacts { Name = Util.Prop(o, "Model"), Bus = Util.Prop(o, "InterfaceType"), Bytes = Long(o, "Size") });
+            });
+            Try("windows", () =>
+            {
+                var o = Util.Wmi("SELECT Caption, BuildNumber, InstallDate FROM Win32_OperatingSystem").FirstOrDefault();
+                if (o != null) { f.Windows = Util.Prop(o, "Caption"); f.Build = Util.Prop(o, "BuildNumber"); f.Installed = Util.CimDate(Util.Prop(o, "InstallDate")); }
+                const string cv = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+                f.WinVersion = Util.RegVal(RegistryHive.LocalMachine, RegistryView.Registry64, cv, "DisplayVersion") as string;
+                object ubr = Util.RegVal(RegistryHive.LocalMachine, RegistryView.Registry64, cv, "UBR");
+                if (ubr is int && f.Build != null) f.Build += "." + (int)ubr;
+                f.X64 = Environment.Is64BitOperatingSystem;
+            });
+            Try("screens", () => f.Screens = Screens());
+            Try("network", () =>
+            {
+                foreach (var o in Util.Wmi("SELECT Name, NetConnectionID, Speed, PNPDeviceID FROM Win32_NetworkAdapter WHERE NetEnabled = TRUE"))
+                {
+                    string pnp = Util.Prop(o, "PNPDeviceID") ?? "";
+                    if (!pnp.StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase) && !pnp.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase)) continue;   // virtual adapters
+                    string name = Util.Prop(o, "Name") ?? "", id = Util.Prop(o, "NetConnectionID") ?? "";
+                    f.Nets.Add(new NetFacts { Name = name, Bps = Long(o, "Speed"), Wifi = Regex.IsMatch(name + " " + id, @"wi-?fi|wireless|wlan|802\.11", RegexOptions.IgnoreCase) });
+                }
+            });
+            Try("battery", () => { if (Battery.Present()) f.Batteries = Battery.Read(); });
+            return f;
+        }
+
+        static void Try(string what, Action a)
+        {
+            try { a(); } catch (Exception ex) { Util.Log("This PC: reading the " + what + " failed: " + ex.Message); }
+        }
+
+        static int Int(ManagementBaseObject o, string name) { try { return Convert.ToInt32(o[name] ?? 0); } catch { return 0; } }
+        static long Long(ManagementBaseObject o, string name) { try { return Convert.ToInt64(o[name] ?? 0); } catch { return 0; } }
+
+        static string BusName(int b)
+        {
+            switch (b)
+            {
+                case 17: return "NVMe";
+                case 11: return "SATA";
+                case 3: return "ATA";
+                case 7: return "USB";
+                case 8: return "RAID";
+                case 10: return "SAS";
+                case 1: return "SCSI";
+                case 12: return "SD";
+                case 13: return "MMC";
+                default: return null;
+            }
+        }
+
+        // The graphics cards' memory from their driver's settings (WMI's own count stops at 4 GB).
+        static Dictionary<string, long> VideoMemory()
+        {
+            var d = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            const string cls = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+            using (var b = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+            using (var k = b.OpenSubKey(cls))
+            {
+                if (k == null) return d;
+                foreach (var sub in k.GetSubKeyNames().Where(n => Regex.IsMatch(n, @"^\d{4}$")))
+                {
+                    try
+                    {
+                        using (var a = k.OpenSubKey(sub))
+                        {
+                            if (a == null) continue;
+                            string desc = a.GetValue("DriverDesc") as string;
+                            long size = Bytes(a.GetValue("HardwareInformation.qwMemorySize"));
+                            if (size <= 0) size = Bytes(a.GetValue("HardwareInformation.MemorySize"));
+                            if (!string.IsNullOrEmpty(desc) && size > 0 && !d.ContainsKey(desc)) d[desc] = size;
+                        }
+                    }
+                    catch { }   // some adapters' keys are for the system only
+                }
+            }
+            return d;
+        }
+
+        static long Bytes(object v)
+        {
+            if (v is long) return (long)v;
+            if (v is int) return (uint)(int)v;
+            var a = v as byte[];
+            if (a != null && a.Length >= 8) return BitConverter.ToInt64(a, 0);
+            if (a != null && a.Length >= 4) return BitConverter.ToUInt32(a, 0);
+            return 0;
+        }
+
+        // ---- Screens: the real mode (not scaled), the Windows scale and the monitor's own name ----
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct DEVMODE
+        {
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+            public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+            public int dmFields, dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+            public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+            public short dmLogPixels;
+            public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+            public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct DISPLAY_DEVICE
+        {
+            public int cb;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceString;
+            public int StateFlags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceID;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceKey;
+        }
+
+        [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string device, int mode, ref DEVMODE dm);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplayDevices(string device, int index, ref DISPLAY_DEVICE dd, int flags);
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT pt, int flags);
+        [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr mon, int type, out uint x, out uint y);
+
+        static List<ScreenFacts> Screens()
+        {
+            var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var o in Util.Wmi("SELECT InstanceName, UserFriendlyName FROM WmiMonitorID", @"root\wmi"))
+            {
+                var chars = o["UserFriendlyName"] as ushort[];
+                string inst = Util.Prop(o, "InstanceName");
+                if (chars == null || inst == null) continue;
+                string name = new string(chars.TakeWhile(c => c != 0).Select(c => (char)c).ToArray()).Trim();
+                if (name.Length > 0) names[Regex.Replace(inst, @"_\d+$", "")] = name;
+            }
+            var list = new List<ScreenFacts>();
+            foreach (var s in Screen.AllScreens.OrderByDescending(x => x.Primary).ThenBy(x => x.Bounds.X))
+            {
+                var sf = new ScreenFacts { Main = s.Primary, W = s.Bounds.Width, H = s.Bounds.Height };
+                var dm = new DEVMODE { dmSize = (short)Marshal.SizeOf(typeof(DEVMODE)) };
+                if (EnumDisplaySettings(s.DeviceName, -1, ref dm)) { sf.W = dm.dmPelsWidth; sf.H = dm.dmPelsHeight; sf.Hz = dm.dmDisplayFrequency; }
+                try
+                {
+                    var c = new POINT { X = s.Bounds.X + s.Bounds.Width / 2, Y = s.Bounds.Y + s.Bounds.Height / 2 };
+                    uint dx, dy;
+                    if (GetDpiForMonitor(MonitorFromPoint(c, 2), 0, out dx, out dy) == 0) sf.Scale = (int)Math.Round(dx * 100 / 96.0);
+                }
+                catch { }
+                var dd = new DISPLAY_DEVICE { cb = Marshal.SizeOf(typeof(DISPLAY_DEVICE)) };
+                if (EnumDisplayDevices(s.DeviceName, 0, ref dd, 1) && !string.IsNullOrEmpty(dd.DeviceID))
+                {
+                    // \\?\DISPLAY#GSM5B7F#5&2b6c&0&UID4352#{e6f0…} is WMI's DISPLAY\GSM5B7F\5&2b6c&0&UID4352_0
+                    var parts = dd.DeviceID.Replace(@"\\?\", "").Split('#');
+                    string name;
+                    if (parts.Length >= 3 && names.TryGetValue(parts[0] + @"\" + parts[1] + @"\" + parts[2], out name)) sf.Name = name;
+                }
+                list.Add(sf);
+            }
+            return list;
+        }
+
+        // ---- What the page shows ----
+
+        static readonly string[] Placeholder = { "System Product Name", "To Be Filled By O.E.M.", "Default string", "System manufacturer", "Not Applicable", "Not Available", "None", "" };
+
+        public static List<PcPart> Build(PcFacts f)
+        {
+            var parts = new List<PcPart>();
+            Action<string, string, string> add = (pt, nm, dt) => { if (!string.IsNullOrWhiteSpace(nm)) parts.Add(new PcPart { Part = pt, Name = nm.Trim(), Detail = (dt ?? "").Trim() }); };
+
+            // A brand PC or laptop (Dell XPS 15…); a self-built PC only repeats its motherboard here.
+            string model = Clean(f.Model);
+            if (model.Length > 0 && !Placeholder.Contains(model, StringComparer.OrdinalIgnoreCase) && Clean(f.Board).IndexOf(model, StringComparison.OrdinalIgnoreCase) < 0)
+                add("Computer", Join(Clean(f.Maker), model), "");
+
+            if (f.Cpu != null)
+            {
+                var d = new List<string>();
+                if (f.Cores > 0) d.Add(Util.Plural(f.Cores, "core", "cores") + (f.Threads > f.Cores ? ", " + Util.Plural(f.Threads, "thread", "threads") : ""));
+                if (f.MHz > 0) d.Add(L.F("base speed {0} GHz", (Math.Round(f.MHz / 100.0) / 10).ToString("0.0", L.Culture)));   // 3792 MHz is a 3.8 GHz chip
+                add("Processor", Clean(f.Cpu), string.Join("; ", d));
+            }
+
+            foreach (var g in f.Gpus)
+            {
+                var d = new List<string>();
+                if (g.Vram > 0) d.Add(L.F("{0} of video memory", Gb(g.Vram)));
+                if (!string.IsNullOrEmpty(g.Driver)) d.Add(g.DriverDate.HasValue ? L.F("driver {0} from {1}", g.Driver, g.DriverDate.Value.ToString("d", L.Culture)) : L.F("driver {0}", g.Driver));
+                add("Graphics", Clean(g.Name), string.Join("; ", d));
+            }
+
+            long installed = f.Ram.Sum(r => r.Bytes);
+            if (installed > 0 || f.RamVisible > 0)
+            {
+                var d = new List<string>();
+                if (f.Ram.Count > 0)
+                {
+                    string sticks = string.Join(" + ", f.Ram.GroupBy(r => r.Bytes).OrderByDescending(g => g.Key).Select(g => g.Count() + " × " + Gb(g.Key)));
+                    string type = Ddr(f.Ram.Select(r => r.Type).FirstOrDefault(t => Ddr(t) != null));
+                    int speed = f.Ram.Select(r => r.Speed).Where(s => s > 0).DefaultIfEmpty(0).Min();
+                    string used = f.Slots >= f.Ram.Count ? L.F("{0} of {1} slots used", f.Ram.Count, f.Slots) : Util.Plural(f.Ram.Count, "stick", "sticks");
+                    d.Add(used + ": " + sticks + (type != null ? " " + type : "") + (speed > 0 ? ", " + speed + " MT/s" : ""));
+                    var makers = f.Ram.Select(r => Clean(r.Maker)).Where(m => m.Length > 1 && !Regex.IsMatch(m, @"^(0x)?[0-9A-F]+$|^Unknown$|^Undefined", RegexOptions.IgnoreCase))
+                                      .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    if (makers.Count > 0) d.Add(string.Join(", ", makers));
+                }
+                if (installed > 0 && f.RamVisible > 0 && installed - f.RamVisible > 1024L * 1024 * 1024)
+                    d.Add(L.F("{0} usable (the rest is kept for the graphics chip or the system)", Gb(f.RamVisible)));
+                add("Memory", Gb(installed > 0 ? installed : f.RamVisible), string.Join("; ", d));
+            }
+
+            if (!string.IsNullOrWhiteSpace(f.Board))
+                add("Motherboard", Join(Clean(f.BoardMaker), Clean(f.Board)),
+                    string.IsNullOrEmpty(f.Bios) ? "" : f.BiosDate.HasValue ? L.F("BIOS {0} from {1}", f.Bios.Trim(), f.BiosDate.Value.ToString("d", L.Culture)) : L.F("BIOS {0}", f.Bios.Trim()));
+
+            foreach (var dr in f.Drives)
+            {
+                var d = new List<string>();
+                if (dr.Bytes > 0) d.Add(Util.Size(dr.Bytes));
+                if (dr.Media == 4) d.Add(L.T("SSD")); else if (dr.Media == 3) d.Add(L.T("hard disk"));
+                if (!string.IsNullOrEmpty(dr.Bus)) d.Add(dr.Bus);
+                add("Drive", Clean(dr.Name), string.Join(", ", d));
+            }
+
+            if (f.Windows != null)
+            {
+                var d = new List<string>();
+                if (!string.IsNullOrEmpty(f.Build)) d.Add(L.F("build {0}", f.Build));
+                d.Add(f.X64 ? L.T("64-bit") : L.T("32-bit"));
+                if (f.Installed.HasValue) d.Add(L.F("installed {0}", f.Installed.Value.ToString("d", L.Culture)));
+                add("Windows", Join(Regex.Replace(f.Windows, @"^Microsoft\s+", ""), f.WinVersion), string.Join(", ", d));
+            }
+
+            int n = 0;
+            foreach (var s in f.Screens)
+            {
+                n++;
+                var d = new List<string> { s.W + " × " + s.H };
+                if (s.Hz > 1) d.Add(s.Hz + " Hz");
+                if (s.Scale > 0) d.Add(L.F("scale {0}%", s.Scale));
+                if (s.Main && f.Screens.Count > 1) d.Add(L.T("main display"));
+                add("Display", string.IsNullOrEmpty(s.Name) ? L.F("Display {0}", n) : s.Name, string.Join(", ", d));
+            }
+
+            foreach (var x in f.Nets)
+            {
+                string kind = L.T(x.Wifi ? "Wi-Fi" : "Wired");
+                add("Network", Clean(x.Name), x.Bps > 0 ? L.F("{0}, connected at {1}", kind, Speed(x.Bps)) : kind);
+            }
+
+            foreach (var b in f.Batteries)
+            {
+                var d = new List<string>();
+                if (b.Percent > 0) d.Add(L.F("holds {0}% of the charge it held when new", b.Percent));
+                if (b.Cycles >= 0) d.Add(Util.Plural(b.Cycles, "charge cycle", "charge cycles"));
+                add("Battery", string.IsNullOrWhiteSpace(b.Name) ? L.T("Battery") : b.Name, string.Join(", ", d));
+            }
+            return parts;
+        }
+
+        // For a forum post or whoever helps with the PC: one line per part.
+        public static string Text(List<PcPart> parts)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine(L.F("This PC (from Cantos PC Tuner {0}, {1})", Updater.CurrentText, DateTime.Now.ToString("d", L.Culture)));
+            foreach (var p in parts) sb.AppendLine(L.T(p.Part) + ": " + p.Name + (p.Detail.Length > 0 ? " (" + p.Detail + ")" : ""));
+            return sb.ToString();
+        }
+
+        // 16 GB, not 16.0 GB: memory comes in whole gigabytes.
+        public static string Gb(long b)
+        {
+            double g = b / 1073741824.0;
+            if (g < 1) return Util.Size(b);
+            return g.ToString(Math.Abs(g - Math.Round(g)) < 0.05 ? "0" : "0.0", L.Culture) + " GB";
+        }
+
+        static string Speed(long bps)
+        {
+            return bps >= 1000000000 ? (bps / 1e9).ToString("0.#", L.Culture) + " Gbit/s" : Math.Round(bps / 1e6) + " Mbit/s";
+        }
+
+        // SMBIOS memory types.
+        public static string Ddr(int t)
+        {
+            switch (t)
+            {
+                case 18: return "DDR";
+                case 19: case 20: return "DDR2";
+                case 24: return "DDR3";
+                case 26: return "DDR4";
+                case 27: return "LPDDR";
+                case 28: return "LPDDR2";
+                case 29: return "LPDDR3";
+                case 30: return "LPDDR4";
+                case 34: return "DDR5";
+                case 35: return "LPDDR5";
+                default: return null;
+            }
+        }
+
+        // "Intel(R) Core(TM) i7-9700K CPU @ 3.60GHz" → "Intel Core i7-9700K CPU @ 3.60GHz"
+        public static string Clean(string s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return "";
+            s = Regex.Replace(s, @"\((R|TM|C)\)|®|™", "", RegexOptions.IgnoreCase);
+            return Regex.Replace(s, @"\s+", " ").Trim();
+        }
+
+        static string Join(string a, string b)
+        {
+            a = (a ?? "").Trim(); b = (b ?? "").Trim();
+            if (a.Length == 0) return b;
+            if (b.Length == 0 || b.StartsWith(a, StringComparison.OrdinalIgnoreCase)) return b.Length == 0 ? a : b;
+            return a + " " + b;
+        }
+
+        // A made-up PC, for the self-test and the screenshots.
+        public static PcFacts Sample()
+        {
+            var f = new PcFacts
+            {
+                Cpu = "AMD Ryzen 7 5800X 8-Core Processor   ", Cores = 8, Threads = 16, MHz = 3801,
+                Slots = 4, RamVisible = 34282979328L,
+                Maker = "Micro-Star International Co., Ltd.", Model = "MS-7C91", BoardMaker = "Micro-Star International Co., Ltd.", Board = "MAG B550 TOMAHAWK (MS-7C91)",
+                Bios = "A.80", BiosDate = new DateTime(2023, 5, 11),
+                Windows = "Microsoft Windows 11 Pro", WinVersion = "24H2", Build = "26100.4061", Installed = new DateTime(2024, 11, 3), X64 = true,
+            };
+            f.Gpus.Add(new GpuFacts { Name = "NVIDIA GeForce RTX 4070 SUPER", Driver = "32.0.15.7680", DriverDate = new DateTime(2025, 6, 10), Vram = 12884901888L });
+            f.Ram.Add(new RamStick { Bytes = 17179869184L, Speed = 3200, Type = 26, Maker = "Corsair" });
+            f.Ram.Add(new RamStick { Bytes = 17179869184L, Speed = 3200, Type = 26, Maker = "Corsair" });
+            f.Drives.Add(new DriveFacts { Name = "Samsung SSD 980 PRO 1TB", Media = 4, Bus = "NVMe", Bytes = 1000204886016L });
+            f.Drives.Add(new DriveFacts { Name = "ST2000DM008-2FR102", Media = 3, Bus = "SATA", Bytes = 2000398934016L });
+            f.Screens.Add(new ScreenFacts { Name = "LG ULTRAGEAR", W = 2560, H = 1440, Hz = 165, Scale = 100, Main = true });
+            f.Screens.Add(new ScreenFacts { W = 1920, H = 1080, Hz = 60, Scale = 100 });
+            f.Nets.Add(new NetFacts { Name = "Realtek Gaming 2.5GbE Family Controller", Bps = 1000000000L });
+            return f;
+        }
+    }
+
+    class ThisPcPage : Page
+    {
+        readonly DataGridView grid;
+        List<PcPart> parts = new List<PcPart>();
+        readonly PcFacts sample;
+
+        public ThisPcPage(PcFacts sample = null) : base("This PC", "What's inside this PC: processor, graphics, memory, drives, screens and more. Nothing here changes anything.")
+        {
+            this.sample = sample;
+            var copy = Ui.Btn("Copy as text", null, true);
+            copy.Click += (s, e) =>
+            {
+                if (parts.Count == 0) return;
+                Lookup.Copy(ThisPc.Text(parts));
+                SetStatus(L.T("Copied. Paste it into a message, a forum post or a note."));
+            };
+            Bar.Controls.Add(copy);
+            Act(Bar, "Refresh", ReadPc, false, "Reading this PC…");
+            Bar.Controls.Add(Ui.Btn("System Information", (s, e) => Util.Open(Util.Sys("msinfo32.exe"))));
+            Bar.Controls.Add(Ui.Btn("Device Manager", (s, e) => Util.Open(Util.Sys("devmgmt.msc"))));
+
+            grid = Ui.Grid();
+            var part = Ui.Tr(Ui.Col(grid, "Part", 13));
+            part.DefaultCellStyle.ForeColor = Theme.Muted;
+            Ui.Col(grid, "Name", 40);
+            Ui.Col(grid, "Details", 47);
+            Ui.Wrap(grid, 1, 2);
+            Lookup.Attach(grid, 1, -1, null);
+            grid.KeyDown += (s, e) =>
+            {
+                if (e.Control && e.KeyCode == System.Windows.Forms.Keys.C && grid.SelectedRows.Count > 0)
+                {
+                    var sel = grid.SelectedRows.Cast<DataGridViewRow>().OrderBy(r => r.Index).Select(r => r.Tag as PcPart).Where(p => p != null).ToList();
+                    Lookup.Copy(string.Join(Environment.NewLine, sel.Select(p => L.T(p.Part) + ": " + p.Name + (p.Detail.Length > 0 ? " (" + p.Detail + ")" : ""))));
+                    e.Handled = true;
+                }
+            };
+            var hint = Ui.Hint("Right-click a row to search for it online, or select rows and press Ctrl+C. Serial numbers, network addresses and the PC's name are never shown or copied.");
+            Ui.Layout(Body, grid, hint);
+        }
+
+        protected override void OnFirstShow()
+        {
+            var t = Run("Reading this PC…", ReadPc);
+        }
+
+        async Task ReadPc()
+        {
+            Ui.Empty(grid, null);
+            var s = sample;
+            var facts = s ?? await Task.Run(() => ThisPc.Read());
+            parts = ThisPc.Build(facts);
+            Fill();
+            Ui.Empty(grid, "Windows didn't answer. Press Refresh to try again.", false);
+            SetStatus(parts.Count == 0 ? "" : L.F("{0}. Copy as text puts them all on the clipboard.", Util.Plural(parts.Count, "part", "parts")));
+        }
+
+        void Fill()
+        {
+            grid.Rows.Clear();
+            foreach (var p in parts)
+            {
+                int i = grid.Rows.Add(p.Part, p.Name, p.Detail);
+                grid.Rows[i].Tag = p;
+            }
+            if (grid.Rows.Count > 0) grid.ClearSelection();
+        }
+
+        public List<PcPart> Parts { get { return parts; } }
+    }
+}

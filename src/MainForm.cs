@@ -82,6 +82,7 @@ namespace PCTuner
             AddPage("security", "\uEA18", "Security", new SecurityPage());
             AddPage("disk", "", "Disk space", new DiskPage());
             AddPage("repair", "", "Repair", new RepairPage());
+            AddPage("thispc", "\uE7F4", "This PC", new ThisPcPage());
             AddPage("settings", "", "Settings", new SettingsPage());
             AddPage("history","", "History", new HistoryPage());
 
