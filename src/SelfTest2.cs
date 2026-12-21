@@ -185,7 +185,10 @@ namespace PCTuner
                     { var p = r.Split('|'); int i = g.Rows.Add(false, p[0], p[1], p[2]); g.Rows[i].Tag = p[0]; }
                 };
                 Lookup.Attach(g, 1, -1, null);
-                Ui.Layout(f, g, bar); f.Show(); fill();
+                // Windows keeps a window no wider than the screen (1024 px on a build machine); a panel in it can be, so the details fit.
+                var wide = new System.Windows.Forms.Panel { Size = new System.Drawing.Size(Ui.S(1300), 360) };
+                f.Controls.Add(wide);
+                Ui.Layout(wide, g, bar); f.Show(); fill();
                 Action settle = () => { for (int i = 0; i < 3; i++) System.Windows.Forms.Application.DoEvents(); };
                 g.Focus();
                 Func<string> seen = () => string.Join(",", g.Rows.Cast<System.Windows.Forms.DataGridViewRow>().Where(r => r.Visible).Select(r => r.Tag));
