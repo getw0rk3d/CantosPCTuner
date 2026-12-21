@@ -36,7 +36,7 @@ namespace PCTuner
             { "drivers", "driver windows update updates bios hardware device runtime redistributable controladores actualizaciones dispositivo" },
             { "security", "antivirus defender firewall malware virus extensions camera microphone hosts proxy seguridad extensiones camara microfono" },
             { "disk", "storage space files folders big large duplicates drive ssd health locked almacenamiento espacio archivos carpetas duplicados disco" },
-            { "repair", "fix sfc dism network internet wifi ping connection slow router dns restore point chkdsk memory reparar red internet punto de restauracion" },
+            { "repair", "fix sfc dism network internet wifi ping connection slow drops outage router dns restore point chkdsk memory backup onedrive file history reparar red internet cortes respaldo copia de seguridad historial de archivos punto de restauracion" },
             { "gaming", "games game mode recording gpu scheduling fps hz refresh rate xmp expo memory speed mouse acceleration vrr gsync freesync steam epic battle.net xbox play juegos hercios refresco raton memoria jugar" },
             { "settings", "options theme dark light language spanish english weekly maintenance search engine opciones tema idioma configuracion" },
             { "history", "undo log changes backup removed folders put back deshacer historial cambios" },

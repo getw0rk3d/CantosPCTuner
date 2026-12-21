@@ -77,6 +77,7 @@ namespace PCTuner
             showMs.CheckedChanged += (s, e) => FillAll();
             bar1.Controls.Add(showMs);
             gAll = Ui.Grid();
+            Ui.Filter(bar1, gAll);
             Ui.Col(gAll, "Device", 30);
             Ui.Tr(Ui.Col(gAll, "Type", 10));
             Ui.Col(gAll, "Maker", 14);
@@ -123,6 +124,7 @@ namespace PCTuner
             pauseNote = Ui.Lbl("", Theme.Base, Theme.Muted);
             pauseNote.Dock = DockStyle.Top; pauseNote.AutoSize = false; pauseNote.Height = Ui.S(24);
             gHist = Ui.Grid();
+            Ui.Filter(bar2b, gHist);
             gHist.MultiSelect = false;
             Ui.Col(gHist, "Date", 13, "yyyy-MM-dd HH:mm");
             Ui.Col(gHist, "Update", 52);

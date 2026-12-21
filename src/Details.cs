@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Linq;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -45,6 +46,8 @@ namespace PCTuner
 
         // Settings → Look switched it on or off.
         public static void ApplyAll() { foreach (var d in all) d.Fit(); }
+        public static void Refresh(DataGridView g) { foreach (var d in all.Where(d => d.grid == g).ToList()) d.Later(); }
+        internal static string Shown(DataGridView g) { var d = all.FirstOrDefault(x => x.grid == g); return d == null || d.flow.Controls.Count == 0 ? null : d.flow.Controls[0].Text; }   // the self-test reads it
 
         // Shown when it's on and the list keeps at least 780 px beside it (so at the window's opening size and wider).
         void Fit()
@@ -66,6 +69,7 @@ namespace PCTuner
             ver++;
             builtWidth = Width;
             var row = grid.CurrentRow ?? (grid.SelectedRows.Count > 0 ? grid.SelectedRows[0] : null);
+            if (row != null && !row.Visible) row = null;   // hidden by the search box
             flow.SuspendLayout();
             var old = new List<Control>();
             foreach (Control c in flow.Controls) old.Add(c);

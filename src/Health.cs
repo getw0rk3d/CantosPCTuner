@@ -237,6 +237,7 @@ namespace PCTuner
                 new ScanStep("Old driver packages", Packages),
                 new ScanStep("Windows tidy-up", Tidy),
                 new ScanStep("Battery", s => Battery.Check()),
+                new ScanStep("Backup", s => Backups.Check()),
                 new ScanStep("Security", SecurityCheck)
             };
         }

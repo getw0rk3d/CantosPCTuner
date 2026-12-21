@@ -30,6 +30,7 @@ namespace PCTuner
             Bar.Controls.Add(Ui.Btn("Full action log", (s, e) => { if (File.Exists(Util.LogFile)) Util.Open(Util.LogFile); else SetStatus("Nothing has been changed yet."); }));
 
             grid = Ui.Grid();
+            Ui.Filter(Bar, grid);
             Ui.Col(grid, "When", 13, "g");
             Ui.Tr(Ui.Col(grid, "Area", 11));
             Ui.Tr(Ui.Col(grid, "Change", 36));

@@ -89,6 +89,7 @@ namespace PCTuner
             map.Opened += n => { if (n.Children.Count > 0) Show(n); };
             var mapGap = new Panel { Dock = DockStyle.Top, Height = Ui.S(10), BackColor = Theme.Bg };
             gFiles = Ui.Grid();
+            Ui.Filter(barM, gFiles, "Search the biggest files", 200);
             gFiles.MultiSelect = false;
             Ui.Col(gFiles, "Biggest files on the drive", 46);
             var s2 = Ui.Col(gFiles, "Size", 12); s2.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;

@@ -73,6 +73,9 @@ Everything here is read-only or works on throwaway data, so it's safe to run on 
   66. My games from made-up Steam and Epic records (an unfinished install, an add-on and an engine are left out), and this PC's real list;
   67. The classic right-click menu switched on, off and undone in the test key, also when somebody already had half of it; the Recall and Copilot switches only show on the Windows versions they work on;
   68. Internet check: 13 made-up connections (weak Wi-Fi, an outage, a router that ignores pings, slow DNS, a hotel sign-in page and more) each blame the right step, then the real connection is measured (skipped offline).
+  69. Watch my internet: 16 made-up watches, a letter per second (the provider, the router, the cable, a slow line, two lost seconds that aren't a drop, a PC that slept, a router that ignores test signals and more), each give the right drops with their length and cause; the sentence on top; the saved list has no address of yours; 3 hours with 108 drops add up quickly; then 5 real seconds, and Stop stops it (skipped offline);
+  70. Backup check: 16 made-up PCs (OneDrive working, removed, signed out or not running, File History on, old, unplugged or full, Dropbox, a backup program, nothing, an empty PC) give the right line for the Overview; paths, program names and Windows' dates; then this PC's own settings are read;
+  71. The search box: every word must match, in any column, whatever its accents or capitals; a hidden row keeps its tick but never counts as selected; a list that fills again stays searched; no match says so; the details panel never shows a hidden row; 600 rows are searched quickly. A tab opened while its page is still busy loads as soon as it can.
 
   The registry parts use `HKCU\Software\CantosPCTuner-SelfTest`, which is deleted afterwards. GitHub Actions runs the self-test on every build.
 - `CantosPCTuner.exe --report <file>` runs the full scan and writes it to a text file.

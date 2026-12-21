@@ -286,6 +286,74 @@ namespace PCTuner
             return t;
         }
 
+        // ---- A search box over a long list: rows that don't match are hidden, so ticks and the order stay ----
+        static readonly Dictionary<DataGridView, TextBox> filters = new Dictionary<DataGridView, TextBox>();
+        static readonly Dictionary<DataGridView, int> unsearched = new Dictionary<DataGridView, int>();
+
+        // skip: a column of set phrases ("No: part of Windows") that would match nearly every row.
+        public static TextBox Filter(Control bar, DataGridView g, string cue = "Search this list", int width = 180, int skip = -1)
+        {
+            var t = SearchBox(cue, width);
+            t.AccessibleName = L.T(cue);
+            filters[g] = t;
+            if (skip >= 0) unsearched[g] = skip;
+            if (!empties.ContainsKey(g)) Empty(g, null);
+            g.Disposed += (s, e) => { filters.Remove(g); unsearched.Remove(g); };
+            t.TextChanged += (s, e) => ApplyFilter(g);
+            t.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Escape && t.Text.Length > 0) { t.Text = ""; e.SuppressKeyPress = true; }
+                else if (e.KeyCode == Keys.Down) { g.Focus(); e.SuppressKeyPress = true; }
+            };
+            // A list that fills again (Refresh, new rows in Running now) is searched again once it's done.
+            bool waiting = false;
+            g.RowsAdded += (s, e) =>
+            {
+                if (waiting || t.Text.Trim().Length == 0 || !g.IsHandleCreated) return;
+                waiting = true;
+                g.BeginInvoke(new Action(() => { waiting = false; if (!g.IsDisposed) ApplyFilter(g); }));
+            };
+            bar.Controls.Add(t);
+            return t;
+        }
+
+        static string FilterText(DataGridView g) { TextBox t; return filters.TryGetValue(g, out t) ? t.Text.Trim() : ""; }
+        public static void ClearFilter(DataGridView g) { TextBox t; if (filters.TryGetValue(g, out t) && t.Text.Length > 0) t.Text = ""; }
+        static int VisibleRows(DataGridView g) { return g.Rows.GetRowCount(DataGridViewElementStates.Visible); }
+
+        // Every word has to be somewhere in the row, in any column, whatever its accents or capitals.
+        internal static bool RowMatches(DataGridViewRow r, string[] words)
+        {
+            if (words.Length == 0) return true;
+            var sb = new System.Text.StringBuilder();
+            int skip;
+            if (!unsearched.TryGetValue(r.DataGridView, out skip)) skip = -1;
+            foreach (DataGridViewColumn c in r.DataGridView.Columns) if (c.Visible && c.Index != skip) sb.Append(Lookup.Cell(r, c.Index)).Append('\n');
+            string all = Finder.Fold(sb.ToString());
+            return words.All(w => all.Contains(w));
+        }
+
+        static void ApplyFilter(DataGridView g)
+        {
+            var words = Finder.Fold(FilterText(g)).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (DataGridViewRow r in g.Rows)
+            {
+                bool show = RowMatches(r, words);
+                if (r.Visible == show) continue;
+                if (!show)
+                {
+                    if (g.CurrentCell != null && g.CurrentCell.RowIndex == r.Index) g.CurrentCell = null;   // Windows doesn't hide the current row
+                    r.Selected = false;   // a hidden row is never acted on because it was selected before
+                }
+                r.Visible = show;
+            }
+            // Hiding a row can make Windows pick another one that is hidden next: nothing hidden stays current or selected.
+            if (g.CurrentRow != null && !g.CurrentRow.Visible) g.CurrentCell = null;
+            foreach (DataGridViewRow r in g.SelectedRows) if (!r.Visible) r.Selected = false;
+            DetailsPane.Refresh(g);
+            g.Invalidate();
+        }
+
         public static DataGridView Grid()
         {
             var g = new DataGridView
@@ -385,14 +453,23 @@ namespace PCTuner
         public static string EmptyText(DataGridView g)
         {
             Tuple<string, bool> t;
-            return g.Rows.Count == 0 && empties.TryGetValue(g, out t) && t != null ? t.Item1 : null;
+            t = EmptyNow(g);
+            return t == null ? null : t.Item1;
+        }
+
+        // The line for a list with no rows, or with every row hidden by its search box; null while there are rows to show.
+        static Tuple<string, bool> EmptyNow(DataGridView g)
+        {
+            Tuple<string, bool> t;
+            if (g.Rows.Count > 0) return VisibleRows(g) == 0 && FilterText(g).Length > 0 ? Tuple.Create(L.F("Nothing here matches “{0}”.", FilterText(g)), false) : null;
+            return empties.TryGetValue(g, out t) ? t : null;
         }
 
         static void PaintEmpty(object sender, PaintEventArgs e)
         {
             var g = (DataGridView)sender;
-            Tuple<string, bool> t;
-            if (g.Rows.Count > 0 || !empties.TryGetValue(g, out t) || t == null) return;
+            var t = EmptyNow(g);
+            if (t == null) return;
             int top = g.ColumnHeadersVisible ? g.ColumnHeadersHeight : 0;
             var area = new Rectangle(0, top, g.ClientSize.Width, g.ClientSize.Height - top);
             if (area.Height < S(40) || area.Width < S(120)) return;
@@ -475,8 +552,8 @@ namespace PCTuner
             {
                 if (e.ColumnIndex != c.Index) return;
                 g.EndEdit();
-                bool any = g.Rows.Cast<DataGridViewRow>().Any(r => !r.Cells[c.Index].ReadOnly && !(r.Cells[c.Index].Value is bool && (bool)r.Cells[c.Index].Value));
-                foreach (DataGridViewRow r in g.Rows) if (!r.Cells[c.Index].ReadOnly) r.Cells[c.Index].Value = any;
+                bool any = g.Rows.Cast<DataGridViewRow>().Any(r => r.Visible && !r.Cells[c.Index].ReadOnly && !(r.Cells[c.Index].Value is bool && (bool)r.Cells[c.Index].Value));
+                foreach (DataGridViewRow r in g.Rows) if (r.Visible && !r.Cells[c.Index].ReadOnly) r.Cells[c.Index].Value = any;   // only what the search box shows
             };
             return c;
         }
@@ -495,7 +572,7 @@ namespace PCTuner
         public static List<T> Selected<T>(DataGridView g) where T : class
         {
             var l = new List<T>();
-            foreach (DataGridViewRow r in g.SelectedRows) if (r.Tag is T) l.Add((T)r.Tag);
+            foreach (DataGridViewRow r in g.SelectedRows) if (r.Visible && r.Tag is T) l.Add((T)r.Tag);   // Ctrl+A also selects rows the search box hides
             l.Reverse();
             return l;
         }
@@ -682,10 +759,13 @@ namespace PCTuner
         {
             try
             {
+                if (!r.Visible) Ui.ClearFilter(g);
                 g.ClearSelection();
                 foreach (DataGridViewColumn c in g.Columns) if (c.Visible && !(c is DataGridViewCheckBoxColumn)) { g.CurrentCell = r.Cells[c.Index]; break; }
                 r.Selected = true;
-                g.FirstDisplayedScrollingRowIndex = Math.Max(0, r.Index - 2);
+                int top = Math.Max(0, r.Index - 2);
+                while (top < r.Index && !g.Rows[top].Visible) top++;
+                g.FirstDisplayedScrollingRowIndex = top;
                 g.Focus();
             }
             catch (Exception ex) { Util.Log("Selecting a row: " + ex.Message); }
@@ -723,6 +803,7 @@ namespace PCTuner
                 MessageBox.Show(this, err, "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             else if (status.Text == busyText) status.Text = L.T("Done.");
+            if (err == null && !IsDisposed) TabStrip.CatchUp(this);
         }
 
         public void SetStatus(string s)
@@ -771,6 +852,7 @@ namespace PCTuner
         public IList<Control> Pages { get { return pages; } }
         readonly Control host;
         public event Action<int> Changed;
+        bool missed;   // a tab was opened while its page was busy, so its list couldn't load yet
         public int Index { get; private set; }
 
         public TabStrip(Control host)
@@ -808,7 +890,21 @@ namespace PCTuner
             Index = i;
             RefreshButtons();
             for (int j = 0; j < pages.Count; j++) { pages[j].Visible = j == i; Ui.Style(btns[j], j == i); }
+            var p = Owner();
+            missed = p != null && p.Busy;
             if (Changed != null) Changed(i);
+        }
+
+        Page Owner() { Control c = host; while (c != null && !(c is Page)) c = c.Parent; return c as Page; }
+
+        // The page finished what it was doing: load the tab that was opened meanwhile.
+        public static void CatchUp(Page page)
+        {
+            foreach (var t in All.Where(t => t.missed && !t.IsDisposed && t.Owner() == page).ToList())
+            {
+                t.missed = false;
+                if (t.Changed != null) t.Changed(t.Index);
+            }
         }
     }
 

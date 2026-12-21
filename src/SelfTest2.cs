@@ -19,6 +19,201 @@ namespace PCTuner
             GamesChecks();
             MenuChecks();
             NetChecks();
+            WatchChecks();
+            BackupChecks();
+            FilterChecks();
+        }
+
+        // 69. Watch my internet: drops, slow spells and who's to blame, on made-up seconds; then a few real ones.
+        static void WatchChecks()
+        {
+            var at = new DateTime(2026, 12, 21, 20, 0, 0);
+            // Each letter is a second: . fine, x only the internet lost, R router lost too, L no link, s slow, S slow from the router on, _ the PC slept for a minute first.
+            Func<string, bool, bool, List<NetSample>> make = (text, wifi, routerSilent) =>
+            {
+                var l = new List<NetSample>(); var t = at;
+                foreach (char c in text)
+                {
+                    if (c == '_') { t = t.AddSeconds(60); continue; }
+                    bool lost = c == 'x' || c == 'R' || c == 'L';
+                    l.Add(new NetSample { At = t, Link = c != 'L', Wifi = wifi, Signal = wifi && c != 'L' ? (int?)48 : null,
+                                          Router = routerSilent || c == 'R' || c == 'L' ? (double?)null : c == 'S' ? 140 : 2, Net = lost ? (double?)null : c == 's' || c == 'S' ? 400 : 12 });
+                    t = t.AddSeconds(1);
+                }
+                return l;
+            };
+            Func<string, bool, bool, string> read = (text, wifi, silent) =>
+            {
+                var s = make(text, wifi, silent);
+                return string.Join(" ", NetWatch.Events(s).Select(e => (e.Slow ? "slow" : "drop") + ":" + (e.From - at).TotalSeconds + "+" + e.Seconds + ":" + e.Where + (e.Open ? ":open" : "")));
+            };
+            string F20 = new string('.', 20);
+            var tests = new List<Tuple<string, string, string>>
+            {
+                Tuple.Create("steady", "", read(F20 + F20, false, false)),
+                Tuple.Create("two lost seconds aren't a drop", "", read(F20 + "xx" + F20 + "x" + F20, false, false)),
+                Tuple.Create("the provider", "drop:20+5:line", read(F20 + "xxxxx" + F20, false, false)),
+                Tuple.Create("the router", "drop:20+4:near", read(F20 + "RRRR" + F20, true, false)),
+                Tuple.Create("the cable", "drop:20+6:pc", read(F20 + "LLLLLR" + F20, false, false)),
+                Tuple.Create("one answer in between is still the same drop", "drop:20+7:line", read(F20 + "xxx.xxx" + F20, false, false)),
+                Tuple.Create("two drops", "drop:20+3:line drop:43+4:near", read(F20 + "xxx" + F20 + "RRRR" + F20, false, false)),
+                Tuple.Create("a router that ignores test signals", "drop:20+5:unknown", read(F20 + "xxxxx" + F20, false, true)),
+                Tuple.Create("still going on", "drop:20+4:line:open", read(F20 + "xxxx", false, false)),
+                Tuple.Create("sleeping isn't a drop", "", read(F20 + "_" + F20, false, false)),
+                Tuple.Create("a drop ends where the PC fell asleep", "drop:20+3:line", read(F20 + "xxx_" + F20, false, false)),
+                Tuple.Create("slow line", "slow:20+6:line", read(F20 + "ssssss" + F20, false, false)),
+                Tuple.Create("slow Wi-Fi", "slow:20+6:near", read(F20 + "SSSSSS" + F20, true, false)),
+                Tuple.Create("four slow seconds are nothing", "", read(F20 + "ssss" + F20, false, false)),
+                Tuple.Create("always slow (satellite) is normal there", "", read(new string('s', 40), false, false)),
+                Tuple.Create("nothing at all", "", read("", false, false))
+            };
+            foreach (var t in tests.Where(t => t.Item2 != t.Item3)) log.AppendLine("     " + t.Item1 + ": expected [" + t.Item2 + "], got [" + t.Item3 + "]");
+            Check("internet watch: " + tests.Count + " made-up connections", tests.All(t => t.Item2 == t.Item3));
+
+            Func<string, bool, bool, string> say = (text, wifi, vpn) => { var s = make(text, wifi, false); Sev v; string r = NetWatch.Say(NetWatch.Total(s, NetWatch.Events(s)), false, vpn, out v); return v + "|" + r; };
+            string fine = say(F20 + F20, false, false), two = say(F20 + "xxx" + F20 + "xxxxx" + F20, false, false), mix = say(F20 + "RRRRRR" + F20 + "xxx" + F20, true, true), slowly = say(F20 + "ssssss" + F20, false, false);
+            Check("internet watch: the sentence: " + two.Substring(two.IndexOf('|') + 1), L.Es ? fine.StartsWith("Good|") && two.StartsWith("Bad|") :
+                  fine == "Good|No drops in 40 s. Your internet stayed steady." && two == "Bad|2 drops in 1 min 8 s: 8 s offline in all, the longest 5 s. The router kept answering, so it's the line or your provider."
+                  && mix.Contains("another cause") && mix.Contains("between this PC and the router") && mix.Contains("VPN") && slowly.StartsWith("Warn|No drops in 46 s, but it got slow 1 time."));
+            var saved = NetWatch.Text(make(F20 + "xxxxx" + F20, false, false), false);
+            Check("internet watch: the saved list has the drop and no addresses of yours", saved.Contains(at.AddSeconds(20).ToString("G", L.Culture)) && !saved.Contains("192.168") && saved.Split('\n').Length >= 8 && NetWatch.Len(59.4) == "59 s" && NetWatch.Len(200) == "3 min 20 s" && NetWatch.Len(7260) == "2 h 1 min");
+            int secs = 3 * 3600;
+            var big = make(string.Concat(Enumerable.Repeat(new string('.', 95) + "xxxxx", secs / 100)), false, false);
+            var sw = System.Diagnostics.Stopwatch.StartNew(); int found = NetWatch.Events(big).Count; NetWatch.Total(big, NetWatch.Events(big));
+            Check("internet watch: 3 hours with " + found + " drops add up in " + sw.ElapsedMilliseconds + " ms", found == secs / 100 && sw.ElapsedMilliseconds < 700);
+            if (!Net.Online()) { log.AppendLine("SKIP internet watch, real (offline)"); return; }
+            var w = new NetWatch(TimeSpan.FromSeconds(5));
+            for (int i = 0; i < 120 && !w.Done; i++) System.Threading.Thread.Sleep(100);
+            var got = w.Samples();
+            Check("internet watch, real: " + got.Count + " seconds, " + got.Count(s => s.Net.HasValue) + " answered, router " + got.Count(s => s.Router.HasValue), w.Done && got.Count >= 4 && got.Count <= 6 && got.All(s => s.Link));
+            var direct = NetWatch.Connect();
+            Check("internet watch, real: a connection answers where pings are blocked (" + direct + " ms)", direct.HasValue && direct.Value < 1000);
+            var stopped = new NetWatch(TimeSpan.FromMinutes(5));
+            System.Threading.Thread.Sleep(300); stopped.Stop();
+            for (int i = 0; i < 40 && !stopped.Done; i++) System.Threading.Thread.Sleep(100);
+            Check("internet watch: Stop stops it", stopped.Done);
+        }
+
+        // 70. Backup check: made-up PCs, then this one (it only reads settings).
+        static void BackupChecks()
+        {
+            const string U = @"C:\Users\zqxw";
+            var now = new DateTime(2026, 12, 21, 12, 0, 0);
+            Func<string, BackupInput> pc = root =>
+            {
+                var i = new BackupInput();
+                foreach (var n in new[] { "Desktop", "Documents", "Pictures", "Music", "Videos" })
+                    i.Folders.Add(new OwnFolder { Name = n, Path = (n == "Music" || n == "Videos" ? U : root) + "\\" + n, HasFiles = n != "Videos", Main = n != "Music" && n != "Videos" });
+                return i;
+            };
+            Func<string, Action<BackupInput>, string> judge = (root, change) =>
+            {
+                var i = pc(root); change(i);
+                string v; Sev w; Finding o;
+                var rows = Backups.Judge(i, now, out v, out w, out o);
+                return (o == null ? "none" : o.Sev + "|" + o.Title) + "|" + w + "|" + rows.Count(f => f.Sev == Sev.Warn);
+            };
+            string one = U + @"\OneDrive";
+            Action<BackupInput> live = i => { i.OneInstalled = i.OneRunning = true; i.OneLive.Add(one); };
+            var tests = new List<Tuple<string, string, string>>
+            {
+                Tuple.Create("nothing", "Warn|Your files aren't backed up|Warn|1", judge(U, i => { })),
+                Tuple.Create("OneDrive", "Good|Your files are backed up|Info|0", judge(one, live)),
+                Tuple.Create("OneDrive removed", "Warn|Not copied online any more: Desktop, Documents, Pictures|Warn|1", judge(one, i => { })),
+                Tuple.Create("OneDrive signed out", "Warn|Not copied online any more: Desktop, Documents, Pictures|Warn|1", judge(one, i => i.OneInstalled = i.OneRunning = true)),
+                Tuple.Create("OneDrive not running", "Warn|OneDrive isn't running, so your files aren't copied|Warn|1", judge(one, i => { live(i); i.OneRunning = false; })),
+                Tuple.Create("only Documents in OneDrive", "Warn|Not backed up: Desktop, Pictures|Warn|1", judge(U, i => { live(i); i.Folders[1].Path = one + @"\Documents"; })),
+                Tuple.Create("File History", "Good|Your files are backed up|Good|0", judge(U, i => { i.History = "ok"; i.HistoryLast = now.AddHours(-2); i.HistoryTarget = "E:"; })),
+                Tuple.Create("File History covers a dead OneDrive", "Good|Your files are backed up|Good|0", judge(one, i => { i.History = "ok"; i.HistoryLast = now.AddDays(-1); })),
+                Tuple.Create("File History, no date", "Good|Your files are backed up|Good|0", judge(U, i => i.History = "unknown")),
+                Tuple.Create("File History, two months ago", "Warn|File History isn't copying your files|Warn|2", judge(U, i => { i.History = "ok"; i.HistoryLast = now.AddDays(-60); })),
+                Tuple.Create("File History's drive unplugged yesterday", "Good|Your files are backed up|Info|0", judge(U, i => { i.History = "away"; i.HistoryLast = now.AddDays(-1); })),
+                Tuple.Create("File History's drive full", "Warn|File History isn't copying your files|Warn|2", judge(U, i => { i.History = "full"; i.HistoryLast = now.AddDays(-1); })),
+                Tuple.Create("full, but OneDrive has it all", "Good|Your files are backed up|Info|0", judge(one, i => { live(i); i.Folders[3].HasFiles = false; i.History = "full"; })),
+                Tuple.Create("Dropbox", "Good|Your files are backed up|Info|0", judge(U + @"\Dropbox", i => i.Clouds.Add(new KeyValuePair<string, string>("Dropbox", U + @"\Dropbox")))),
+                Tuple.Create("a backup program", "Good|Backup program: Macrium Reflect Home|Info|0", judge(U, i => i.Programs.Add("Macrium Reflect Home"))),
+                Tuple.Create("an empty PC", "none|Good|0", judge(U, i => { foreach (var f in i.Folders) f.HasFiles = false; }))
+            };
+            foreach (var t in tests.Where(t => !L.Es && t.Item2 != t.Item3)) log.AppendLine("     " + t.Item1 + ": expected " + t.Item2 + ", got " + t.Item3);
+            Check("backup check: " + tests.Count + " made-up PCs", L.Es || tests.All(t => t.Item2 == t.Item3));
+            Check("backup check: paths, names and dates", Backups.Inside(one + @"\Desktop", one) && !Backups.Inside(U + @"\OneDrive2\Desktop", one) && Backups.LooksOneDrive(U + @"\OneDrive - Zqxw Ltd\Documents") && Backups.LooksOneDrive(one) && !Backups.LooksOneDrive(U + @"\OneDriveOld\x")
+                  && Backups.IsBackupProgram("Veeam Agent for Microsoft Windows") && Backups.IsBackupProgram("Google Drive") && !Backups.IsBackupProgram("Microsoft OneDrive") && !Backups.IsBackupProgram("Arquitecto 3D") && !Backups.IsBackupProgram(null)
+                  && Backups.When(now.AddDays(-3).ToFileTime(), now) == now.AddDays(-3) && Backups.When(new DateTime(2039, 4, 23).ToFileTime(), now) == null && Backups.When(0L, now) == null && Backups.When("x", now) == null && Backups.When(-5L, now) == null
+                  && Backups.State(0x1FF) == "ok" && Backups.State(1) == "off" && Backups.State(0x111) == "full" && Backups.State(21) == "away" && Backups.State(240) == "behind" && Backups.State(0) == "unknown");
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var real = Backups.Read(); long ms = sw.ElapsedMilliseconds;
+            string verdict; Sev worst; Finding line;
+            var l = Backups.Judge(real, DateTime.Now, out verdict, out worst, out line);
+            Check("backup check, real, " + ms + " ms: " + verdict + " File History " + real.History + ", OneDrive " + (real.OneInstalled ? "installed" : "not installed") + ", " + real.Folders.Count(f => f.HasFiles) + " folders with files, second drive " + (real.OtherDrive ?? "none"),
+                  real.Folders.Count == 5 && ms < 8000 && (line == null || line.Page == "dialog:backup"));
+        }
+
+        class BusyPage : Page
+        {
+            public readonly TabStrip Tabs; public readonly List<int> Loaded = new List<int>();
+            public BusyPage() : base("Zqxw", "")
+            {
+                Tabs = new TabStrip(Body);
+                Tabs.Add("One", new System.Windows.Forms.Panel()); Tabs.Add("Two", new System.Windows.Forms.Panel());
+                Tabs.Changed += i => { if (!Busy) Loaded.Add(i); };
+            }
+        }
+
+        // 71. The search box over long lists, and a tab opened while its page is still busy.
+        static void FilterChecks()
+        {
+            using (var p = new BusyPage())
+            {
+                var work = new System.Threading.Tasks.TaskCompletionSource<bool>();
+                var run = p.Run("Zqxw…", () => work.Task);
+                p.Tabs.Select(1);
+                int during = p.Loaded.Count;
+                work.SetResult(true);
+                for (int i = 0; i < 50 && !run.IsCompleted; i++) { System.Windows.Forms.Application.DoEvents(); System.Threading.Thread.Sleep(10); }
+                Check("tabs: one opened while the page is busy loads afterwards, once", during == 0 && run.IsCompleted && p.Loaded.SequenceEqual(new[] { 1 }));
+            }
+            using (var f = new System.Windows.Forms.Form { ShowInTaskbar = false, StartPosition = System.Windows.Forms.FormStartPosition.Manual, Location = new System.Drawing.Point(-30000, -30000), Size = new System.Drawing.Size(Ui.S(1300), 400) })
+            using (var g = Ui.Grid())
+            {
+                var bar = Ui.Toolbar();
+                var box = Ui.Filter(bar, g);
+                Ui.CheckCol(g); Ui.Col(g, "Name", 40); Ui.Col(g, "Publisher", 30); Ui.Tr(Ui.Col(g, "Status", 20));
+                Action fill = () =>
+                {
+                    g.Rows.Clear();
+                    foreach (var r in new[] { "Sonido Realtek|Realtek|On", "Café Updater|Zqxw|Off", "Game Service|Valve|On", "Zqxw Helper|Other|Off" })
+                    { var p = r.Split('|'); int i = g.Rows.Add(false, p[0], p[1], p[2]); g.Rows[i].Tag = p[0]; }
+                };
+                Lookup.Attach(g, 1, -1, null);
+                Ui.Layout(f, g, bar); f.Show(); fill();
+                Action settle = () => { for (int i = 0; i < 3; i++) System.Windows.Forms.Application.DoEvents(); };
+                g.Focus();
+                Func<string> seen = () => string.Join(",", g.Rows.Cast<System.Windows.Forms.DataGridViewRow>().Where(r => r.Visible).Select(r => r.Tag));
+                g.CurrentCell = g.Rows[0].Cells[1]; g.Rows[0].Selected = true; g.Rows[2].Cells[0].Value = true;
+                settle(); string before = DetailsPane.Shown(g);
+                box.Text = "zqxw"; string one = seen(); settle(); string beside = DetailsPane.Shown(g);
+                bool dropped = Ui.Selected<string>(g).Count == 0;
+                box.Text = "cafe off"; string two = L.Es ? "Café Updater" : seen();
+                box.Text = "  ZQXW   helper "; string three = seen();
+                g.CurrentCell = g.Rows[3].Cells[1]; settle();
+                box.Text = "nothing like this"; string none = seen(), said = Ui.EmptyText(g); settle(); string after = DetailsPane.Shown(g);
+                bool ticks = Ui.Checked<string>(g, 0).SequenceEqual(new[] { "Game Service" });
+                g.SelectAll(); bool hidden = Ui.Selected<string>(g).Count == 0;
+                box.Text = "game"; fill(); System.Windows.Forms.Application.DoEvents(); string again = seen();
+                Ui.ClearFilter(g); int all = seen().Split(',').Length;
+                Check("search box: " + one + " | " + two + " | " + three + " | " + again, one == "Café Updater,Zqxw Helper" && two == "Café Updater" && three == "Zqxw Helper" && none == "" && said != null && said.Contains("nothing like this")
+                      && again == "Game Service" && all == 4 && box.Text == "" && Ui.EmptyText(g) == null);
+                Check("search box: hidden rows keep their tick but never count as selected", ticks && dropped && hidden);
+                bool on = Settings.Details;
+                Check("search box: the details beside it never show a hidden row (" + before + " | " + beside + " | " + after + ")", !on || before == "Sonido Realtek" && beside != before && after == L.T("Details"));
+                g.Rows.Clear();
+                for (int i = 0; i < 600; i++) g.Rows.Add(false, "Service number " + i, i % 7 == 0 ? "Zqxw" : "Other", "On");
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                box.Text = "zqxw"; long hide = sw.ElapsedMilliseconds; int left = g.Rows.GetRowCount(System.Windows.Forms.DataGridViewElementStates.Visible);
+                box.Text = ""; long both = sw.ElapsedMilliseconds;
+                Check("search box: 600 rows searched in " + hide + " ms, shown again in " + (both - hide) + " ms", left == 86 && both < 1500);
+                f.Close();
+            }
         }
 
         // 68. Internet check: who's to blame, on made-up connections; then the real one (it only sends pings and lookups).

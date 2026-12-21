@@ -158,6 +158,7 @@ namespace PCTuner
             Act(bar, "Save this PC's apps…", SaveApps, false, "Saving the list of apps…");
             Act(bar, "Load a saved list…", LoadSaved, false, "Reading the list…");
             gKit = Ui.Grid();
+            Ui.Filter(bar, gKit);
             Ui.CheckCol(gKit);
             Ui.Col(gKit, "App", 22);
             Ui.Tr(Ui.Col(gKit, "What it is", 46));
@@ -263,6 +264,7 @@ namespace PCTuner
         async Task InstallKit()
         {
             gKit.EndEdit();
+            Ui.ClearFilter(gKit);   // every ticked app is in view before it asks
             if (!kitLoaded) await LoadKit();
             var list = Ui.Checked<KitApp>(gKit, 0).Where(a => !a.Installed).ToList();
             if (list.Count == 0) { SetStatus("Tick the apps to install first."); return; }

@@ -49,6 +49,7 @@ namespace PCTuner
             }));
 
             grid = Ui.Grid();
+            Ui.Filter(bar0, grid);
             Ui.Col(grid, "Status", L.Es ? 13 : 8);
             Ui.Tip(Ui.Col(grid, "Start-up impact", 13), "How much it slows down signing in, measured the way Task Manager does: High = more than 1 second of processor time or 3 MB read from the disk. Needs administrator.");
             Ui.Col(grid, "Name", 22);

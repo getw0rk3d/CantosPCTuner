@@ -15,7 +15,6 @@ namespace PCTuner
     {
         readonly TabStrip tabs;
         readonly DataGridView gInst, gUpd, gApps;
-        readonly TextBox search;
         readonly ConsoleBox cUpd, cApps;
         readonly CheckBox showSys, recent, unused;
         bool trackingOff;
@@ -31,9 +30,6 @@ namespace PCTuner
             // --- Installed programs ---
             var pInst = new Panel { BackColor = Theme.Bg };
             var barI = Ui.Toolbar();
-            search = Ui.SearchBox("Search programs", 260);
-            search.TextChanged += (s, e) => FillInst();
-            barI.Controls.Add(search);
             Act(barI, "Uninstall", Uninstall, true, "Uninstalling…");
             Act(barI, "Uninstall ticked", UninstallTicked, false, "Uninstalling…");
             Ui.Advanced(Act(barI, "Force remove", ForceRemove, false, "Force removing…"));
@@ -51,6 +47,7 @@ namespace PCTuner
                 if (loc != null) Util.ShowInExplorer(loc); else SetStatus("No install folder is recorded for that program.");
             }));
             gInst = Ui.Grid();
+            barI.Controls.SetChildIndex(Ui.Filter(barI, gInst, "Search programs", 260), 0);
             gInst.MultiSelect = false;
             Ui.CheckCol(gInst);
             Ui.Col(gInst, "Name", 30);
@@ -105,6 +102,7 @@ namespace PCTuner
             barA.Controls.Add(Ui.Btn("Tick recommended", (s, e) =>
             {
                 var kept = Settings.KeptApps;
+                Ui.ClearFilter(gApps);   // show everything it ticks
                 foreach (DataGridViewRow r in gApps.Rows) { var a = r.Tag as StoreApp; if (a != null && !r.Cells[0].ReadOnly) r.Cells[0].Value = a.Recommend && !kept.Contains(a.Name); }
                 tickedRec = true;
             }));
@@ -112,6 +110,7 @@ namespace PCTuner
             showSys.CheckedChanged += (s, e) => FillApps();
             barA.Controls.Add(showSys);
             gApps = Ui.Grid();
+            Ui.Filter(barA, gApps, skip: 2);
             Ui.CheckCol(gApps);
             Ui.Tr(Ui.Col(gApps, "App", 26));     // Windows' own names for its apps ("Calculator", "Calculadora")
             Ui.Col(gApps, "Advice", 40);
@@ -158,10 +157,9 @@ namespace PCTuner
 
         void FillInst()
         {
-            string q = search.Text.Trim();
-            var ticked = new HashSet<InstalledProgram>(Ui.Checked<InstalledProgram>(gInst, 0));   // ticks survive a search
+            var ticked = new HashSet<InstalledProgram>(Ui.Checked<InstalledProgram>(gInst, 0));   // ticks survive the two filters
             gInst.Rows.Clear();
-            var shown = programs.Where(p => q.Length == 0 || p.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 || p.Publisher.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0);
+            IEnumerable<InstalledProgram> shown = programs;
             if (recent.Checked)
                 shown = shown.Where(p => (p.KeyTime ?? p.Installed ?? DateTime.MinValue) > DateTime.Now.AddDays(-30)).OrderByDescending(p => p.KeyTime ?? p.Installed);
             if (unused.Checked)
@@ -227,6 +225,7 @@ namespace PCTuner
         // opens. One restore point first and one combined leftovers list at the end.
         async Task UninstallTicked()
         {
+            Ui.ClearFilter(gInst);   // every ticked program is in view before it asks
             var sel = Ui.Checked<InstalledProgram>(gInst, 0);
             if (sel.Count == 0) { SetStatus("Tick the programs to remove first (the boxes on the left)."); return; }
             string exe, args;
@@ -435,6 +434,7 @@ namespace PCTuner
         async Task RemoveApps()
         {
             gApps.EndEdit();
+            Ui.ClearFilter(gApps);   // every ticked app is in view before it asks
             var sel = Ui.Checked<StoreApp>(gApps, 0);
             if (sel.Count == 0) { SetStatus("Nothing is ticked."); return; }
             var keep = sel.Where(a => a.Keep).ToList();

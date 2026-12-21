@@ -10,15 +10,12 @@ namespace PCTuner
     class WhatsNewDialog : Form
     {
         // Rewritten for each version: { title, text }.
-        internal const string For = "2.0";
+        internal const string For = "2.1";
         internal static readonly string[][] Items =
         {
-            new[] { "Undo for removed folders", "Folders you remove are kept for 30 days. Undo in History puts them back where they were, even after the Recycle Bin is emptied." },
-            new[] { "Gaming page", "Checks the things that hold games back: the screen's refresh rate, memory speed, mouse acceleration and more. My games lists your games with their size and when you last played." },
-            new[] { "What changed?", "On the Overview: the programs, start-up apps, services and tasks that are new since last week." },
-            new[] { "Internet check", "On the Repair page: tells you whether a slow or dropping connection comes from this PC, the Wi-Fi, the router or your provider." },
-            new[] { "Ignore this", "On the Overview: right-click a finding you're fine with, and it stops lowering your score." },
-            new[] { "New switches", "In Windows tidy-up: turn off Recall, and get the classic right-click menu back." }
+            new[] { "Watch my internet", "On the Repair page: runs for up to 3 hours and writes down every time your internet drops, for how long, and whether it was this PC, the Wi-Fi, the router or your provider." },
+            new[] { "Backup check", "On the Repair page and the Overview: tells you whether your documents and pictures are copied anywhere but this PC, and what to turn on if they aren't." },
+            new[] { "Search in long lists", "Services, scheduled tasks, start-up apps, drivers, Windows apps, running programs, History and more have a search box above the list. Esc clears it." }
         };
 
         // True when this version's notes haven't been shown on this PC yet (never on a first run: the welcome note covers that).

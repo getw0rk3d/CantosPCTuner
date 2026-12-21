@@ -41,13 +41,10 @@ $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 
 if (-not $Notes) {
     $Notes = @"
 **What's new in $ver**
-- Real undo for removed folders: what you remove with Leftover folders, an uninstall or Force remove is kept for 30 days, and Undo in History puts it back where it was, even after the Recycle Bin is emptied. "Removed folders" in History lists them and can free the space sooner
-- New Gaming page: checks for a screen running below its top refresh rate, memory below its rated speed, mouse acceleration, Game Mode, GPU scheduling, variable refresh rate and more. My games lists your Steam, Epic, Battle.net, Xbox and other games with their size and when you last played
-- New on the Overview, "What changed?": the programs, start-up apps, services and tasks that are new since last week
-- New on the Repair page, "Internet check": tells you in about 5 seconds whether a slow or dropping connection comes from this PC, the Wi-Fi, the router or your provider
-- "Ignore this": right-click a finding you're fine with, and it stops lowering your score. It comes back if it gets worse
-- New Windows switches: turn off Recall, and the classic right-click menu (updated for the November 2026 Windows update)
-- A What's new window after each update (also under Settings, About)
+- New on the Repair page, "Watch my internet": leave it running for up to 3 hours and it writes down every drop: when, how long, and whether it was this PC, the Wi-Fi, the router or your provider. Save the list to show your provider
+- New "Backup check" (on the Overview too): tells you whether your documents and pictures are copied anywhere but this PC, and notices when OneDrive has stopped copying them
+- A search box above every long list: services, scheduled tasks, start-up apps, drivers, Windows apps, running programs, History and more
+- Fixed: a tick in Installed programs was forgotten when you searched for something else, and a tab opened while its page was still loading stayed empty
 - Everything new is in Spanish too
 
 **Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit. If you have 1.1.0 or newer, the Update button at the bottom left installs this one.

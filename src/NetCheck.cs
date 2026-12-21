@@ -61,7 +61,7 @@ namespace PCTuner
 
         // The Wi-Fi signal in percent (−50 dBm and better = 100, −100 dBm = 0), without the network's name or address:
         // Windows ties those to the location permission.
-        static int? Signal(string id)
+        internal static int? Signal(string id)
         {
             IntPtr h; uint v;
             if (WlanOpenHandle(2, IntPtr.Zero, out v, out h) != 0) return null;
@@ -80,13 +80,24 @@ namespace PCTuner
         static readonly Regex VpnName = new Regex(@"\bvpn\b|wireguard|wintun|tap-windows|openvpn|nordlynx|tailscale|zerotier|anyconnect|fortinet|globalprotect|warp|expressvpn|surfshark|proton|mullvad", RegexOptions.IgnoreCase);
 
         // The adapter Windows sends internet traffic through (a VPN's, when one carries everything).
-        static NetworkInterface Way()
+        internal static NetworkInterface Way()
         {
             int ix;
             if (GetBestInterface(BitConverter.ToUInt32(IPAddress.Parse("1.1.1.1").GetAddressBytes(), 0), out ix) != 0) return null;
             foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
                 try { if (n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback && n.GetIPProperties().GetIPv4Properties().Index == ix) return n; } catch { }
             return null;
+        }
+
+        internal static bool IsVpn(NetworkInterface n)
+        {
+            return n.NetworkInterfaceType == NetworkInterfaceType.Ppp || n.NetworkInterfaceType == NetworkInterfaceType.Tunnel || VpnName.IsMatch(n.Name + " " + n.Description);
+        }
+
+        internal static string GatewayOf(NetworkInterface n)
+        {
+            var gw = n.GetIPProperties().GatewayAddresses.Select(g => g.Address).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !a.Equals(IPAddress.Any));
+            return gw == null ? null : gw.ToString();
         }
 
         static PingStat Ping(string address, CancellationToken ct)
@@ -125,10 +136,9 @@ namespace PCTuner
             if (n == null) return i;
             i.Up = true; i.Adapter = n.Name; i.Bps = n.Speed;
             i.Wifi = n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211;
-            i.Vpn = n.NetworkInterfaceType == NetworkInterfaceType.Ppp || n.NetworkInterfaceType == NetworkInterfaceType.Tunnel || VpnName.IsMatch(n.Name + " " + n.Description);
+            i.Vpn = IsVpn(n);
             var ip = n.GetIPProperties();
-            var gw = ip.GatewayAddresses.Select(g => g.Address).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !a.Equals(IPAddress.Any));
-            i.Gateway = gw == null ? null : gw.ToString();
+            i.Gateway = GatewayOf(n);
             var dns = ip.DnsAddresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork) ?? ip.DnsAddresses.FirstOrDefault();
             i.DnsServer = dns == null ? null : dns.ToString();
             if (i.Wifi) i.Signal = Signal(n.Id);
@@ -235,7 +245,14 @@ namespace PCTuner
         readonly NetInput given;
         readonly CancellationTokenSource stop = new CancellationTokenSource();
 
-        public static void Open(IWin32Window owner) { using (var d = new NetCheckDialog()) d.ShowDialog(owner); }
+        bool thenWatch;
+
+        public static void Open(IWin32Window owner)
+        {
+            bool watch;
+            using (var d = new NetCheckDialog()) { d.ShowDialog(owner); watch = d.thenWatch; }
+            if (watch) NetWatchDialog.Open(owner);
+        }
 
         internal NetCheckDialog(NetInput sample) : this() { given = sample; }   // the screenshot test's made-up connection
 
@@ -278,6 +295,7 @@ namespace PCTuner
             var close = Ui.Btn("Close", (s, e) => Close());
             again = Ui.Btn("Check again", async (s, e) => await Check(), true);
             bar.Controls.Add(close); bar.Controls.Add(again);
+            bar.Controls.Add(Ui.Btn("Watch for drops", (s, e) => { thenWatch = true; Close(); }));
             Controls.Add(bar);
             CancelButton = close;
             Load += async (s, e) => await Check();

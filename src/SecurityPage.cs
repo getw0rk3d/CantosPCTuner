@@ -63,6 +63,7 @@ namespace PCTuner
             Act(bar1, "Open in browser", OpenExt, true, "Opening…");
             Act(bar1, "Refresh", LoadExts, false, "Reading browser extensions…");
             gExt = Ui.Grid();
+            Ui.Filter(bar1, gExt);
             gExt.MultiSelect = false;
             var d1 = Ui.Col(gExt, "", 4);
             d1.AutoSizeMode = DataGridViewAutoSizeColumnMode.None; d1.Width = Ui.S(34); d1.SortMode = DataGridViewColumnSortMode.NotSortable;
@@ -96,6 +97,7 @@ namespace PCTuner
                 Util.ShowInExplorer(u.Path);
             }));
             gUse = Ui.Grid();
+            Ui.Filter(bar2, gUse);
             gUse.MultiSelect = false;
             Ui.Col(gUse, "App", 30);
             Ui.Tr(Ui.Col(gUse, "Used", 13));

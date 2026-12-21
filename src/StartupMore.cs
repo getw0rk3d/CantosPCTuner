@@ -28,6 +28,7 @@ namespace PCTuner
             Act(bar, "Start with Windows", () => SetSvc("auto"), false, "Changing services…");
             Act(bar, "Refresh", LoadSvc, false, "Reading services…");
             gSvc = Ui.Grid();
+            Ui.Filter(bar, gSvc);
             Ui.Tr(Ui.Col(gSvc, "Status", L.Es ? 13 : 9));
             Ui.Tip(Ui.Tr(Ui.Col(gSvc, "Starts", L.Es ? 21 : 14)), "With Windows: starts at every boot. When needed: only when a program asks for it. Off: never.");
             Ui.Col(gSvc, "Name", L.Es ? 23 : 26);
@@ -111,6 +112,7 @@ namespace PCTuner
             Act(bar, "Turn on", () => SetTask(true), false, "Changing tasks…");
             Act(bar, "Refresh", LoadTasks, false, "Reading scheduled tasks…");
             gTask = Ui.Grid();
+            Ui.Filter(bar, gTask);
             Ui.Tr(Ui.Col(gTask, "Status", 8));
             Ui.Col(gTask, "Name", 26);
             Ui.Col(gTask, "Runs", 16);   // already in the right language
@@ -185,6 +187,7 @@ namespace PCTuner
             Act(bar, "Remove left-behind entries", RemoveMenu, false, "Removing…");
             Act(bar, "Refresh", LoadMenu, false, "Reading the right-click menu…");
             gMenu = Ui.Grid();
+            Ui.Filter(bar, gMenu);
             Ui.Tr(Ui.Col(gMenu, "Status", 11));
             Ui.Col(gMenu, "Entry", 24);
             Ui.Tip(Ui.Col(gMenu, "Shows on", 20), "Where the entry appears when you right-click: files, folders, the desktop or a drive.");

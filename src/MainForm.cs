@@ -99,7 +99,12 @@ namespace PCTuner
                 WeeklyNeeds();
                 if (Settings.CheckUpdates) await CheckUpdate(false);
             };
-            FormClosing += (s, e) => SaveWindow();
+            FormClosing += (s, e) =>
+            {
+                if (e.CloseReason == CloseReason.UserClosing && NetWatchDialog.Running && !Program.Testing &&
+                    MessageBox.Show(this, L.T("The internet watch is still running. Close everything?\n\nIts list is lost unless you save it first."), Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) { e.Cancel = true; return; }
+                SaveWindow();
+            };
         }
 
         public void ShowWelcome()
@@ -130,7 +135,7 @@ namespace PCTuner
         // Opens a new copy and closes this one (Settings → Look).
         public void Restart()
         {
-            if (pages.Values.Any(p => p.Busy)) { MessageBox.Show(this, L.T("Wait until the current task finishes, then restart."), "Cantos PC Tuner"); return; }
+            if (pages.Values.Any(p => p.Busy) || NetWatchDialog.Running) { MessageBox.Show(this, L.T("Wait until the current task finishes, then restart."), "Cantos PC Tuner"); return; }
             SaveWindow();
             try { Process.Start(new ProcessStartInfo(Application.ExecutablePath, Util.IsAdmin ? "" : "--no-elevate") { UseShellExecute = true }); }
             catch (Exception ex) { MessageBox.Show(this, L.F("Couldn't restart: {0}", ex.Message), "Cantos PC Tuner"); return; }
@@ -204,7 +209,7 @@ namespace PCTuner
         async Task DoUpdate()
         {
             if (latest == null) return;
-            if (pages.Values.Any(p => p.Busy)) { MessageBox.Show(this, L.T("Wait until the current task finishes, then update."), "Cantos PC Tuner"); return; }
+            if (pages.Values.Any(p => p.Busy) || NetWatchDialog.Running) { MessageBox.Show(this, L.T("Wait until the current task finishes, then update."), "Cantos PC Tuner"); return; }
             string notes = (latest.Notes ?? "").Trim();
             if (notes.Length > 900) notes = notes.Substring(0, 900) + "…";
             if (MessageBox.Show(this, L.F("Update Cantos PC Tuner from {0} to {1}?\n\n{2}\n\nIt downloads from GitHub, replaces this copy ({3}) and opens again.", Updater.CurrentText, latest.Tag, notes, Application.ExecutablePath),
@@ -248,6 +253,7 @@ namespace PCTuner
             // Windows of their own, opened from Repair.
             if (f.Page == "dialog:changes") { var c = ChangesDialog.Open(this); if (c != null) Open(c); return; }
             if (f.Page == "dialog:sleep") { Go("repair"); SleepDialog.Open(this); return; }
+            if (f.Page == "dialog:backup") { Go("repair"); BackupDialog.Open(this); return; }
             if (f.Page == "dialog:crashes") { Go("repair"); CrashesDialog.Open(this, f.Item); return; }
             Go(f.Page.Contains(":") ? f.Page : f.Page + ":0", f.Item);
         }

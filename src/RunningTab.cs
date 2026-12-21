@@ -36,6 +36,7 @@ namespace PCTuner
             bar.Controls.Add(runLive);
 
             gRun = Ui.Grid();
+            Ui.Filter(bar, gRun, skip: 6).Margin = new Padding(Ui.S(14), Ui.S(5), 0, Ui.S(6));
             Ui.Col(gRun, "Name", 24);
             var cpu = Ui.Tip(Ui.Col(gRun, "Processor", 9, "0.0'%'"), "Share of all processor cores over the last 2 seconds, like Task Manager's CPU column.");
             cpu.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
