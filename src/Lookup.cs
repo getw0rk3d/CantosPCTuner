@@ -148,6 +148,12 @@ namespace PCTuner
             if (name != null || !string.IsNullOrEmpty(it.Path)) m.Items.Add(new ToolStripSeparator());
             if (name != null) Add(m, L.T("Copy name"), () => Copy(name), false);
             if (!string.IsNullOrEmpty(it.Path)) Add(m, L.T("Copy path"), () => Copy(it.Path), false);
+            var list = owner as DataGridView;
+            if (list != null)
+            {
+                m.Items.Add(new ToolStripSeparator());
+                Add(m, L.T("Save this list…"), () => SaveList.Ask(list), false);
+            }
             return m;
         }
 

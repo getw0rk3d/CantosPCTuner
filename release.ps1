@@ -41,10 +41,11 @@ $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 
 if (-not $Notes) {
     $Notes = @"
 **What's new in $ver**
-- New on the Repair page, "Watch my internet": leave it running for up to 3 hours and it writes down every drop: when, how long, and whether it was this PC, the Wi-Fi, the router or your provider. Save the list to show your provider
-- New "Backup check" (on the Overview too): tells you whether your documents and pictures are copied anywhere but this PC, and notices when OneDrive has stopped copying them
-- A search box above every long list: services, scheduled tasks, start-up apps, drivers, Windows apps, running programs, History and more
-- Fixed: a tick in Installed programs was forgotten when you searched for something else, and a tab opened while its page was still loading stayed empty
+- New "Live graphs" (on Running now, This PC and Gaming): processor, memory, graphics card and its temperature, the busiest drive and the internet, every second. Leave it open while you play, then see the highest values
+- New on the Security page, "Quick virus scan": starts Microsoft Defender's own quick scan and shows what it found and what happened to it. The check-up also says when the last scan ran
+- Three new switches in Windows tidy-up: show file extensions, taskbar icons on the left (Windows 11), and don't send updates to other PCs
+- Save any list: right-click it, or press Ctrl+S in it. The file opens in Excel, LibreOffice or Google Sheets
+- Fixed: greyed-out buttons couldn't be read on the dark theme
 - Everything new is in Spanish too
 
 **Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit. If you have 1.1.0 or newer, the Update button at the bottom left installs this one.

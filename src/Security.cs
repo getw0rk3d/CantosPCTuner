@@ -21,6 +21,7 @@ namespace PCTuner
             var f = new List<Finding>();
             Add(f, () => WindowsSupportNow());
             if (antivirus) foreach (var x in Antivirus("Antivirus")) f.Add(x);
+            if (antivirus) Add(f, () => Defender.LastScan(Defender.Read(false), DateTime.Now));
             Add(f, Firewall);
             Add(f, SmartScreen);
             Add(f, Uac);

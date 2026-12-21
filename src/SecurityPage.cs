@@ -25,6 +25,7 @@ namespace PCTuner
             var p0 = new Panel { BackColor = Theme.Bg };
             var bar0 = Ui.Toolbar();
             Act(bar0, "Check again", LoadChecks, true, "Checking security…");
+            bar0.Controls.Add(Ui.Btn("Quick virus scan", (s, e) => OpenScan()));
             bar0.Controls.Add(Ui.Btn("Open Windows Security", (s, e) => Util.Open("windowsdefender:")));
             gChk = Ui.Grid();
             gChk.MultiSelect = false;
@@ -152,9 +153,16 @@ namespace PCTuner
                                : L.F("{0} checked: {1} to look at (top of the list).", Util.Plural(checks.Count, "thing", "things"), bad));
         }
 
+        void OpenScan()
+        {
+            DefenderDialog.Open(this);
+            if (!Busy) { var t = Run("Checking security…", LoadChecks); }   // the "last virus scan" line
+        }
+
         void Do(Finding f)
         {
-            if (f.Fix != null && f.Fix.StartsWith("sec:")) Security.OpenFix(f.Fix.Substring(4));
+            if (f.Fix == "sec:scan") OpenScan();
+            else if (f.Fix != null && f.Fix.StartsWith("sec:")) Security.OpenFix(f.Fix.Substring(4));
             else if (f.Fix != null && f.Fix.StartsWith("url:")) Util.Open(f.Fix.Substring(4));
             else if (f.Page != null) Main.Open(f);
         }

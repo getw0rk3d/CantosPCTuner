@@ -156,6 +156,7 @@ namespace PCTuner
             var p0 = new Panel { BackColor = Theme.Bg };
             var bar = Ui.Toolbar();
             Act(bar, "Check again", Check, true, "Checking…");
+            bar.Controls.Add(Ui.Btn("Live graphs", (s, e) => LiveDialog.Open()));
             bar.Controls.Add(Ui.Btn("Graphics settings", (s, e) => Util.Open("ms-settings:display-advancedgraphics")));
             bar.Controls.Add(Ui.Btn("Game Mode settings", (s, e) => Util.Open("ms-settings:gaming-gamemode")));
             summary = new Label { UseMnemonic = false, Font = Theme.Bold, ForeColor = Theme.Text, Dock = DockStyle.Top, AutoSize = false, Height = Ui.S(30), TextAlign = ContentAlignment.MiddleLeft };

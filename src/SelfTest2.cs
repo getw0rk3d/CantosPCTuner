@@ -22,6 +22,126 @@ namespace PCTuner
             WatchChecks();
             BackupChecks();
             FilterChecks();
+            LiveChecks();
+            DefenderChecks();
+            SwitchChecks();
+            SaveListChecks();
+        }
+
+        // 72. Live graphs: the arithmetic on made-up numbers, the rows on made-up PCs, then two real looks (reading only).
+        static void LiveChecks()
+        {
+            const string A = "luid_0x00000000_0x0000FAF3", B = "luid_0x00000000_0x0001260A";
+            var eng = new Dictionary<string, double>
+            {
+                { "pid_10_" + A + "_phys_0_eng_0_engtype_3D", 30 }, { "pid_22_" + A + "_phys_0_eng_0_engtype_3D", 25 },
+                { "pid_10_" + A + "_phys_0_eng_4_engtype_Copy", 40 }, { "pid_10_" + B + "_phys_0_eng_0_engtype_3D", 99 }
+            };
+            var over = new Dictionary<string, double> { { "pid_1_" + A + "_phys_0_eng_0_engtype_3D", 80 }, { "pid_2_" + A + "_phys_0_eng_0_engtype_3D", 60 } };
+            Check("live graphs: a graphics card's use is its busiest engine, all programs together", LiveMeter.GpuUse(eng, A) == 55 && LiveMeter.GpuUse(eng, B) == 99 && LiveMeter.GpuUse(over, A) == 100 && LiveMeter.GpuUse(eng, "luid_0x1") == 0);
+            var idle = new Dictionary<string, double> { { "0 E:", 100 }, { "1 C: D:", 40 }, { "_Total", 10 } };
+            var quiet = new Dictionary<string, double> { { "0 E:", 100 }, { "1 C:", 100 }, { "2", 100 } };
+            Check("live graphs: the busiest drive, C: when all are idle", LiveMeter.Letters(LiveMeter.Busiest(idle)) == "C: D:" && LiveMeter.Letters(LiveMeter.Busiest(quiet)) == "C:" && LiveMeter.Letters("2").EndsWith("2") && LiveMeter.Busiest(new Dictionary<string, double>()) == null);
+            string nice = string.Join(" ", new[] { 0, 1.2e6, 3e6, 87e6, 940e6, 2.4e9 }.Select(v => (LiveRow.Nice(v, 1e6) / 1e6).ToString("0")));
+            string speeds = string.Join(" | ", new[] { 0, 5e4, 1.26e6, 12.34e6, 940e6, 2.36e9 }.Select(LiveDialog.Speed)).Replace(",", ".");
+            Check("live graphs: scale " + nice + "; speeds " + speeds, nice == "1 2 5 100 1000 5000" && speeds == "0 Mbps | 0.1 Mbps | 1.3 Mbps | 12 Mbps | 940 Mbps | 2.4 Gbps");
+            Func<string, bool, int, string> rows = (card, warm, load) =>
+            {
+                var l = new List<LiveNow>(); var at = DateTime.Now.AddSeconds(-20);
+                for (int i = 0; i < 20; i++)
+                    l.Add(new LiveNow { At = at.AddSeconds(i), Cpu = i == 0 ? (double?)null : load, Mem = 50, MemUsed = 8L << 30, MemTotal = 16L << 30, Gpu = card == null ? (double?)null : 70, Temp = warm ? (double?)(60 + i) : null, Disk = 5, Drive = "C:", Down = 1e6, Up = 1e5 });
+                using (var d = new LiveDialog(l, card)) return string.Join(",", d.Visibles.Select(r => r.Head)) + "|" + d.Visibles.First().Value + "|" + (d.Visibles.First().ValueColor == Theme.Warn) + "|" + string.Join(";", d.Visibles.Where(r => r.Head == L.T("Graphics card temperature")).Select(r => r.Value + " " + r.Detail));
+            };
+            string full = rows("Zqxw 9000", true, 95), cool = rows("Zqxw 9000", false, 20), none = rows(null, false, 20);
+            Check("live graphs: rows only for what the PC has, a warning colour when it's full", full.Split('|')[0].Split(',').Length == 6 && full.Contains("|95%|True|79 °C ") && full.EndsWith("79 °C") && cool.Split('|')[0].Split(',').Length == 5 && cool.Contains("|20%|False|") && none.Split('|')[0].Split(',').Length == 4);
+            using (var m = new LiveMeter())
+            {
+                var one = m.Read(); System.Threading.Thread.Sleep(1000);
+                var sw = System.Diagnostics.Stopwatch.StartNew(); var two = m.Read(); long ms = sw.ElapsedMilliseconds;
+                bool ok = !one.Cpu.HasValue && two.Cpu >= 0 && two.Cpu <= 100 && two.Mem > 0 && two.Mem < 100 && two.MemTotal > two.MemUsed && (!two.Disk.HasValue || two.Drive != null) && (!two.Gpu.HasValue || m.Gpu != null && two.Gpu >= 0 && two.Gpu <= 100) && (!two.Temp.HasValue || two.Temp > 0 && two.Temp < 130) && ms < 3000;
+                Check("live graphs, real, " + ms + " ms: processor " + LiveDialog.Percent(two.Cpu ?? -1) + ", memory " + LiveDialog.Percent(two.Mem ?? -1) + ", graphics " + (m.Gpu == null ? "none" : (two.Gpu.HasValue ? LiveDialog.Percent(two.Gpu.Value) : "not known") + " " + (two.Temp.HasValue ? LiveDialog.Degrees(two.Temp.Value) : "no temperature")) +
+                      ", drive " + (two.Drive ?? "none") + ", internet " + (two.Down.HasValue ? "measured" : "none"), ok);
+            }
+        }
+
+        // 73. Quick virus scan: what it says, on made-up answers from Defender. A real scan is never started here.
+        static void DefenderChecks()
+        {
+            string newest = Defender.Newest(new[] { @"C:\P\4.18.26100.4-0", @"C:\P\4.18.26110.10-0", @"C:\P\4.18.26110.9-0", @"C:\P\CurrentVersion", @"C:\P\Temp" });
+            Check("Defender: the newest copy, by number", newest == @"C:\P\4.18.26110.10-0" && Defender.Newest(new[] { @"C:\P\Temp" }) == null);
+            Check("Defender: where a find was", Defender.Place(new[] { @"containerfile:_C:\D\a.zip", @"file:_C:\D\a.zip->x.exe" }) == @"C:\D\a.zip->x.exe" && Defender.Place(new[] { @"file:_C:\a.exe", @"file:_C:\b.exe" }) == L.F("{0} and more", @"C:\a.exe") && Defender.Place(null) == "" && Defender.Place(new[] { "regkey:_HKCU\\x" }) == "HKCU\\x");
+            Sev s; var now = new DateTime(2026, 12, 21, 12, 0, 0);
+            Func<int, ThreatFound> found = st => new ThreatFound { When = now, Name = "Zqxw/Test", Where = @"C:\a.exe", Status = st };
+            var tests = new List<string>();
+            foreach (var t in new[] { Tuple.Create(0, new int[0]), Tuple.Create(0, new[] { 3, 4 }), Tuple.Create(2, new[] { 3, 103 }), Tuple.Create(0, new[] { 1 }), Tuple.Create(2, new int[0]), Tuple.Create(-1, new int[0]), Tuple.Create(2, new[] { 3 }) })
+            { string say = Defender.Verdict(t.Item1, t.Item2.Select(found).ToList(), out s); tests.Add(s.ToString()); }
+            Check("Defender: what a scan comes down to: " + string.Join(" ", tests), string.Join(" ", tests) == "Good Good Bad Bad Warn Warn Warn");
+            Func<int?, int?, bool, string> line = (quick, full, on) =>
+            {
+                var f = Defender.LastScan(new DefenderState { Known = true, On = on, Quick = quick.HasValue ? (DateTime?)now.AddDays(-quick.Value) : null, Full = full.HasValue ? (DateTime?)now.AddDays(-full.Value) : null }, now);
+                return f == null ? "none" : f.Sev + ":" + f.Title + ":" + f.Fix;
+            };
+            Check("Defender: the check-up's line", line(3, null, true) == "Good:" + L.F("Last virus scan: {0}", L.F("{0} days ago", 3)) + ":sec:scan" && line(90, 1, true).StartsWith("Good:" + L.F("Last virus scan: {0}", L.T("yesterday"))) && line(45, null, true).StartsWith("Info:")
+                  && line(null, null, true).StartsWith("Info:") && line(1, null, false) == "none" && Defender.LastScan(new DefenderState(), now) == null);
+            var ready = new List<Sev>();
+            var here = new DefenderState { Known = true, On = true };
+            DefenderDialog.Ready(here, true, true, out s); ready.Add(s); DefenderDialog.Ready(here, false, true, out s); ready.Add(s); DefenderDialog.Ready(here, true, false, out s); ready.Add(s);
+            string other = DefenderDialog.Ready(new DefenderState { Known = true, Other = "Zqxw Shield" }, true, true, out s); ready.Add(s);
+            Check("Defender: when a scan can start", ready.SequenceEqual(new[] { Sev.Good, Sev.Info, Sev.Warn, Sev.Warn }) && other.Contains("Zqxw Shield"));
+            var sw = System.Diagnostics.Stopwatch.StartNew(); var real = Defender.Read(true);
+            Check("Defender, real, " + sw.ElapsedMilliseconds + " ms: " + (!real.Known ? "not on this PC" : (real.On ? "on" : "off") + ", last scan " + (Defender.Latest(real).HasValue ? "known" : "never") + ", " + real.Found.Count + " finds listed"), sw.ElapsedMilliseconds < 20000 && (!real.Known || Defender.Exe() != null));
+        }
+
+        // 74. The switches new in 2.2: the values Windows documents, each on the test key: on, and back to exactly what was there.
+        static void SwitchChecks()
+        {
+            var bad = new List<string>(); int n = 0;
+            foreach (var want in new[] { Tuple.Create("file-ext", "HideFileExt", 0, (object)1), Tuple.Create("taskbar-left", "TaskbarAl", 0, (object)null), Tuple.Create("no-sharing", "DODownloadMode", 0, (object)null) })
+            {
+                var t = Tweaks.Get(want.Item1);
+                if (t == null) { if (want.Item1 != "taskbar-left" || Environment.OSVersion.Version.Build >= 22000) bad.Add(want.Item1 + " missing"); continue; }
+                var r = t.Regs.Single();
+                if (r.Name != want.Item2 || !want.Item3.Equals(r.On) || !Equals(want.Item4, r.Off) || t.Recommended || t.Admin != (r.Hive == RegistryHive.LocalMachine)) bad.Add(want.Item1 + " values");
+                foreach (object before in new object[] { null, 1 })
+                {
+                    var copy = new Tweak { Id = "selftest", Group = "Test", Name = "Zqxw " + t.Id, Desc = "" };
+                    copy.Regs.Add(new RegSet(RegistryHive.CurrentUser, Key + @"\Switches", r.Name, r.On, r.Off));
+                    if (before != null) Put(Key + @"\Switches", r.Name, before);
+                    bool off = copy.IsOn() == false; string e1 = Tweaks.Set(copy, true, "Self-test"); bool on = copy.IsOn() == true;
+                    string e2 = History.Undo(History.Load().First());
+                    if (!off || e1 != null || !on || e2 != null || !Equals(Get(Key + @"\Switches", r.Name), before)) bad.Add(want.Item1 + " from " + (before ?? "nothing"));
+                    n++;
+                }
+            }
+            Check("new switches: on and back, " + n + " times" + (bad.Count > 0 ? ": " + string.Join(", ", bad) : ""), bad.Count == 0 && n >= 4);
+        }
+
+        // 75. Save this list: what's shown, in its order, readable by a spreadsheet in both number styles; a name can't become a formula.
+        static void SaveListChecks()
+        {
+            using (var f = new System.Windows.Forms.Form { Text = "Zqxw: list" })
+            using (var g = Ui.Grid())
+            {
+                f.Controls.Add(g);
+                Ui.CheckCol(g); Ui.Col(g, "", 4); Ui.Col(g, "Zqxw name", 40); Ui.Col(g, "Zqxw size", 10); Ui.Col(g, "Zqxw speed", 10); Ui.Col(g, "Zqxw day", 10, "d"); Ui.Tr(Ui.Col(g, "Zqxw state", 10)); Ui.Col(g, "Zqxw hidden", 5).Visible = false;
+                Action<bool, System.Drawing.Color, string, long, double, DateTime, string> add = (tick, color, name, size, rate, day, state) =>
+                { int i = g.Rows.Add(tick, "●", name, new Sz(size), new Rate(rate), day, state, "secret"); g.Rows[i].Cells[1].Style.ForeColor = color; };
+                add(true, Theme.Good, "Plain", 1572864, 2097152, new DateTime(2026, 12, 21), "On");
+                add(false, Theme.Bad, "=HYPERLINK(\"x\")", -1, 0, new DateTime(2026, 12, 21, 18, 5, 0), "Off");
+                add(false, Theme.Warn, "Semi; comma, end", 1073741824, 524288, new DateTime(2026, 1, 2), "On");
+                add(false, Theme.Info, "Left out", 1, 1, DateTime.Now, "On");
+                g.Rows[3].Visible = false;
+                string us = SaveList.Text(g, new System.Globalization.CultureInfo("en-US", false)), es = SaveList.Text(g, new System.Globalization.CultureInfo("es-ES", false));
+                Func<string, string[]> lines = s => s.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
+                string yes = L.T("Yes"), no = L.T("No"), on = L.T("On"), off = L.T("Off");
+                var a = lines(us); var b = lines(es);
+                Check("save a list: " + a.Length + " lines, " + a[0], a.Length == 4 && a[0] == L.T("Ticked") + "," + L.T("Status") + ",Zqxw name,Zqxw size (MB),Zqxw speed (MB/s),Zqxw day,Zqxw state"
+                      && a[1] == yes + "," + L.T("All good") + ",Plain,1.5,2,2026-12-21," + on && a[2] == no + "," + L.T("Needs fixing") + ",\"'=HYPERLINK(\"\"x\"\")\",,0,2026-12-21 18:05," + off
+                      && a[3] == no + "," + L.T("Should be looked at") + ",\"Semi; comma, end\",1024,0.5,2026-01-02," + on);
+                Check("save a list: a Spanish PC's spreadsheet splits at ; and writes 1,5", b.Length == 4 && b[1] == yes + ";" + L.T("All good") + ";Plain;1,5;2;2026-12-21;" + on && b[3].Contains(";\"Semi; comma, end\";1024;0,5;"));
+                string q = string.Join("|", new[] { "-5", "+3,2%", "-rm x", "@SUM(1)", "=1", "-", "", "a\nb", "--tray" }.Select(x => SaveList.Quote(x, ",")));
+                Check("save a list: text never turns into a formula", q == "-5|\"+3,2%\"|'-rm x|'@SUM(1)|'=1|-||\"a\nb\"|'--tray" && SaveList.Name(g) == "Zqxw list");
+            }
         }
 
         // 69. Watch my internet: drops, slow spells and who's to blame, on made-up seconds; then a few real ones.

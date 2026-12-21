@@ -143,6 +143,7 @@ namespace PCTuner
             if (f.Page != null) Lookup.Add(m, L.T("Open ›"), () => Main.Open(f), f.Fix == null);
             if (Ignored.Can(f)) Lookup.Add(m, L.T(Ignored.Is(f) ? "Stop ignoring" : "Ignore this"), ToggleIgnore, false);
             Lookup.Add(m, L.T("Copy text"), () => Lookup.Copy(L.T(f.Title) + ". " + L.T(f.Detail)), false);
+            Lookup.Add(m, L.T("Save this list…"), () => SaveList.Ask(grid), false);
             return m;
         }
 

@@ -141,6 +141,10 @@ namespace PCTuner
         // The details panel beside lists (DetailsPane). On unless switched off.
         public static bool Details { get { return Bool("details", true); } set { SetBool("details", value); } }
 
+        // The Live graphs window: how many seconds the graphs show, and whether it stays on top.
+        public static int LiveSpan { get { int v; return int.TryParse(Get("liveSpan"), out v) ? v : 60; } set { SetInt("liveSpan", value); } }
+        public static bool LiveTop { get { return Bool("liveTop", false); } set { SetBool("liveTop", value); } }
+
         // Right-click → Search online: "google", "bing" or "duckduckgo" (Lookup.Engines).
         public static string SearchEngine
         {

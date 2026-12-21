@@ -10,12 +10,13 @@ namespace PCTuner
     class WhatsNewDialog : Form
     {
         // Rewritten for each version: { title, text }.
-        internal const string For = "2.1";
+        internal const string For = "2.2";
         internal static readonly string[][] Items =
         {
-            new[] { "Watch my internet", "On the Repair page: runs for up to 3 hours and writes down every time your internet drops, for how long, and whether it was this PC, the Wi-Fi, the router or your provider." },
-            new[] { "Backup check", "On the Repair page and the Overview: tells you whether your documents and pictures are copied anywhere but this PC, and what to turn on if they aren't." },
-            new[] { "Search in long lists", "Services, scheduled tasks, start-up apps, drivers, Windows apps, running programs, History and more have a search box above the list. Esc clears it." }
+            new[] { "Live graphs", "On Running now, This PC and Gaming: processor, memory, graphics card and its temperature, the busiest drive and the internet, every second. Leave it open while you play, then see the highest values." },
+            new[] { "Quick virus scan", "On the Security page: starts Microsoft Defender's quick scan and shows what it found and what happened to it." },
+            new[] { "Three new switches", "In Windows tidy-up: show file extensions, taskbar icons on the left, and don't send updates to other PCs. History can undo each one." },
+            new[] { "Save any list", "Right-click a list and choose Save this list, or press Ctrl+S in it. The file opens in Excel, LibreOffice or Google Sheets." }
         };
 
         // True when this version's notes haven't been shown on this PC yet (never on a first run: the welcome note covers that).

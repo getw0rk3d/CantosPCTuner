@@ -195,6 +195,8 @@ namespace PCTuner
         {
             var b = Ui.Btn(text, (s, e) => { try { act(); } catch (Exception ex) { Util.Log("Details: " + ex.Message); } }, primary);
             b.AutoSize = false; b.Width = TextWidth; b.Margin = new Padding(0, 0, 0, Ui.S(6));
+            // A long text (Spanish) takes a second line: the button grows with it.
+            b.Height = Math.Max(b.MinimumSize.Height, TextRenderer.MeasureText(b.Text, b.Font, new Size(TextWidth - b.Padding.Horizontal - Ui.S(6), 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + Ui.S(14));
             bar.Controls.Add(b);
         }
     }

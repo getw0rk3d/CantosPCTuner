@@ -179,6 +179,20 @@ namespace PCTuner
             foreach (var g in l.Where(t => t.Group == G)) g.Gaming = true;
 
             int build = Environment.OSVersion.Version.Build;
+            bool home = (Util.RegVal(M, RegistryView.Registry64, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "EditionID") as string ?? "").StartsWith("Core", StringComparison.OrdinalIgnoreCase);
+            string pro = home ? " " + L.T("Microsoft only documents this setting for Windows Pro and up.") : "";
+            // Delivery Optimization's "HTTP only": updates still download from Microsoft, nothing is sent to other PCs.
+            var share = T("no-sharing", S, "Don't send updates to other PCs", L.T("Windows can pass the updates it downloaded on to other PCs on your network, or on the internet if you allowed that. This stops it, so your upload stays free. Updates still download normally. Settings may say it's managed by your organization; that's normal.") + pro, false,
+                R(M, @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", 0, null));
+            share.After = "restart";
+            l.Add(share);
+            var ext = T("file-ext", "Look", "Show file extensions", "Names show what kind of file it is: photo.jpg, invoice.pdf. A virus called invoice.pdf.exe can't pass for a document then.", false,
+                R(U, ADV, "HideFileExt", 0, 1));
+            ext.After = "explorer";
+            l.Add(ext);
+            if (build >= 22000)
+                l.Add(T("taskbar-left", "Look", "Taskbar icons on the left", "Start and the taskbar icons sit in the left corner, like in Windows 10, instead of in the middle.", false,
+                    R(U, ADV, "TaskbarAl", 0, null)));
             // Copilot was part of Windows until 24H2 made it an app: from then on Programs → Windows apps removes it, and
             // Microsoft says this policy no longer applies.
             if (build >= 19045 && build < 26100)
@@ -191,9 +205,8 @@ namespace PCTuner
             }
             if (build >= 26100)
             {
-                bool home = (Util.RegVal(M, RegistryView.Registry64, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "EditionID") as string ?? "").StartsWith("Core", StringComparison.OrdinalIgnoreCase);
                 var rc = T("recall", P, "Turn off Recall", L.T("Recall takes pictures of your screen so you can search them later. Only Copilot+ PCs have it; this keeps it off, and deletes the pictures it already took (Undo doesn't bring those back).") +
-                    (home ? " " + L.T("Microsoft only documents this setting for Windows Pro and up.") : ""), false,
+                    pro, false,
                     R(M, WAI, "AllowRecallEnablement", 0, null), R(M, WAI, "DisableAIDataAnalysis", 1, null));
                 rc.After = "restart";
                 l.Add(rc);

@@ -147,6 +147,13 @@ namespace PCTuner
             b.Margin = new Padding(0, 0, S(8), S(6));
             b.MinimumSize = new Size(0, S(34));
             if (click != null) b.Click += click;
+            // Windows writes a switched-off button's text almost black, which can't be read on the dark theme.
+            b.Paint += (s, e) =>
+            {
+                if (b.Enabled) return;
+                e.Graphics.Clear(Theme.Panel2);
+                TextRenderer.DrawText(e.Graphics, b.Text, b.Font, b.ClientRectangle, Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            };
             string tip;
             if (BtnTips.TryGetValue(text, out tip)) TipOn(b, tip);
             return b;
@@ -160,6 +167,9 @@ namespace PCTuner
             { "What changed?", "The programs, start-up apps, services and tasks that are new, removed or switched since about a week ago." },
             { "Ignore this", "For a finding you're fine with: it moves to the bottom and stops lowering your score. It comes back if it gets worse." },
             { "Stop ignoring", "Puts the finding back in the list and in your score." },
+            { "Live graphs", "Processor, memory, graphics card and its temperature, the busiest drive and the internet, every second, in a window you can keep beside a game." },
+            { "Quick virus scan", "Starts Microsoft Defender's own quick scan and shows what it found. A few minutes; you can keep using the PC." },
+            { "Start over", "Clears the graphs and the highest values." },
             { "Scan again", "Runs every check again. Scanning changes nothing." },
             { "Save report", "Writes a one-page report of this PC to keep, print or send to whoever helps you with it." },
             { "Analyze", "Measures how much each item would free. Nothing is deleted." },
@@ -387,6 +397,7 @@ namespace PCTuner
                 if (g.IsCurrentCellDirty && g.CurrentCell is DataGridViewCheckBoxCell) g.CommitEdit(DataGridViewDataErrorContexts.Commit);
             };
             g.DataError += (s, e) => { e.ThrowException = false; };
+            g.KeyDown += (s, e) => { if (e.Control && !e.Alt && !e.Shift && e.KeyCode == Keys.S) { e.SuppressKeyPress = true; SaveList.Ask(g); } };
             // The row under the mouse is highlighted (selected rows keep their own colour).
             int hover = -1;
             g.CellMouseEnter += (s, e) =>
