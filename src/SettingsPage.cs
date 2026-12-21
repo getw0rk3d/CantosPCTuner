@@ -146,6 +146,7 @@ namespace PCTuner
 
             var about = Section("About", L.F("Cantos PC Tuner {0}. Free and open source under the MIT license.", Updater.CurrentText));
             var links = Row(about);
+            links.Controls.Add(Ui.Btn("What's new", (s, e) => Main.ShowWhatsNew()));
             Link(links, "Website and source code", "https://github.com/" + Updater.Repo);
             Link(links, "Privacy", "https://github.com/" + Updater.Repo + "#privacy");
             Link(links, "Code signing policy", "https://github.com/" + Updater.Repo + "#code-signing-policy");

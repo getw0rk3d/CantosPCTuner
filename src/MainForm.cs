@@ -82,6 +82,7 @@ namespace PCTuner
             AddPage("security", "\uEA18", "Security", new SecurityPage());
             AddPage("disk", "", "Disk space", new DiskPage());
             AddPage("repair", "", "Repair", new RepairPage());
+            AddPage("gaming", "\uE7FC", "Gaming", new GamingPage());
             AddPage("thispc", "\uE7F4", "This PC", new ThisPcPage());
             AddPage("settings", "", "Settings", new SettingsPage());
             AddPage("history","", "History", new HistoryPage());
@@ -91,7 +92,10 @@ namespace PCTuner
             {
                 if (Program.Testing) return;
                 Updater.CleanupOld(); AutoClean.RefreshCopy();
-                if (!Settings.WelcomeShown) { Settings.WelcomeShown = true; ShowWelcome(); }
+                var purge = Task.Run(() => { try { Held.Purge(DateTime.Now); } catch (Exception ex) { Util.Log("Removed folders: " + ex.Message); } });   // what has waited its 30 days
+                bool firstRun = !Settings.WelcomeShown;
+                if (firstRun) { Settings.WelcomeShown = true; ShowWelcome(); }
+                if (WhatsNewDialog.Due(firstRun)) ShowWhatsNew();
                 WeeklyNeeds();
                 if (Settings.CheckUpdates) await CheckUpdate(false);
             };
@@ -106,6 +110,8 @@ namespace PCTuner
             if (simple != Settings.Simple) { Settings.Simple = simple; SimpleChanged(); Util.Log("Simple mode " + (simple ? "on" : "off") + " (welcome window)"); }
             if (settings) Go("settings");
         }
+
+        public void ShowWhatsNew() { using (var w = new WhatsNewDialog()) w.ShowDialog(this); }
 
         public Task CheckForUpdates() { return CheckUpdate(true); }
 
@@ -240,6 +246,7 @@ namespace PCTuner
         {
             if (f == null || f.Page == null) return;
             // Windows of their own, opened from Repair.
+            if (f.Page == "dialog:changes") { var c = ChangesDialog.Open(this); if (c != null) Open(c); return; }
             if (f.Page == "dialog:sleep") { Go("repair"); SleepDialog.Open(this); return; }
             if (f.Page == "dialog:crashes") { Go("repair"); CrashesDialog.Open(this, f.Item); return; }
             Go(f.Page.Contains(":") ? f.Page : f.Page + ":0", f.Item);

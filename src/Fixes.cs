@@ -122,7 +122,7 @@ namespace PCTuner
         // The tidy-up settings marked recommended that are still off. Admin-only ones are skipped without administrator.
         public static List<Tweak> TidyTodo()
         {
-            return Tweaks.All.Where(t => t.Recommended && !t.Hidden && (!t.Admin || Util.IsAdmin)).Where(t => { try { return t.IsOn() == false; } catch { return false; } }).ToList();
+            return Tweaks.All.Where(t => t.Recommended && !t.Hidden && !t.Gaming && (!t.Admin || Util.IsAdmin)).Where(t => { try { return t.IsOn() == false; } catch { return false; } }).ToList();
         }
 
         public static List<string> ApplyTidy(List<Tweak> todo, string area)
@@ -140,7 +140,7 @@ namespace PCTuner
         // Health score from the scan: 100, minus 15 for each problem, 6 for each warning, 1 for each note (at most 8).
         public static int Score(IEnumerable<Finding> findings)
         {
-            var l = findings.ToList();
+            var l = Ignored.Left(findings);   // what the person ignores doesn't count
             int s = 100 - 15 * l.Count(f => f.Sev == Sev.Bad) - 6 * l.Count(f => f.Sev == Sev.Warn) - Math.Min(8, l.Count(f => f.Sev == Sev.Info));
             return Math.Max(0, Math.Min(100, s));
         }

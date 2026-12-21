@@ -163,10 +163,10 @@ namespace PCTuner
             if (hags is int)
                 f.Add((int)hags == 2
                     ? new Finding(Sev.Good, "Gaming", "Hardware-accelerated GPU scheduling is on", "", null)
-                    : new Finding(Sev.Info, "Gaming", "Hardware-accelerated GPU scheduling is off", L.T("On modern graphics cards it can lower input lag. Needs a restart.") + (Util.IsAdmin ? "" : " " + L.T("Turning it on needs administrator.")), "tidy").WithFix(Util.IsAdmin ? "tweak:hags" : null, Util.IsAdmin ? "Turn on" : null).About(L.T("Hardware-accelerated GPU scheduling")));
+                    : new Finding(Sev.Info, "Gaming", "Hardware-accelerated GPU scheduling is off", L.T("On modern graphics cards it can lower input lag. Needs a restart.") + (Util.IsAdmin ? "" : " " + L.T("Turning it on needs administrator.")), "gaming").WithFix(Util.IsAdmin ? "tweak:hags" : null, Util.IsAdmin ? "Turn on" : null).About(L.T("Hardware-accelerated GPU scheduling is off")));
             object gm = Util.RegVal(RegistryHive.CurrentUser, RegistryView.Registry64, @"Software\Microsoft\GameBar", "AutoGameModeEnabled");
             if (gm is int && (int)gm == 0)
-                f.Add(new Finding(Sev.Info, "Gaming", "Game Mode is off", "With Game Mode on, games get priority and Windows holds back background work while you play.", "tidy").WithFix("tweak:gamemode", "Turn on").About(L.T("Game Mode on")));
+                f.Add(new Finding(Sev.Info, "Gaming", "Game Mode is off", "With Game Mode on, games get priority and Windows holds back background work while you play.", "gaming").WithFix("tweak:gamemode", "Turn on").About(L.T("Game Mode is off")));
 
             string hib = Path.Combine(Path.GetPathRoot(Util.W), "hiberfil.sys");
             try
@@ -390,7 +390,7 @@ namespace PCTuner
 
 static List<Finding> Tidy(ScanState s)
         {
-            var off = Tweaks.All.Where(t => t.Recommended && !t.Hidden).Where(t => { try { return t.IsOn() == false; } catch { return false; } }).ToList();
+            var off = Tweaks.All.Where(t => t.Recommended && !t.Hidden && !t.Gaming).Where(t => { try { return t.IsOn() == false; } catch { return false; } }).ToList();
             if (off.Count == 0) return new List<Finding> { new Finding(Sev.Good, "Windows", "Ads, tips and background extras are tidied up", "", "tidy") };
             var can = off.Where(t => !t.Admin || Util.IsAdmin).ToList();
             return new List<Finding> { new Finding(off.Count >= 4 ? Sev.Warn : Sev.Info, "Windows", L.F("{0} off", Util.Plural(off.Count, "recommended tidy-up is", "recommended tidy-ups are")),

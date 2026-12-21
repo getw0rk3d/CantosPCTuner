@@ -54,7 +54,7 @@ namespace PCTuner
 
         async Task Reload()
         {
-            var list = Tweaks.All.Where(t => !t.Hidden).ToList();
+            var list = Tweaks.All.Where(t => !t.Hidden && !t.Gaming).GroupBy(t => t.Group).SelectMany(g => g).ToList();   // each group together
             state = await Task.Run(() => list.ToDictionary(t => t, t => { try { return t.IsOn(); } catch { return (bool?)null; } }));
             Fill();
             ShowPending();

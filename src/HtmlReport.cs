@@ -59,8 +59,9 @@ namespace PCTuner
             sb.Append("</div>");
 
             sb.Append("<h2>" + Tx("Findings") + "</h2><table><tr><th></th><th>" + Tx("Area") + "</th><th>" + Tx("Finding") + "</th><th>" + Tx("Details") + "</th></tr>");
-            foreach (var f in findings.OrderByDescending(f => (int)f.Sev).ThenBy(f => f.Area))
-                sb.Append("<tr><td><span class=\"tag ").Append(SevClass(f.Sev)).Append("\">").Append(Tx(SevWord(f.Sev))).Append("</span></td><td>").Append(Tx(f.Area))
+            var counted = new HashSet<Finding>(Ignored.Left(findings));
+            foreach (var f in findings.OrderBy(f => !counted.Contains(f)).ThenByDescending(f => (int)f.Sev).ThenBy(f => f.Area))
+                sb.Append("<tr><td><span class=\"tag ").Append(counted.Contains(f) ? SevClass(f.Sev) : "").Append("\">").Append(Tx(counted.Contains(f) ? SevWord(f.Sev) : "Ignored")).Append("</span></td><td>").Append(Tx(f.Area))
                   .Append("</td><td>").Append(Tx(f.Title)).Append("</td><td>").Append(Tx(f.Detail)).Append("</td></tr>");
             sb.Append("</table>");
 

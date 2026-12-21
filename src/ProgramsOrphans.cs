@@ -9,7 +9,7 @@ using System.Windows.Forms;
 namespace PCTuner
 {
     // Programs → Leftover folders: folders programs that are gone left in Program Files, ProgramData and AppData.
-    // Nothing is ticked: each one is checked by the person and goes to the Recycle Bin.
+    // Nothing is ticked: each one is checked by the person, and is kept for 30 days after it's removed (Held).
     partial class ProgramsPage
     {
         DataGridView gOrph;
@@ -21,7 +21,8 @@ namespace PCTuner
             var p = new Panel { BackColor = Theme.Bg };
             var bar = Ui.Toolbar();
             Act(bar, "Find leftover folders", FindOrphans, true, "Looking for leftover folders…");
-            Act(bar, "Move ticked to Recycle Bin", RecycleOrphans, false, "Moving to the Recycle Bin…");
+            Act(bar, "Remove ticked folders", RemoveOrphans, false, "Removing the folders…");
+            bar.Controls.Add(Ui.Btn("Removed folders", (s, e) => HeldDialog.Open(this)));
             bar.Controls.Add(Ui.Btn("Open folder", (s, e) =>
             {
                 var o = Ui.Selected<OrphanFolder>(gOrph).FirstOrDefault();
@@ -37,7 +38,7 @@ namespace PCTuner
             Ui.Tip(Ui.Tr(Ui.Col(gOrph, "Why it's listed", 17)), "No program matches it: no installed program or Store app has that name, publisher or folder, and nothing points into it (start-up entries, shortcuts, scheduled tasks, services, running programs). Empty folder: nothing inside. Holds scripts or Name says nothing: listed so you know, but it can't be ticked.");
             Lookup.Attach(gOrph, r => { var o = r.Tag as OrphanFolder; return o == null ? null : new Lookup.Item { Name = Path.GetFileName(o.Path), Path = o.Path, Hint = L.T("folder") }; });
             gOrph.CellDoubleClick += (s, e) => { var o = e.RowIndex >= 0 ? gOrph.Rows[e.RowIndex].Tag as OrphanFolder : null; if (o != null && Directory.Exists(o.Path)) Util.ShowInExplorer(o.Path); };
-            var hint = Ui.Hint("Folders in Program Files, ProgramData and AppData that no installed program matches, nothing points into (start-up entries, shortcuts, scheduled tasks, services, running programs) and nothing has changed in 3 months, usually left by programs you removed. Nothing is ticked: open each one and tick only what you recognise. Folders that hold only scripts, or whose name doesn't say what they are, can't be ticked. Ticked folders go to the Recycle Bin, so you can put them back.");
+            var hint = Ui.Hint("Folders in Program Files, ProgramData and AppData that no installed program matches, nothing points into (start-up entries, shortcuts, scheduled tasks, services, running programs) and nothing has changed in 3 months, usually left by programs you removed. Nothing is ticked: open each one and tick only what you recognise. Folders that hold only scripts, or whose name doesn't say what they are, can't be ticked. Removed folders are kept for 30 days, so you can put them back.");
             Ui.Layout(p, gOrph, bar, hint);
             return p;
         }
@@ -75,28 +76,32 @@ namespace PCTuner
             }
         }
 
-        async Task RecycleOrphans()
+        async Task RemoveOrphans()
         {
             var sel = Ui.Checked<OrphanFolder>(gOrph, 0).Where(o => o.Caution == null).ToList();
-            if (sel.Count == 0) { SetStatus("Tick the folders to move first."); return; }
+            if (sel.Count == 0) { SetStatus("Tick the folders to remove first."); return; }
             long bytes = sel.Sum(o => o.Bytes);
-            if (!Ask(L.F("Move {0} ({1}) to the Recycle Bin?\n\n{2}\n\nIf a program stops working, restore the folder from the Recycle Bin.",
+            if (!Ask(L.F("Remove {0} ({1})?\n\n{2}\n\nThey're kept for 30 days. If a program stops working, select this change in History and press Undo.",
                 Util.Plural(sel.Count, "folder", "folders"), Util.Size(bytes), string.Join("\n", sel.Take(8).Select(o => o.Path)) + (sel.Count > 8 ? "\n…" : "")))) return;
             var failed = new List<OrphanFolder>();
             var moved = new List<OrphanFolder>();
+            var ids = new List<string>();
             await Task.Run(() =>
             {
                 foreach (var o in sel)
-                    if (Fs.ToRecycleBin(o.Path)) moved.Add(o); else failed.Add(o);
+                {
+                    string why, id = Held.Keep(o.Path, out why);
+                    if (id != null) { ids.Add(id); moved.Add(o); }
+                    else { failed.Add(o); Util.Log("Leftover folders: " + o.Path + " wasn't moved: " + why); }
+                }
             });
-            foreach (var o in moved) Util.Log("Leftover folders: moved to the Recycle Bin: " + o.Path);
             if (moved.Count > 0)
-                History.Add("Programs", L.F("Moved {0} to the Recycle Bin", Util.Plural(moved.Count, "leftover folder", "leftover folders")),
-                    string.Join("\n", moved.Select(o => o.Path)), "", "", L.T("Restore them from the Recycle Bin."));
+                History.Add("Programs", L.F("Removed {0}", Util.Plural(moved.Count, "leftover folder", "leftover folders")),
+                    string.Join("\n", moved.Select(o => o.Path)), "held", Held.Data(null, ids), "Undo puts them back where they were.");
             orphans = orphans.Except(moved).ToList();
             FillOrphans();
             bool needAdmin = failed.Count > 0 && !Util.IsAdmin && failed.Any(o => !o.Path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), StringComparison.OrdinalIgnoreCase));
-            SetStatus(failed.Count == 0 ? L.F("Moved {0} to the Recycle Bin ({1}).", Util.Plural(moved.Count, "folder", "folders"), Util.Size(moved.Sum(o => o.Bytes)))
+            SetStatus(failed.Count == 0 ? L.F("Removed {0} ({1}). They're kept for {2} days: Undo is in History, and Removed folders frees the space now.", Util.Plural(moved.Count, "folder", "folders"), Util.Size(moved.Sum(o => o.Bytes)), Held.KeepDays)
                 : needAdmin ? L.F("{0} couldn't be moved: folders in Program Files and ProgramData need administrator (Restart as administrator, bottom left).", Util.Plural(failed.Count, "folder", "folders"))
                 : L.F("{0} couldn't be moved: a program may have a file in it open.", Util.Plural(failed.Count, "folder", "folders")));
         }

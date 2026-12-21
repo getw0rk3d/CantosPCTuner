@@ -35,7 +35,7 @@ namespace PCTuner
 
     // Programs → Leftover folders: folders in Program Files, ProgramData and AppData that no installed program or
     // Store app matches, nothing points into, and nothing has changed in 3 months. Only found here: removing them is
-    // the person's choice, one by one, and they go to the Recycle Bin.
+    // the person's choice, one by one, and they're kept for 30 days after that.
     //
     // 1.9.1: "nothing points into it" means the whole command of every start-up entry, shortcut, scheduled task,
     // service and running program, not only its .exe. Before, a Startup-folder shortcut to a Python script in AppData
@@ -45,7 +45,7 @@ namespace PCTuner
         public const int QuietDays = 90;
 
         // Windows' own folders, shared ones, and places other tools keep caches.
-        static readonly Regex Keep = new Regex(@"^(microsoft|windows|common files|common$|internet explorer|modifiablewindowsapps|reference assemblies|msbuild|dotnet|uninstall information|powershell|package cache|packages|softwaredistribution|regid\.|ssh$|uso(private|shared)|comms$|temp$|tmp$|d3dscache|crashdumps|connecteddevicesplatform|placeholdertilelogofolder|publishers$|virtualstore|programs$|history$|application data|peerdistrepub|deployment$|apps$|assembly$|grouppolicy|isolatedstorage|speech|sun$|java$|identities|media center programs|elevateddiagnostics|diagnostics$|fontconfig|pip$|npm|squirreltemp|cef$|cache$|caches$|adobe$|macromedia|oracle$|desktop$|documents$|start menu|templates$|favorites$|ntuser|onedrive|nuget|gtk|\.)", RegexOptions.IgnoreCase);
+        static readonly Regex Keep = new Regex(@"^(cantospctuner$|microsoft|windows|common files|common$|internet explorer|modifiablewindowsapps|reference assemblies|msbuild|dotnet|uninstall information|powershell|package cache|packages|softwaredistribution|regid\.|ssh$|uso(private|shared)|comms$|temp$|tmp$|d3dscache|crashdumps|connecteddevicesplatform|placeholdertilelogofolder|publishers$|virtualstore|programs$|history$|application data|peerdistrepub|deployment$|apps$|assembly$|grouppolicy|isolatedstorage|speech|sun$|java$|identities|media center programs|elevateddiagnostics|diagnostics$|fontconfig|pip$|npm|squirreltemp|cef$|cache$|caches$|adobe$|macromedia|oracle$|desktop$|documents$|start menu|templates$|favorites$|ntuser|onedrive|nuget|gtk|\.)", RegexOptions.IgnoreCase);
 
         // Names that don't say what they belong to: they may hold the person's own files.
         static readonly Regex Generic = new Regex(@"^(backups?|bak|old|new|data|files|config|configs|settings|scripts?|tools|bin|projects?|tests?|misc|archives?|exports?|saves?|work|my .+)$", RegexOptions.IgnoreCase);

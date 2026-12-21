@@ -560,7 +560,7 @@ namespace PCTuner
         }
 
         // Returns the folder with the registry backups.
-        public static string RemoveLeftovers(List<Leftover> items, Action<string> log)
+        public static string RemoveLeftovers(List<Leftover> items, Action<string> log, Held.Outcome moved)
         {
             string backup = History.NewBackupFolder();
             int regN = 0;
@@ -603,7 +603,7 @@ namespace PCTuner
                 catch (Exception ex) { log(L.F("Could not remove start-up entry {0}: {1}", it.ValueName, ex.Message)); }
             }
             foreach (var it in items.Where(i => i.Kind == "Folder" || i.Kind == "Shortcut" || i.Kind == "File"))
-                log(RemovePath(it.Path));
+                log(RemovePath(it.Path, moved));
             foreach (var it in items.Where(i => i.Kind == "Registry"))
             {
                 try
@@ -621,17 +621,23 @@ namespace PCTuner
             return backup;
         }
 
-        public static string RemovePath(string path)
+        // Moved aside for 30 days (Held); to the Recycle Bin when it's on another drive or can't be moved aside.
+        public static string RemovePath(string path, Held.Outcome moved)
         {
             if (Fs.IsProtected(path)) return L.F("Skipped (protected system location): {0}", path);
             if (!File.Exists(path) && !Directory.Exists(path)) return L.F("Already gone: {0}", path);
-            if (Fs.ToRecycleBin(path)) return L.F("Moved to Recycle Bin: {0}", path);
+            string why, id = Held.Keep(path, out why);
+            if (id != null) { moved.Ids.Add(id); return L.F("Removed (kept for {0} days): {1}", Held.KeepDays, path); }
+            if (Fs.ToRecycleBin(path)) { moved.Binned++; return L.F("Moved to Recycle Bin: {0}", path); }
             if (Directory.Exists(path))
             {
                 Util.Run(Util.Sys("takeown.exe"), "/F \"" + path + "\" /R /A /D Y", 600000);
                 Util.Run(Util.Sys("icacls.exe"), "\"" + path + "\" /grant *S-1-5-32-544:F /T /C /Q", 600000);
-                if (Fs.ToRecycleBin(path)) return L.F("Moved to Recycle Bin (after taking ownership): {0}", path);
+                id = Held.Keep(path, out why);
+                if (id != null) { moved.Ids.Add(id); return L.F("Removed (kept for {0} days): {1}", Held.KeepDays, path); }
+                if (Fs.ToRecycleBin(path)) { moved.Binned++; return L.F("Moved to Recycle Bin (after taking ownership): {0}", path); }
             }
+            moved.Failed++;
             int n = Fs.DeleteAtRestart(path);
             return n > 0 ? L.F("In use — {0} items will be deleted at the next restart: {1}", n, path) : L.F("Could not remove: {0}", path);
         }

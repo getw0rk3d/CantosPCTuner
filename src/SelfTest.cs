@@ -10,7 +10,7 @@ namespace PCTuner
     // --selftest <file>: checks the History + Undo paths end to end on a throwaway key
     // (HKCU\Software\CantosPCTuner-SelfTest). Touches no Windows setting. Needs CANTOSPCTUNER_DATA
     // pointing at an empty folder so the real history isn't written to.
-    static class SelfTest
+    static partial class SelfTest
     {
         const string Key = @"Software\CantosPCTuner-SelfTest";
         static readonly StringBuilder log = new StringBuilder();
@@ -76,7 +76,7 @@ namespace PCTuner
                     new Leftover { Kind = "Registry", Hive = RegistryHive.CurrentUser, SubPath = Key + @"\Leftover", Path = @"HKCU\" + Key + @"\Leftover" },
                     new Leftover { Kind = "Startup", Hive = RegistryHive.CurrentUser, SubPath = Key + @"\Run2", ValueName = "Old app", Path = @"HKCU\" + Key + @"\Run2\Old app" }
                 };
-                string backup = Programs.RemoveLeftovers(items, s => log.AppendLine("     " + s));
+                string backup = Programs.RemoveLeftovers(items, s => log.AppendLine("     " + s), new Held.Outcome());
                 History.Add("Programs", "Self-test leftovers", "", "reg-folder", backup, "");
                 Check("leftover key is gone", Get(Key + @"\Leftover\Sub", "Setting") == null && Get(Key + @"\Run2", "Old app") == null);
                 Check("backups written", Directory.GetFiles(backup, "*.reg").Length == 2);
@@ -1024,6 +1024,8 @@ namespace PCTuner
                 };
                 string hcAll = headClick(true), hcNone = headClick(false);
                 Check("tick-all header: other lists " + hcAll + ", Leftover folders " + hcNone, hcAll == "110" && hcNone == "000");
+
+                V20();   // checks 61 and up: SelfTest2.cs
 
                 // 8. The update check reads the newest GitHub release (read-only; skipped offline).
                 if (Net.Online())

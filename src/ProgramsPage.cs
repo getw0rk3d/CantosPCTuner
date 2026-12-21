@@ -263,7 +263,7 @@ namespace PCTuner
         {
             var p = Pick();
             if (p == null) return;
-            if (!Ask(L.F("Force remove {0}?\n\nThis skips the program's own uninstaller and removes its files, folders, registry entries, services, scheduled tasks and shortcuts directly. Use it when the normal uninstall fails or is missing.\n\nYou'll see the full list and can untick anything before it's removed. Files go to the Recycle Bin and registry keys are backed up.", p.Name), "Force remove")) return;
+            if (!Ask(L.F("Force remove {0}?\n\nThis skips the program's own uninstaller and removes its files, folders, registry entries, services, scheduled tasks and shortcuts directly. Use it when the normal uninstall fails or is missing.\n\nYou'll see the full list and can untick anything before it's removed. Files are kept for 30 days and registry keys are backed up, so History can put them back.", p.Name), "Force remove")) return;
             await Leftovers(p, true);
             await LoadInst();
         }
@@ -311,12 +311,22 @@ namespace PCTuner
             }
             SetStatus(L.F("Removing {0} items…", sel.Count));
             var log = new StringBuilder();
-            string backup = await Task.Run(() => Programs.RemoveLeftovers(sel, s => { lock (log) log.AppendLine(s); }));
+            var moved = new Held.Outcome();
+            string backup = await Task.Run(() => Programs.RemoveLeftovers(sel, s => { lock (log) log.AppendLine(s); }, moved));
             bool regs = sel.Any(x => x.Kind == "Registry" || x.Kind == "Startup");
-            History.Add("Programs", L.F(force ? "Force removed {0}" : "Removed leftovers of {0}", label), L.F("{0}. Files and folders went to the Recycle Bin.", Util.Plural(sel.Count, "item", "items")),
-                        regs ? "reg-folder" : "recycle", regs ? backup : "", regs ? "Undo puts the registry keys back; restore files from the Recycle Bin." : "Restore files from the Recycle Bin.");
+            History.Add("Programs", L.F(force ? "Force removed {0}" : "Removed leftovers of {0}", label), LeftoverDetail(sel.Count, moved),
+                        moved.Ids.Count > 0 ? "held" : regs ? "reg-folder" : moved.Binned > 0 ? "recycle" : "", moved.Ids.Count > 0 ? Held.Data(regs ? backup : null, moved.Ids) : regs ? backup : "",
+                        moved.Ids.Count > 0 ? L.T("Undo puts the files and folders back, and the registry keys.") + (sel.Any(x => x.Kind == "Service" || x.Kind == "Task") ? " " + L.T("Services and scheduled tasks stay removed.") : "")
+                        : regs ? "Undo puts the registry keys back; restore files from the Recycle Bin." : moved.Binned > 0 ? "Restore files from the Recycle Bin." : "");
             SetStatus(L.F("{0}: removed {1} leftover items.", label, sel.Count));
             TextDialog.Show(this, L.F("Removed leftovers of {0}", label), log.ToString());
+        }
+
+        internal static string LeftoverDetail(int items, Held.Outcome moved)
+        {
+            return Util.Plural(items, "item", "items") + "." +
+                (moved.Ids.Count > 0 ? " " + L.F("Files and folders are kept for {0} days (History → Removed folders).", Held.KeepDays) : "") +
+                (moved.Binned > 0 ? " " + L.F("{0} went to the Recycle Bin.", Util.Plural(moved.Binned, "item", "items")) : "");
         }
 
         // ---------- Updates ----------
@@ -464,7 +474,7 @@ namespace PCTuner
             Size = new Size(Ui.S(1060), Ui.S(600)); StartPosition = FormStartPosition.CenterParent;
             MinimizeBox = false; ShowInTaskbar = false; Padding = new Padding(Ui.S(16));
 
-            var head = Ui.Lbl(L.F(force ? "Force remove: {0} items." : "Found after uninstalling: {0} items.", items.Count) + " " + L.T("Untick anything you want to keep. Folders and shortcuts go to the Recycle Bin, registry keys are backed up first."), Theme.Sub, Theme.Text);
+            var head = Ui.Lbl(L.F(force ? "Force remove: {0} items." : "Found after uninstalling: {0} items.", items.Count) + " " + L.T("Untick anything you want to keep. Files and folders are kept for 30 days and registry keys are backed up, so History can put them back."), Theme.Sub, Theme.Text);
             head.Dock = DockStyle.Top; head.AutoSize = false; head.Height = Ui.S(34);
 
             grid = Ui.Grid();

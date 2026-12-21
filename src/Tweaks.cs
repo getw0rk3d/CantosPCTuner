@@ -21,7 +21,7 @@ namespace PCTuner
     class Tweak
     {
         public string Id, Group, Name, Desc;
-        public bool Recommended, Admin, Hidden;
+        public bool Recommended, Admin, Hidden, Gaming;   // Gaming: shown on the Gaming page instead of in the tidy-up list
         public string After = "";                      // "", "explorer", "signout", "restart"
         public List<RegSet> Regs = new List<RegSet>();
         public Func<bool?> ReadCustom;                 // for tweaks that aren't plain registry values
@@ -58,6 +58,7 @@ namespace PCTuner
     {
         const string CDM = @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
         const string ADV = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+        const string WAI = @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI";
         const string SSP = @"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy";
         static readonly RegistryHive U = RegistryHive.CurrentUser, M = RegistryHive.LocalMachine;
 
@@ -79,7 +80,7 @@ namespace PCTuner
 
         static List<Tweak> Build()
         {
-            const string A = "Ads & tips", S = "Speed", P = "Privacy";
+            const string A = "Ads & tips", S = "Speed", P = "Privacy", G = "Gaming";
             var l = new List<Tweak>
             {
                 T("start-ads", A, "No suggested apps or ads in Start", "Stops Start from showing promoted apps and \"recommended\" items from Microsoft.", true,
@@ -98,9 +99,9 @@ namespace PCTuner
                 T("widgets", A, "Turn off Widgets (news and weather)", "Removes the news feed from the taskbar. It uses memory and network in the background. Settings may say some options are managed by your organization; that's normal.", true,
                     R(M, @"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0, null), R(M, @"SOFTWARE\Policies\Microsoft\Windows\Windows Feeds", "EnableFeeds", 0, null)),
 
-                T("gamemode", S, "Game Mode on", "Windows gives games priority and holds back updates and background work while you play.", true,
+                T("gamemode", G, "Game Mode on", "Windows gives games priority and holds back updates and background work while you play.", true,
                     R(U, @"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1, 0)),
-                T("gamedvr", S, "No background game recording", "Turns off Xbox Game Bar's background capture. Leave it on if you save clips with Win+Alt+G.", false,
+                T("gamedvr", G, "No background game recording", "Turns off Xbox Game Bar's background capture. Leave it on if you save clips with Win+Alt+G.", false,
                     R(U, @"System\GameConfigStore", "GameDVR_Enabled", 0, 1), R(U, @"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 0, 1)),
                 T("edge-background", S, "Don't keep Edge running in the background", "Edge stops preloading at sign-in and running after you close it, which frees memory. Edge will say it's \"managed by your organization\"; that's normal.", false,
                     R(M, @"SOFTWARE\Policies\Microsoft\Edge", "StartupBoostEnabled", 0, null), R(M, @"SOFTWARE\Policies\Microsoft\Edge", "BackgroundModeEnabled", 0, null)),
@@ -128,7 +129,7 @@ namespace PCTuner
             // GPU scheduling: only where the graphics driver supports it (the value exists).
             if (Util.RegVal(M, RegistryView.Registry64, @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode") is int)
             {
-                var h = T("hags", S, "Hardware-accelerated GPU scheduling", "Lets the graphics card manage its own memory. Can lower input lag in games on modern cards.", false,
+                var h = T("hags", G, "Hardware-accelerated GPU scheduling", "Lets the graphics card manage its own memory. Can lower input lag in games on modern cards.", false,
                     R(M, @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", 2, 1));
                 h.After = "restart";
                 l.Add(h);
@@ -166,6 +167,47 @@ namespace PCTuner
                 },
                 SnapshotCustom = () => RegLines(ssRegs)
             });
+            // Mouse acceleration ("Enhance pointer precision"): set through Windows itself, so it works at once.
+            l.Add(new Tweak
+            {
+                Id = "mouse-accel", Group = G, Name = "Turn off mouse acceleration", Admin = false,
+                Desc = "Turns off Windows' \"Enhance pointer precision\", so the same hand movement always moves the pointer the same distance. The mouse feels different at first.",
+                ReadCustom = () => { var v = Gaming.Mouse(); return v == null ? (bool?)null : v[2] == 0; },
+                ApplyCustom = on => Gaming.SetMouse(on ? new[] { 0, 0, 0 } : new[] { 6, 10, 1 }),
+                SnapshotCustom = () => { var v = Gaming.Mouse() ?? new[] { 6, 10, 1 }; return "mouse|" + string.Join(",", v); }
+            });
+            foreach (var g in l.Where(t => t.Group == G)) g.Gaming = true;
+
+            int build = Environment.OSVersion.Version.Build;
+            // Copilot was part of Windows until 24H2 made it an app: from then on Programs → Windows apps removes it, and
+            // Microsoft says this policy no longer applies.
+            if (build >= 19045 && build < 26100)
+            {
+                var cp = T("copilot", P, "Turn off Copilot", "Removes the Copilot button and turns Copilot off in Windows. Settings may say it's managed by your organization; that's normal.", false,
+                    R(U, @"Software\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", 1, null), R(U, ADV, "ShowCopilotButton", 0, null));
+                cp.Admin = true;   // Windows only lets administrators write a policy, even your own
+                cp.After = "signout";
+                l.Add(cp);
+            }
+            if (build >= 26100)
+            {
+                bool home = (Util.RegVal(M, RegistryView.Registry64, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "EditionID") as string ?? "").StartsWith("Core", StringComparison.OrdinalIgnoreCase);
+                var rc = T("recall", P, "Turn off Recall", L.T("Recall takes pictures of your screen so you can search them later. Only Copilot+ PCs have it; this keeps it off, and deletes the pictures it already took (Undo doesn't bring those back).") +
+                    (home ? " " + L.T("Microsoft only documents this setting for Windows Pro and up.") : ""), false,
+                    R(M, WAI, "AllowRecallEnablement", 0, null), R(M, WAI, "DisableAIDataAnalysis", 1, null));
+                rc.After = "restart";
+                l.Add(rc);
+            }
+            if (build >= 22000)
+                l.Add(new Tweak
+                {
+                    Id = "classic-menu", Group = "Look", Name = "Classic right-click menu", Admin = false, After = "explorer",
+                    Desc = "Right-clicking a file shows every option at once, like in Windows 10, instead of behind \"Show more options\". Microsoft doesn't support this officially, so a Windows update can bring the new menu back.",
+                    ReadCustom = () => ClassicMenu(),
+                    ApplyCustom = on => { foreach (var id in MenuParts()) SetClassic(id, on); return null; },
+                    SnapshotCustom = () => "menu|" + string.Join(",", MenuIds.Where(HasClassic))
+                });
+
             l.Add(new Tweak
             {
                 Id = "trim", Group = S, Name = "TRIM for SSDs", Admin = true, Hidden = true, Desc = "",
@@ -259,6 +301,23 @@ namespace PCTuner
         {
             { "widgets", "You can still hide them yourself: Settings → Personalization → Taskbar → Widgets." },
         };
+
+        // ---- The classic right-click menu ----
+        // Windows 11's menu is a component of its own; an empty entry for it under your account makes File Explorer fall back
+        // to the classic one. The November 2026 update added a second component, so both are switched where both exist.
+        static readonly string[] MenuIds = { "{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}", "{51668040-5e31-4023-bbe3-149163bd80f1}" };
+        internal static string MenuRoot = @"Software\Classes\CLSID";   // the self-test uses its own key
+
+        static List<string> MenuParts() { return MenuIds.Where((id, n) => n == 0 || Util.KeyExists(M, RegistryView.Registry64, @"SOFTWARE\Classes\CLSID\" + id)).ToList(); }
+        static bool HasClassic(string id) { return Util.RegVal(U, RegistryView.Registry64, MenuRoot + "\\" + id + @"\InprocServer32", "") as string == ""; }
+        static bool ClassicMenu() { return MenuParts().All(HasClassic); }
+
+        static void SetClassic(string id, bool on)
+        {
+            using (var b = RegistryKey.OpenBaseKey(U, RegistryView.Registry64))
+                if (on) { using (var k = b.CreateSubKey(MenuRoot + "\\" + id + @"\InprocServer32")) k.SetValue("", "", RegistryValueKind.String); }
+                else if (HasClassic(id)) b.DeleteSubKeyTree(MenuRoot + "\\" + id, false);
+        }
 
         // ---- What uses the hibernation file ----
         [System.Runtime.InteropServices.DllImport("powrprof.dll")]
@@ -373,6 +432,8 @@ namespace PCTuner
             {
                 var p = l.Split('|');
                 if (p[0] == "power" && p.Length >= 2) { string e = SetScheme(p[1]); if (e != null) return e; }
+                else if (p[0] == "mouse" && p.Length >= 2) { string e = Gaming.SetMouse(p[1].Split(',').Select(int.Parse).ToArray()); if (e != null) return e; }
+                else if (p[0] == "menu" && p.Length >= 2) { var had = p[1].Split(','); foreach (var id in MenuIds) SetClassic(id, had.Contains(id)); }
                 else if (p[0] == "cmd" && t != null) { string e = Apply(t, p[1] == "1"); if (e != null) return e; }
                 else if (p[0] == "reg" && p.Length >= 5)
                 {

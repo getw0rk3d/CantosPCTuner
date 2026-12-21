@@ -115,6 +115,8 @@ namespace PCTuner
             var needs = new List<string>();   // what needs the user: the notification
             try
             {
+                try { Held.Purge(DateTime.Now); } catch (Exception ex) { Util.Log("Removed folders: " + ex.Message); }   // what has waited its 30 days
+                Changes.Remember();   // today's list for "What changed?"
                 if (Settings.WeeklyClean)
                 {
                     try
@@ -168,7 +170,7 @@ namespace PCTuner
                         needs.AddRange(Needs(findings, score, last, alerted, diskChanges, DateTime.Today));
                         Settings.Set("weeklyAlerted", string.Join("\n", alerted.Select(kv => kv.Key + "\t" + kv.Value)));
                         History.Add("Weekly maintenance", L.F("Health check: score {0} ({1})", score, L.T(Fixes.ScoreWord(score))),
-                            string.Join("; ", findings.Where(f => f.Sev >= Sev.Warn).OrderByDescending(f => (int)f.Sev).Take(4).Select(f => f.Title)),
+                            string.Join("; ", Ignored.Left(findings).Where(f => f.Sev >= Sev.Warn).OrderByDescending(f => (int)f.Sev).Take(4).Select(f => f.Title)),
                             "", "", "Open Cantos PC Tuner to see the full list.");
                     }
                     catch (Exception ex) { Util.Log("Weekly health check failed: " + ex); done.Add("the health check failed"); }
@@ -194,7 +196,7 @@ namespace PCTuner
         {
             var l = new List<string>();
             var now = new HashSet<string>();
-            foreach (var f in findings)
+            foreach (var f in Ignored.Left(findings))
             {
                 bool supportEnd = f.Area == "Windows version" && f.Sev == Sev.Warn;
                 if (f.Sev != Sev.Bad && !supportEnd && !f.AlwaysAlert) continue;

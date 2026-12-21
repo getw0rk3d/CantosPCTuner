@@ -121,6 +121,33 @@ namespace PCTuner
                 if (times[i] <= dirCutoff) RemoveDirectoryW(Long(dirs[i]));
         }
 
+        // Deletes a folder with everything in it. Links inside are removed themselves, never followed.
+        public static void DeleteTree(string dir)
+        {
+            if (IsProtected(dir) || IsLink(dir)) return;
+            Tree(dir.TrimEnd('\\'));
+        }
+
+        static void Tree(string dir)
+        {
+            FindData d;
+            IntPtr h = FindFirstFileExW(Long(dir) + @"\*", 1, out d, 0, IntPtr.Zero, 2);
+            if (h != Invalid)
+                try
+                {
+                    do
+                    {
+                        if (d.Name == "." || d.Name == "..") continue;
+                        string p = dir + "\\" + d.Name;
+                        if ((d.Attrs & 0x10) == 0) DeleteFile(p);
+                        else if ((d.Attrs & 0x400) != 0) RemoveDirectoryW(Long(p));   // a link: only the link goes
+                        else Tree(p);
+                    } while (FindNextFileW(h, out d));
+                }
+                finally { FindClose(h); }
+            if (!RemoveDirectoryW(Long(dir)) && SetFileAttributesW(Long(dir), 0x80)) RemoveDirectoryW(Long(dir));
+        }
+
         public static bool DeleteFile(string path)
         {
             string p = Long(path);

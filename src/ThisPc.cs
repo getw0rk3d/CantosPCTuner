@@ -15,10 +15,10 @@ namespace PCTuner
     // No serial numbers, network (MAC) addresses or the PC's name: the copied text is meant for forums and helpers.
     class PcPart { public string Part, Name, Detail; }
 
-    class RamStick { public long Bytes; public int Speed, Type; public string Maker; }
+    class RamStick { public long Bytes; public int Speed, Rated, Type; public string Maker, Part; }
     class GpuFacts { public string Name, Driver; public DateTime? DriverDate; public long Vram; }
     class DriveFacts { public string Name, Bus; public int Media; public long Bytes; }
-    class ScreenFacts { public string Name; public int W, H, Hz, Scale; public bool Main; }
+    class ScreenFacts { public string Name; public int W, H, Hz, MaxHz, Scale; public bool Main; }
     class NetFacts { public string Name; public long Bps; public bool Wifi; }
 
     class PcFacts
@@ -39,9 +39,11 @@ namespace PCTuner
     {
         // ---- Reading (each part on its own: one that fails leaves the others) ----
 
-        public static PcFacts Read()
+        // gaming: only what the Gaming page uses (memory and screens).
+        public static PcFacts Read(bool gaming = false)
         {
             var f = new PcFacts();
+            if (gaming) { Try("memory", () => Memory(f)); Try("screens", () => f.Screens = Screens()); return f; }
             Try("processor", () =>
             {
                 foreach (var o in Util.Wmi("SELECT Name, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed FROM Win32_Processor"))
@@ -65,14 +67,7 @@ namespace PCTuner
             });
             Try("memory", () =>
             {
-                foreach (var o in Util.Wmi("SELECT Capacity, ConfiguredClockSpeed, Speed, SMBIOSMemoryType, Manufacturer FROM Win32_PhysicalMemory"))
-                {
-                    int sp = Int(o, "ConfiguredClockSpeed");
-                    f.Ram.Add(new RamStick { Bytes = Long(o, "Capacity"), Speed = sp > 0 ? sp : Int(o, "Speed"), Type = Int(o, "SMBIOSMemoryType"), Maker = Util.Prop(o, "Manufacturer") });
-                }
-                var arrays = Util.Wmi("SELECT MemoryDevices, Use FROM Win32_PhysicalMemoryArray");
-                var sys = arrays.Where(o => Int(o, "Use") == 3).ToList();   // 3 = system memory (not video or flash)
-                f.Slots = (sys.Count > 0 ? sys : arrays).Sum(o => Int(o, "MemoryDevices"));
+                Memory(f);
                 var cs = Util.Wmi("SELECT Manufacturer, Model, TotalPhysicalMemory FROM Win32_ComputerSystem").FirstOrDefault();
                 if (cs != null) { f.RamVisible = Long(cs, "TotalPhysicalMemory"); f.Maker = Util.Prop(cs, "Manufacturer"); f.Model = Util.Prop(cs, "Model"); }
             });
@@ -119,6 +114,18 @@ namespace PCTuner
             });
             Try("battery", () => { if (Battery.Present()) f.Batteries = Battery.Read(); });
             return f;
+        }
+
+        static void Memory(PcFacts f)
+        {
+            foreach (var o in Util.Wmi("SELECT Capacity, ConfiguredClockSpeed, Speed, SMBIOSMemoryType, Manufacturer, PartNumber FROM Win32_PhysicalMemory"))
+            {
+                int sp = Int(o, "ConfiguredClockSpeed");
+                f.Ram.Add(new RamStick { Bytes = Long(o, "Capacity"), Speed = sp > 0 ? sp : Int(o, "Speed"), Rated = Int(o, "Speed"), Type = Int(o, "SMBIOSMemoryType"), Maker = Util.Prop(o, "Manufacturer"), Part = (Util.Prop(o, "PartNumber") ?? "").Trim() });
+            }
+            var arrays = Util.Wmi("SELECT MemoryDevices, Use FROM Win32_PhysicalMemoryArray");
+            var sys = arrays.Where(o => Int(o, "Use") == 3).ToList();   // 3 = system memory (not video or flash)
+            f.Slots = (sys.Count > 0 ? sys : arrays).Sum(o => Int(o, "MemoryDevices"));
         }
 
         static void Try(string what, Action a)
@@ -234,6 +241,10 @@ namespace PCTuner
                 var sf = new ScreenFacts { Main = s.Primary, W = s.Bounds.Width, H = s.Bounds.Height };
                 var dm = new DEVMODE { dmSize = (short)Marshal.SizeOf(typeof(DEVMODE)) };
                 if (EnumDisplaySettings(s.DeviceName, -1, ref dm)) { sf.W = dm.dmPelsWidth; sf.H = dm.dmPelsHeight; sf.Hz = dm.dmDisplayFrequency; }
+                // The highest rate the screen offers at this resolution (interlaced modes left out).
+                sf.MaxHz = sf.Hz;
+                for (int m = 0; EnumDisplaySettings(s.DeviceName, m, ref dm); m++)
+                    if (dm.dmPelsWidth == sf.W && dm.dmPelsHeight == sf.H && (dm.dmDisplayFlags & 2) == 0 && dm.dmDisplayFrequency > sf.MaxHz) sf.MaxHz = dm.dmDisplayFrequency;
                 try
                 {
                     var c = new POINT { X = s.Bounds.X + s.Bounds.Width / 2, Y = s.Bounds.Y + s.Bounds.Height / 2 };

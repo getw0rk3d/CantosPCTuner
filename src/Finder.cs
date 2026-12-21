@@ -30,15 +30,16 @@ namespace PCTuner
         {
             { "overview", "scan health score check tune up summary problems escanear salud puntuacion revisar problemas" },
             { "cleaner", "junk temp temporary cache clean space recycle limpiar basura temporales cache espacio" },
-            { "programs", "uninstall remove apps software winget update install store desinstalar quitar programas aplicaciones instalar actualizar" },
+            { "programs", "uninstall remove apps software winget update install store copilot desinstalar quitar programas aplicaciones instalar actualizar" },
             { "startup", "boot start login slow services tasks scheduled right-click context menu arranque inicio lento servicios tareas menu" },
-            { "tidy", "privacy ads telemetry tweaks settings bing widgets copilot privacidad anuncios ajustes" },
+            { "tidy", "privacy ads telemetry tweaks settings bing widgets copilot recall ai classic menu privacidad anuncios ajustes" },
             { "drivers", "driver windows update updates bios hardware device runtime redistributable controladores actualizaciones dispositivo" },
             { "security", "antivirus defender firewall malware virus extensions camera microphone hosts proxy seguridad extensiones camara microfono" },
             { "disk", "storage space files folders big large duplicates drive ssd health locked almacenamiento espacio archivos carpetas duplicados disco" },
-            { "repair", "fix sfc dism network internet dns restore point chkdsk memory reparar red internet punto de restauracion" },
+            { "repair", "fix sfc dism network internet wifi ping connection slow router dns restore point chkdsk memory reparar red internet punto de restauracion" },
+            { "gaming", "games game mode recording gpu scheduling fps hz refresh rate xmp expo memory speed mouse acceleration vrr gsync freesync steam epic battle.net xbox play juegos hercios refresco raton memoria jugar" },
             { "settings", "options theme dark light language spanish english weekly maintenance search engine opciones tema idioma configuracion" },
-            { "history", "undo log changes backup deshacer historial cambios" },
+            { "history", "undo log changes backup removed folders put back deshacer historial cambios" },
         };
 
         // Buttons that say what they do only next to their card or list: "Run", "Open", "Refresh"…

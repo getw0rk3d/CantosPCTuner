@@ -24,6 +24,7 @@ namespace PCTuner
                 string dir = h != null && h.UndoKind == "reg-folder" && Directory.Exists(h.UndoData) ? h.UndoData : History.BackupDir;
                 if (Directory.Exists(dir)) Util.Open(dir); else SetStatus("No backups yet.");
             }));
+            Bar.Controls.Add(Ui.Btn("Removed folders", (s, e) => { HeldDialog.Open(this); Reload(); }));
             Bar.Controls.Add(Ui.Btn("Open Recycle Bin", (s, e) => Util.Open("shell:RecycleBinFolder")));
             Bar.Controls.Add(Ui.Btn("Restore points", (s, e) => Util.Open(Util.Sys("rstrui.exe"))));
             Bar.Controls.Add(Ui.Btn("Full action log", (s, e) => { if (File.Exists(Util.LogFile)) Util.Open(Util.LogFile); else SetStatus("Nothing has been changed yet."); }));
@@ -45,21 +46,26 @@ namespace PCTuner
         void Reload()
         {
             entries = History.Load();
+            int undoable = 0;
             grid.Rows.Clear();
             foreach (var h in entries)
             {
-                string undo = h.Undone ? "Undone ✓" : h.CanUndo ? (h.UndoKind == "recycle" ? "In the Recycle Bin" : "Can be undone") : (h.Hint.Length > 0 ? h.Hint : "—");
+                // Folders it moved aside: until when they're kept, or that they're gone.
+                var until = h.UndoKind == "held" && !h.Undone ? Held.Until(h.UndoData) : null;
+                bool expired = h.UndoKind == "held" && !h.Undone && until == null;
+                if (h.CanUndo && !expired && h.UndoKind != "recycle") undoable++;
+                string undo = h.Undone ? "Undone ✓" : expired ? L.T("Not kept any more") : until != null ? L.F("Can be undone until {0}", until.Value.ToString(L.Es ? "d MMM" : "MMM d", L.Culture)) : h.CanUndo ? (h.UndoKind == "recycle" ? "In the Recycle Bin" : "Can be undone") : (h.Hint.Length > 0 ? h.Hint : "—");
                 int i = grid.Rows.Add(h.When, h.Area, h.Title, h.Detail, undo);
                 var r = grid.Rows[i];
                 r.Tag = h;
                 r.Cells[3].ToolTipText = h.Detail;
                 r.Cells[4].ToolTipText = L.T(h.Hint);
-                r.Cells[4].Style.ForeColor = h.Undone ? Theme.Muted : h.CanUndo ? Theme.Good : Theme.Muted;
+                r.Cells[4].Style.ForeColor = h.CanUndo && !expired ? Theme.Good : Theme.Muted;
                 if (h.Undone) { r.Cells[2].Style.ForeColor = Theme.Muted; }
             }
             if (grid.Rows.Count > 0) grid.ClearSelection();
             Ui.Empty(grid, "Nothing has been changed yet.", false);
-            SetStatus(entries.Count == 0 ? "Nothing has been changed yet." : L.F("{0}, {1} can be undone here.", Util.Plural(entries.Count, "change", "changes"), entries.Count(e => e.CanUndo && e.UndoKind != "recycle")));
+            SetStatus(entries.Count == 0 ? "Nothing has been changed yet." : L.F("{0}, {1} can be undone here.", Util.Plural(entries.Count, "change", "changes"), undoable));
         }
 
         async Task Undo()

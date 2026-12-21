@@ -13,7 +13,7 @@ namespace PCTuner
         public string Id;
         public DateTime When;
         public string Area, Title, Detail;
-        public string UndoKind = "";   // "" (can't be undone), "reg-folder", "tweak", "startup", "startup-run", "startup-task", "service", "ctx", "recycle"
+        public string UndoKind = "";   // "" (can't be undone), "reg-folder", "tweak", "startup", "startup-run", "startup-task", "service", "ctx", "held", "recycle"
         public string UndoData = "";
         public string Hint = "";       // shown when it can't be undone, e.g. "Install it again from the Microsoft Store"
         public bool Undone;
@@ -105,6 +105,7 @@ namespace PCTuner
                     case "dns": err = Dns.Restore(e.UndoData); break;
                     case "wake-device": err = Sleep.UndoDevice(e.UndoData); break;
                     case "wake-timers": err = Sleep.UndoTimers(e.UndoData); break;
+                    case "held": err = Held.Undo(e.UndoData); break;
                     case "recycle": Util.Open("shell:RecycleBinFolder"); return "OPENED";
                     default: err = "Unknown kind of change."; break;
                 }
@@ -119,7 +120,7 @@ namespace PCTuner
             return err;
         }
 
-        static string ImportRegFolder(string dir)
+        internal static string ImportRegFolder(string dir)
         {
             if (!Directory.Exists(dir)) return L.F("The backup folder is gone: {0}", dir);
             var files = Directory.GetFiles(dir, "*.reg");

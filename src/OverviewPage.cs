@@ -23,6 +23,7 @@ namespace PCTuner
         readonly ScoreRing ring;
         readonly List<Finding> findings = new List<Finding>();
         const int ActCol = 4;
+        readonly Button ignoreBtn;
         public bool Scanned { get; private set; }
 
         public OverviewPage() : base("Overview", "A full check of this PC, and what to do about each thing it finds")
@@ -38,8 +39,13 @@ namespace PCTuner
                 if (f.Fix != null) await Run(L.F("Fixing: {0}…", f.Title), () => DoFix(same ?? f));
                 else Main.Open(f);
             }));
+            Bar.Controls.Add(Ui.Btn("What changed?", (s, e) => { var f = ChangesDialog.Open(this); if (f != null) Main.Open(f); }));
             Act(Bar, "Scan again", Scan, false, "Scanning your PC…");
             Act(Bar, "Save report", SaveReport, false, "Writing the report…");
+
+            ignoreBtn = Ui.Btn("Ignore this", (s, e) => ToggleIgnore());
+            ignoreBtn.Enabled = false;
+            Bar.Controls.Add(ignoreBtn);
 
             var tiles = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, BackColor = Theme.Bg, Padding = new Padding(0, Ui.S(4), 0, Ui.S(2)) };
             ring = new ScoreRing((s, e) => ScoreHistoryDialog.Open(this));
@@ -92,12 +98,27 @@ namespace PCTuner
                 grid.Cursor = hand ? Cursors.Hand : Cursors.Default;
             };
             grid.MouseLeave += (s, e) => grid.Cursor = Cursors.Default;
-            var hint = Ui.Hint("Click an Action to fix it right here, or double-click a row to open the page for it. Every change is listed in History.");
+            // Right-click: the same actions, and Ignore this.
+            grid.CellMouseClick += (s, e) =>
+            {
+                if (e.Button != MouseButtons.Right || e.RowIndex < 0) return;
+                var f = grid.Rows[e.RowIndex].Tag as Finding;
+                if (f == null) return;
+                grid.ClearSelection(); grid.Rows[e.RowIndex].Selected = true;
+                var m = Menu(f);
+                if (m == null) return;
+                m.Closed += (s2, e2) => { if (Lookup.Shown == m) Lookup.Shown = null; grid.BeginInvoke(new Action(m.Dispose)); };
+                Lookup.Shown = m;
+                m.Show(grid, grid.PointToClient(Cursor.Position));
+            };
+            var hint = Ui.Hint("Click an Action to fix it right here, or double-click a row to open the page for it. Fine with something? Right-click it and pick Ignore this. Every change is listed in History.");
             // The selected finding in full under the list (the column cuts long ones off); the tip again when none is.
             string tipText = hint.Text;
             grid.SelectionChanged += (s, e) =>
             {
                 var sel = grid.SelectedRows.Count == 1 ? grid.SelectedRows[0].Tag as Finding : null;
+                ignoreBtn.Enabled = Ignored.Can(sel);
+                ignoreBtn.Text = L.T(Ignored.Is(sel) ? "Stop ignoring" : "Ignore this");
                 bool full = sel != null && !string.IsNullOrEmpty(sel.Detail);
                 string text = full ? L.T(sel.Title) + ": " + L.T(sel.Detail) : tipText;
                 if (hint.Text == text) return;
@@ -114,6 +135,49 @@ namespace PCTuner
         }
 
         public List<Finding> Findings { get { return findings; } }
+
+        internal ContextMenuStrip Menu(Finding f)
+        {
+            var m = Lookup.NewMenu();
+            if (f.Fix != null && f.Sev != Sev.Good) Lookup.Add(m, L.T(f.FixText), async () => await Run(L.F("Fixing: {0}…", f.Title), () => DoFix(f)), true);
+            if (f.Page != null) Lookup.Add(m, L.T("Open ›"), () => Main.Open(f), f.Fix == null);
+            if (Ignored.Can(f)) Lookup.Add(m, L.T(Ignored.Is(f) ? "Stop ignoring" : "Ignore this"), ToggleIgnore, false);
+            Lookup.Add(m, L.T("Copy text"), () => Lookup.Copy(L.T(f.Title) + ". " + L.T(f.Detail)), false);
+            return m;
+        }
+
+        internal void ToggleIgnore()
+        {
+            var f = grid.SelectedRows.Count == 1 ? grid.SelectedRows[0].Tag as Finding : null;
+            if (!Ignored.Can(f)) return;
+            bool on = !Ignored.Is(f);
+            Ignored.Set(f, on);
+            Refill();
+            UpdateTiles(Main.State);
+            SetStatus(on ? L.F("Ignored: {0}. It's at the bottom of the list and doesn't lower your score. It comes back if it gets worse.", L.T(f.Title)) : L.F("Back in the list: {0}.", L.T(f.Title)));
+        }
+
+        // New things that start by themselves since about a week ago, once today's list is written down.
+        async Task WhatChanged(ScanState st)
+        {
+            string text = null; DateTime day = DateTime.Today;
+            await Task.Run(() =>
+            {
+                try
+                {
+                    var d = Changes.Default(Changes.Days(), DateTime.Today);
+                    Changes.Remember(st);
+                    var now = Changes.Load(DateTime.Today); var old = d.HasValue ? Changes.Load(d.Value) : null;
+                    if (now == null || old == null) return;
+                    day = d.Value;
+                    text = Changes.Summary(Changes.Diff(old, now));
+                }
+                catch (Exception ex) { Util.Log("What changed: " + ex.Message); }
+            });
+            if (text == null || IsDisposed || !Scanned || findings.Any(f => f.Page == "dialog:changes")) return;
+            findings.Add(new Finding(Sev.Good, "Start-up", L.F("New since {0}: {1}", day.ToString("m", L.Culture), text), "They start by themselves or run in the background. Open shows which ones, so you can switch off what you don't need.", "dialog:changes"));
+            Refill();
+        }
 
         public async Task Scan()
         {
@@ -148,7 +212,9 @@ namespace PCTuner
             int score = Fixes.Score(findings);
             await Task.Run(() => Scores.Add(score, "scan"));
             ring.Trend = Scores.Trend(Scores.Load());
-            int bad = findings.Count(f => f.Sev >= Sev.Warn), fixable = findings.Count(f => f.Sev >= Sev.Info && f.Fix != null);
+            var count = Ignored.Left(findings);
+            int bad = count.Count(f => f.Sev >= Sev.Warn), fixable = count.Count(f => f.Sev >= Sev.Info && f.Fix != null);
+            var later = WhatChanged(st);
             SetStatus(L.F("Scan finished at {0} — {1}", DateTime.Now.ToString("t", L.Culture), bad == 0 ? L.T("everything looks good.") : L.F("{0} to look at (top of the list).", Util.Plural(bad, "thing", "things"))) +
                       (fixable > 0 ? " " + L.F("{0} a one-click fix, or press Tune up.", Util.Plural(fixable, "has", "have")) : ""));
         }
@@ -156,8 +222,10 @@ namespace PCTuner
         void Refill()
         {
             grid.Rows.Clear();
-            foreach (var f in findings.OrderByDescending(f => (int)f.Sev).ThenBy(f => f.Fix == null).ThenBy(f => f.Area))
+            var left = new HashSet<Finding>(Ignored.Left(findings));
+            foreach (var f in findings.OrderBy(f => !left.Contains(f)).ThenByDescending(f => (int)f.Sev).ThenBy(f => f.Fix == null).ThenBy(f => f.Area))
             {
+                bool ignored = !left.Contains(f);
                 string action = f.Fix != null && f.Sev != Sev.Good ? f.FixText : f.Page != null ? "Open ›" : "";
                 int i = grid.Rows.Add("●", f.Area, f.Title, f.Detail, action);
                 var row = grid.Rows[i];
@@ -173,6 +241,13 @@ namespace PCTuner
                     row.Cells[ActCol].Style.SelectionForeColor = Theme.Muted;
                 }
                 if (f.Page != null) row.Cells[2].ToolTipText = L.T("Double-click to open");
+                if (ignored)
+                {
+                    row.Cells[0].Value = "○";
+                    row.Cells[0].ToolTipText = L.T("Ignored: it doesn't count in your score");
+                    row.DefaultCellStyle.ForeColor = Theme.Muted;
+                    foreach (int c in new[] { 0, ActCol }) { row.Cells[c].Style.ForeColor = row.Cells[c].Style.SelectionForeColor = Theme.Muted; row.Cells[c].Style.Font = c == 0 ? row.Cells[c].Style.Font : Theme.Base; }
+                }
             }
             if (grid.Rows.Count > 0) grid.ClearSelection();
         }
