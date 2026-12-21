@@ -100,7 +100,7 @@ namespace PCTuner
             list.Add(new CleanTarget(Win, "Old Windows servicing logs", true, "Archived CBS logs (CbsPersist files).") { Admin = true, Pattern = "CbsPersist_*", Recursive = false }.D(Path.Combine(W, @"Logs\CBS")));
             list.Add(new CleanTarget(Win, "Thumbnail cache", false, "Picture previews in File Explorer. They rebuild, so photo folders open slower the first time.") { Pattern = "thumbcache_*.db", Recursive = false }.D(Path.Combine(L, @"Microsoft\Windows\Explorer")));
             list.Add(new CleanTarget(Win, "Recent files list", false, "The list of recently opened files (privacy). The files themselves are not touched.") { Pattern = "*.lnk", Recursive = false }.D(Path.Combine(R, @"Microsoft\Windows\Recent")));
-            list.Add(new CleanTarget(Win, "Recycle Bin", true, "Empties the Recycle Bin on every drive.") { Special = "recycle" });
+            list.Add(new CleanTarget(Win, "Recycle Bin", false, "Empties the Recycle Bin on every drive. Not ticked for you: folders removed by Leftover folders or an uninstall wait there in case you need them back.") { Special = "recycle" });
             list.Add(new CleanTarget(Win, "Previous Windows installation", false, "Windows.old and upgrade leftovers. You lose the option to go back to the previous Windows version.") { Admin = true, Special = "windowsold" }
                 .D(Path.Combine(sysRoot, "Windows.old"), Path.Combine(sysRoot, "$Windows.~BT"), Path.Combine(sysRoot, "$Windows.~WS")));
 

@@ -28,15 +28,16 @@ namespace PCTuner
                 if (o != null && Directory.Exists(o.Path)) Util.ShowInExplorer(o.Path); else SetStatus("Select a folder in the list first.");
             }));
             gOrph = Ui.Grid();
-            Ui.CheckCol(gOrph);
+            // One tick at a time: up to 1.9.0 one click on ✓ ticked every folder, looked at or not.
+            Ui.Tip(Ui.CheckCol(gOrph, false), "Tick folders one by one, after a look inside. Clicking here doesn't tick them all.");
             Ui.Col(gOrph, "Folder", 46);
             var sz = Ui.Col(gOrph, "Size", 10); sz.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             Ui.Tip(Ui.Col(gOrph, "Last changed", 12, "yyyy-MM-dd"), "The newest file inside. Folders something changed in the last 3 months aren't listed: a program still uses them.");
             Ui.Tr(Ui.Col(gOrph, "In", 15));
-            Ui.Tip(Ui.Tr(Ui.Col(gOrph, "Why it's listed", 17)), "No program matches it: no installed program has that name, publisher or folder, and nothing runs from it. Empty folder: nothing inside.");
+            Ui.Tip(Ui.Tr(Ui.Col(gOrph, "Why it's listed", 17)), "No program matches it: no installed program or Store app has that name, publisher or folder, and nothing points into it (start-up entries, shortcuts, scheduled tasks, services, running programs). Empty folder: nothing inside. Holds scripts or Name says nothing: listed so you know, but it can't be ticked.");
             Lookup.Attach(gOrph, r => { var o = r.Tag as OrphanFolder; return o == null ? null : new Lookup.Item { Name = Path.GetFileName(o.Path), Path = o.Path, Hint = L.T("folder") }; });
             gOrph.CellDoubleClick += (s, e) => { var o = e.RowIndex >= 0 ? gOrph.Rows[e.RowIndex].Tag as OrphanFolder : null; if (o != null && Directory.Exists(o.Path)) Util.ShowInExplorer(o.Path); };
-            var hint = Ui.Hint("Folders in Program Files, ProgramData and AppData that no installed program matches and nothing has changed in 3 months, usually left by programs you removed. Nothing is ticked: open each one and tick only what you recognise. Ticked folders go to the Recycle Bin, so you can put them back.");
+            var hint = Ui.Hint("Folders in Program Files, ProgramData and AppData that no installed program matches, nothing points into (start-up entries, shortcuts, scheduled tasks, services, running programs) and nothing has changed in 3 months, usually left by programs you removed. Nothing is ticked: open each one and tick only what you recognise. Folders that hold only scripts, or whose name doesn't say what they are, can't be ticked. Ticked folders go to the Recycle Bin, so you can put them back.");
             Ui.Layout(p, gOrph, bar, hint);
             return p;
         }
@@ -49,8 +50,10 @@ namespace PCTuner
             FillOrphans();
             Ui.Empty(gOrph, "No leftover folders found.");
             long total = orphans.Sum(o => o.Bytes);
+            int careful = orphans.Count(o => o.Caution != null);
             SetStatus(orphans.Count == 0 ? L.T("No leftover folders found.")
-                : L.F("{0} found ({1}). Open each one before you tick it: double-click a row to see what's inside.", Util.Plural(orphans.Count, "leftover folder", "leftover folders"), Util.Size(total)));
+                : L.F("{0} found ({1}). Open each one before you tick it: double-click a row to see what's inside.", Util.Plural(orphans.Count, "leftover folder", "leftover folders"), Util.Size(total))
+                  + (careful == 0 ? "" : " " + L.F("{0} at the bottom can't be ticked: they may be yours.", careful)));
         }
 
         void FillOrphans()
@@ -59,14 +62,22 @@ namespace PCTuner
             if (orphans == null) return;
             foreach (var o in orphans)
             {
-                int i = gOrph.Rows.Add(false, o.Path, new Sz(o.Bytes), o.Changed, o.Where, o.Why);
-                gOrph.Rows[i].Tag = o;
+                int i = gOrph.Rows.Add(false, o.Path, new Sz(o.Bytes), o.Changed, o.Where, o.Caution ?? o.Why);
+                var row = gOrph.Rows[i];
+                row.Tag = o;
+                if (o.Caution != null)
+                {
+                    // Not offered: the tick box stays empty.
+                    row.Cells[0].ReadOnly = true;
+                    row.Cells[5].Style.ForeColor = row.Cells[5].Style.SelectionForeColor = Theme.Warn;
+                    row.Cells[0].ToolTipText = row.Cells[5].ToolTipText = L.T(Orphans.CautionTip(o.Caution));
+                }
             }
         }
 
         async Task RecycleOrphans()
         {
-            var sel = Ui.Checked<OrphanFolder>(gOrph, 0);
+            var sel = Ui.Checked<OrphanFolder>(gOrph, 0).Where(o => o.Caution == null).ToList();
             if (sel.Count == 0) { SetStatus("Tick the folders to move first."); return; }
             long bytes = sel.Sum(o => o.Bytes);
             if (!Ask(L.F("Move {0} ({1}) to the Recycle Bin?\n\n{2}\n\nIf a program stops working, restore the folder from the Recycle Bin.",

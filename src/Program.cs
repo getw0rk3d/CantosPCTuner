@@ -14,8 +14,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("Cantos PC Tuner")]
 [assembly: System.Reflection.AssemblyCompany("Cantos")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 getw0rk3d. MIT License.")]
-[assembly: System.Reflection.AssemblyVersion("1.9.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.9.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.9.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.9.1.0")]
 
 namespace PCTuner
 {
@@ -43,6 +43,8 @@ namespace PCTuner
             if (selftest != null) return SelfTest.Run(selftest);
             string report = Arg(args, "--report");
             if (report != null) return Report.Write(report);
+            string lf = Arg(args, "--leftover-folders");
+            if (lf != null) return Report.LeftoverFolders(lf, Arg(args, "--root"), Arg(args, "--startup"));
             string lo = Arg(args, "--leftovers");
             if (lo != null)
             {

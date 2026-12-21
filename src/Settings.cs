@@ -167,6 +167,16 @@ namespace PCTuner
             SetTable("cleanerChoices", d);
         }
 
+        // Up to 1.9.0 the Recycle Bin was ticked for everyone, and any change on the Cleaner page saved that tick with the
+        // rest, so a saved one doesn't mean the person chose it. It's dropped once; a tick made after that is kept.
+        public static void ForgetBinTickOnce()
+        {
+            if (Bool("binTickForgotten", false)) return;
+            var d = Table("cleanerChoices");
+            if (d != null && d.Remove("Windows|Recycle Bin")) SetTable("cleanerChoices", d);
+            SetBool("binTickForgotten", true);
+        }
+
         public static Dictionary<string, bool> TuneUpSteps { get { return RememberChoices ? Table("tuneUpSteps") : null; } }
         public static void SaveTuneUpSteps(Dictionary<string, bool> steps)
         {

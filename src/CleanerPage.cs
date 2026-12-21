@@ -89,6 +89,7 @@ namespace PCTuner
         // The ticks the user chose last time (Settings → Remember my choices).
         static void ApplyRemembered(List<CleanTarget> list)
         {
+            Settings.ForgetBinTickOnce();
             var mine = Settings.CleanerChoices;
             if (mine == null) return;
             foreach (var t in list)
@@ -155,6 +156,21 @@ namespace PCTuner
             grid.EndEdit();
             var sel = targets.Where(t => t.Checked && !t.Blocked).ToList();
             if (sel.Count == 0) { SetStatus("Nothing is ticked."); return; }
+            if (sel.Any(t => t.Special == "recycle"))
+            {
+                // Removed program folders wait in the bin so they can be put back: ask before they go for good.
+                var waiting = await Task.Run(() => RecycleBin.ProgramFolders());
+                if (waiting.Count > 0)
+                {
+                    var a = MessageBox.Show(this, RecycleBin.Question(waiting), L.T("Recycle Bin"), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                    if (a == DialogResult.Cancel) { SetStatus("Cancelled."); return; }
+                    if (a == DialogResult.No)
+                    {
+                        sel.RemoveAll(t => t.Special == "recycle");
+                        if (sel.Count == 0) { SetStatus("The Recycle Bin was kept."); return; }
+                    }
+                }
+            }
             long sum = sel.Where(t => t.Bytes > 0).Sum(t => t.Bytes);
             string extra = sel.Any(t => t.Special == "windowsold") ? "\n\nYou ticked \"Previous Windows installation\": after this you can't go back to the earlier Windows version." : "";
             if (sel.Any(t => t.Special == "recycle")) extra += "\n\nThe Recycle Bin will be emptied.";

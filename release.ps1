@@ -40,14 +40,11 @@ $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 
 
 if (-not $Notes) {
     $Notes = @"
-**What's new in $ver**
-- New page, This PC: processor, graphics card and its memory, memory sticks and free slots, motherboard and BIOS, drives, Windows version, screens (resolution, refresh rate, scale), network and battery. Copy as text puts it all on the clipboard for a forum post or whoever helps you. No serial numbers, network addresses or PC name
-- A calmer look: status icons (tick, warning, error, info) instead of coloured dots, rows that light up under the mouse, and the title bar takes the window's colour on Windows 11
-- Empty lists say why they're empty ("No leftover folders found") instead of showing a blank box
-- Tooltips on the buttons whose name doesn't say it all (Tune up, Force remove, End task, Start later and more)
-- Overview: four buttons instead of six (Clean junk and Update apps are the tiles below), and the selected finding shows in full under the list
-- Long advice wraps instead of being cut off in Why is it slow?, Crashes and freezes, and Sleep and wake
-- Fixed: the main window's title bar stayed white in the dark theme
+**What's new in $ver** (a safety update: please install it if you use Leftover folders)
+- Fixed: Leftover folders could offer a folder that was still in use, for example one holding a script that starts with Windows. It now checks the whole command of every start-up entry, shortcut, scheduled task, service and running program, and it knows Store apps' folders too
+- Folders that hold only scripts, or whose name doesn't say what they are (Backup, Data), are listed but can't be ticked
+- Leftover folders has no tick-all any more: look inside, then tick folders one by one
+- Cleaner: the Recycle Bin isn't ticked for you any more, because removed program folders wait there in case you need them back. If you tick it, the Cleaner lists the program folders deleted in the last 30 days and asks before emptying it
 - Everything new is in Spanish too
 
 **Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit. If you have 1.1.0 or newer, the Update button at the bottom left installs this one.

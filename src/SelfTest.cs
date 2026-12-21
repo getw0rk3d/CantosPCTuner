@@ -902,6 +902,129 @@ namespace PCTuner
                     Check("button tips: " + Ui.BtnTips.Count + "; Tune up \"" + Ui.TipOf(tb1) + "\"; Close \"" + Ui.TipOf(tb3) + "\"",
                           Ui.TipOf(tb1) == L.T(Ui.BtnTips["Tune up"]) && Ui.TipOf(tb2).Contains("unsaved") && Ui.TipOf(tb3) == "");
 
+                // 58. Leftover folders never offers a folder something still points into. Stand-ins in the test's own data
+                //     folder, all unchanged for 200 days: a shortcut in a (stand-in) Startup folder to a .pyw script in one,
+                //     a shortcut whose only link is its working folder, a .cmd in the Startup folder naming a script. A
+                //     scheduled task's arguments count too (with / and %APPDATA%). A folder of scripts only, or with a vague
+                //     name, is listed but can't be ticked. Store apps (Claude) own their AppData folders.
+                string lfBase = Path.Combine(Util.AppDir, "leftover-test");
+                string lfRoot = Path.Combine(lfBase, "Roaming"), lfStart = Path.Combine(lfBase, "Startup");
+                Directory.CreateDirectory(lfRoot); Directory.CreateDirectory(lfStart);
+                Func<string, string, string> lfMake = (name, file) => { string d = Path.Combine(lfRoot, name); Directory.CreateDirectory(d); File.WriteAllText(Path.Combine(d, file), "x"); return d; };
+                string lfSleep = lfMake("ZqxwSleepListener", "sleep_listener.pyw"), lfWork = lfMake("ZqxwWorkFolder", "settings.dat"),
+                       lfCmd = lfMake("ZqxwCmdRunner", "run.py"), lfOld = lfMake("ZqxwOldTool", "tool.dll"), lfScripts = lfMake("ZqxwScriptsOnly", "job.ps1");
+                var lfAgo = DateTime.UtcNow.AddDays(-200);
+                foreach (var d in Directory.GetDirectories(lfRoot)) { foreach (var f in Directory.GetFiles(d)) File.SetLastWriteTimeUtc(f, lfAgo); Directory.SetLastWriteTimeUtc(d, lfAgo); }
+                Action<string, string, string> lfLink = (lnk, target, work) => Util.Sta(() =>
+                {
+                    Type wt = Type.GetTypeFromProgID("WScript.Shell");
+                    object sh = Activator.CreateInstance(wt);
+                    object sc = wt.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { lnk });
+                    var lst = sc.GetType();
+                    lst.InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { target });
+                    lst.InvokeMember("WorkingDirectory", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { work });
+                    lst.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, sc, null);
+                });
+                lfLink(Path.Combine(lfStart, "sleep_listener.pyw - Shortcut.lnk"), Path.Combine(lfSleep, "sleep_listener.pyw"), lfBase);
+                lfLink(Path.Combine(lfStart, "Notes.lnk"), Util.Sys("notepad.exe"), lfWork);
+                File.WriteAllText(Path.Combine(lfStart, "runner.cmd"), "@echo off\r\nstart \"\" pythonw.exe \"" + lfCmd + "\\run.py\"\r\n");
+                var lfScan = new OrphanScan { OnlyExtra = true, Kept = new List<string>() };
+                lfScan.ExtraRoots.Add(new[] { lfRoot, "Test" });
+                lfScan.ExtraStartup.Add(lfStart);
+                var lfFound = Orphans.Find(new List<InstalledProgram>(), System.Threading.CancellationToken.None, lfScan);
+                Func<string, string> lfKeptBy = d => { var k = lfScan.Kept.FirstOrDefault(x => x.StartsWith(d + "  <=  ")); return k == null ? null : k.Substring(d.Length + 6).Split(':')[0]; };
+                var lfTask = new List<OrphanRef> { new OrphanRef { Kind = "scheduled task", Text = Orphans.Norm(@"C:\Python\pythonw.exe C:/Tools/Zqxw Listener/listen.pyw C:\Tools\Zqxw Listener") },
+                                                   new OrphanRef { Kind = "start-up entry", Text = Orphans.Norm(@"powershell.exe -File %APPDATA%\ZqxwEnv\job.ps1") } };
+                string lfK1, lfK2, lfK3;
+                string lfP1 = Orphans.PointsInto(@"C:\Tools\Zqxw Listener", lfTask, out lfK1);
+                string lfP2 = Orphans.PointsInto(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ZqxwEnv"), lfTask, out lfK2);
+                // Inside a longer name it doesn't count; before a space it does (unquoted, Windows reads the path as ending there).
+                string lfP3 = Orphans.PointsInto(@"C:\Tools\Zqx", lfTask, out lfK3);
+                string lfK4, lfP4 = Orphans.PointsInto(@"C:\Tools\Zqxw", lfTask, out lfK4);
+                var lfClaude = new List<InstalledProgram> { new InstalledProgram { Name = StoreApps.Friendly("Claude"), Publisher = "Anthropic" } };
+                Check("leftover folders: offered " + string.Join(", ", lfFound.Select(f => Path.GetFileName(f.Path) + (f.Caution != null ? " (" + f.Caution + ")" : "")))
+                      + "; left out " + string.Join(", ", lfScan.Kept.Select(k => Path.GetFileName(k.Substring(0, k.IndexOf("  <=  "))) + " by " + k.Substring(k.IndexOf("  <=  ") + 6).Split(':')[0]))
+                      + "; task " + lfK1 + ", %APPDATA% " + lfK2 + ", inside a name " + (lfP3 ?? "no") + ", before a space " + (lfP4 == null ? "no" : "kept"),
+                      lfFound.Count == 2 && lfFound[0].Path == lfOld && lfFound[0].Caution == null && lfFound[1].Path == lfScripts && lfFound[1].Caution == "Holds scripts"
+                      && lfKeptBy(lfSleep) == "Startup folder shortcut" && lfKeptBy(lfWork) == "Startup folder shortcut" && lfKeptBy(lfCmd) == "Startup folder script"
+                      && lfK1 == "scheduled task" && lfP1 != null && lfK2 == "start-up entry" && lfP2 != null && lfP3 == null && lfP4 != null
+                      && Orphans.Hit(@"c:\x\sleeplistener\a.pyw", @"c:\x\sleep") < 0 && Orphans.Hit(@"c:\x\sleeplistener\a.pyw", @"c:\x\sleeplistener") == 0
+                      && Orphans.Caution("SleepListener", 1, 0) == "Holds scripts" && Orphans.Caution("Foo", 3, 1) == null && Orphans.Caution("Backup", 0, 0) == "Name says nothing"
+                      && Orphans.Owner(@"C:\x\Claude-Data", new List<string>(), lfClaude) == "Claude" && Orphans.Owner(@"C:\x\Claude Nest-3p", new List<string>(), lfClaude) == "Claude"
+                      && Orphans.Owner(@"C:\Users\x\AppData\Local\Programs\Common", new List<string>(), new List<InstalledProgram>()) == "Windows or shared");
+                // ...and on this PC (read-only) the scheduled tasks, services and running programs are all read.
+                var lfReal = Orphans.References();
+                Func<string, int> lfCount = kind => lfReal.Count(r => r.Kind == kind);
+                Check("leftover folders, real: " + lfCount("scheduled task") + " task actions, " + lfCount("service") + " services, " + lfCount("running program") + " running, "
+                      + (lfCount("shortcut") + lfCount("Startup folder shortcut")) + " shortcuts, " + lfCount("start-up entry") + " start-up entries",
+                      lfCount("scheduled task") > 0 && lfCount("service") > 0 && lfCount("running program") > 0);
+                try { Directory.Delete(lfBase, true); } catch { }
+
+                // 59. The Recycle Bin is never ticked for you, and a tick saved before 1.9.1 is dropped once (one made later is
+                //     kept). Program folders still waiting in it are found from Windows' own notes: a made-up bin with one
+                //     from AppData (Windows 10/11 note), one from ProgramData (Windows 7/8 note), and others that don't count:
+                //     60 days old, a temporary folder, a folder of the person's, a file, one already restored, a broken note.
+                string rbDir = Path.Combine(Util.AppDir, "bin-test");
+                Directory.CreateDirectory(rbDir);
+                var rbNow = DateTime.Now;
+                string rbApp = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), rbLocal = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                       rbData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), rbDocs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                Action<string, int, string, long, int, string> rbAdd = (id, version, from, size, days, kind) =>
+                {
+                    var note = new List<byte>();
+                    note.AddRange(BitConverter.GetBytes((long)version)); note.AddRange(BitConverter.GetBytes(size)); note.AddRange(BitConverter.GetBytes(rbNow.AddDays(-days).ToFileTimeUtc()));
+                    var chars = Encoding.Unicode.GetBytes(from + "\0");
+                    if (version == 2) note.AddRange(BitConverter.GetBytes(from.Length + 1));
+                    note.AddRange(chars);
+                    if (version == 1) note.AddRange(new byte[520 - chars.Length]);
+                    File.WriteAllBytes(Path.Combine(rbDir, "$I" + id), note.ToArray());
+                    if (kind == "folder") Directory.CreateDirectory(Path.Combine(rbDir, "$R" + id)); else if (kind == "file") File.WriteAllText(Path.Combine(rbDir, "$R" + id), "x");
+                };
+                rbAdd("AAAAAA", 2, Path.Combine(rbApp, "ZqxwListener"), 1000, 1, "folder");
+                rbAdd("BBBBBB", 1, Path.Combine(rbData, "Zqxw Maker"), 5000, 29, "folder");
+                rbAdd("CCCCCC", 2, Path.Combine(rbApp, "ZqxwOld"), 1, 60, "folder");
+                rbAdd("DDDDDD", 2, Path.Combine(rbLocal, "Temp", "ZqxwTemp"), 1, 1, "folder");
+                rbAdd("EEEEEE", 2, Path.Combine(rbDocs, "ZqxwPhotos"), 1, 1, "folder");
+                rbAdd("FFFFFF.txt", 2, Path.Combine(rbApp, "zqxw.txt"), 1, 1, "file");
+                rbAdd("GGGGGG", 2, Path.Combine(rbApp, "ZqxwRestored"), 1, 1, "");
+                File.WriteAllBytes(Path.Combine(rbDir, "$IHHHHHH"), new byte[] { 2, 0, 0, 0, 0, 0, 0, 0, 9, 9 });
+                Directory.CreateDirectory(Path.Combine(rbDir, "$RHHHHHH"));
+                var rbAll = RecycleBin.Read(new[] { rbDir });
+                var rbKept = RecycleBin.ProgramFolders(rbAll, rbNow);
+                string rbAsk = RecycleBin.Question(rbKept);
+                var rbTarget = Cleaner.Build().First(ct1 => ct1.Special == "recycle");
+                Settings.Set("binTickForgotten", null);
+                Settings.SetTable("cleanerChoices", new Dictionary<string, bool> { { Settings.CleanKey(rbTarget), true }, { "Windows|Temp", true } });
+                Settings.ForgetBinTickOnce();
+                bool rbDropped = !Settings.CleanerChoices.ContainsKey(Settings.CleanKey(rbTarget)) && Settings.CleanerChoices["Windows|Temp"];
+                rbTarget.Checked = true; Settings.SaveCleanerChoices(new[] { rbTarget });
+                Settings.ForgetBinTickOnce();
+                bool rbLater = Settings.CleanerChoices[Settings.CleanKey(rbTarget)];
+                Settings.ForgetChoices();
+                Check("recycle bin: ticked for you " + (rbTarget.DefaultOn ? "yes" : "no") + "; old tick dropped " + rbDropped + ", a new one kept " + rbLater + "; " + rbAll.Count + " items read, waiting: " + string.Join(", ", rbKept.Select(i => Path.GetFileName(i.From))),
+                      !rbTarget.DefaultOn && rbDropped && rbLater && rbAll.Count == 6 && rbKept.Count == 2 && rbKept[0].From == Path.Combine(rbData, "Zqxw Maker") && rbKept[0].Bytes == 5000
+                      && rbKept[1].From == Path.Combine(rbApp, "ZqxwListener") && Math.Abs((rbKept[1].Deleted - rbNow.AddDays(-1)).TotalSeconds) < 2
+                      && rbAsk.Contains(rbKept[1].From) && RecycleBin.Parse(new byte[0]) == null && RecycleBin.Parse(new byte[40]) == null);
+                try { Directory.Delete(rbDir, true); } catch { }
+                int rbReal = RecycleBin.Read().Count;   // this PC's bin, read-only: it only has to be readable
+                Check("recycle bin, real: read without an error", rbReal >= 0);
+
+                // 60. Clicking ✓ ticks every row that may be ticked, except in Leftover folders, where it ticks none.
+                Func<bool, string> headClick = all =>
+                {
+                    using (var tg = Ui.Grid())
+                    {
+                        Ui.CheckCol(tg, all); Ui.Col(tg, "Name", 1);
+                        tg.Rows.Add(false, "a"); tg.Rows.Add(false, "b"); tg.Rows.Add(false, "locked");
+                        tg.Rows[2].Cells[0].ReadOnly = true;
+                        typeof(System.Windows.Forms.DataGridView).GetMethod("OnColumnHeaderMouseClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                            .Invoke(tg, new object[] { new System.Windows.Forms.DataGridViewCellMouseEventArgs(0, -1, 1, 1, new System.Windows.Forms.MouseEventArgs(System.Windows.Forms.MouseButtons.Left, 1, 1, 1, 0)) });
+                        return string.Join("", tg.Rows.Cast<System.Windows.Forms.DataGridViewRow>().Select(r => (bool)r.Cells[0].Value ? "1" : "0"));
+                    }
+                };
+                string hcAll = headClick(true), hcNone = headClick(false);
+                Check("tick-all header: other lists " + hcAll + ", Leftover folders " + hcNone, hcAll == "110" && hcNone == "000");
+
                 // 8. The update check reads the newest GitHub release (read-only; skipped offline).
                 if (Net.Online())
                 {

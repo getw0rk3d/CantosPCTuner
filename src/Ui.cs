@@ -457,7 +457,8 @@ namespace PCTuner
             g.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
         }
 
-        public static DataGridViewCheckBoxColumn CheckCol(DataGridView g)
+        // tickAll: clicking ✓ ticks or unticks every row. Off where each row has to be looked at first.
+        public static DataGridViewCheckBoxColumn CheckCol(DataGridView g, bool tickAll = true)
         {
             var c = new DataGridViewCheckBoxColumn
             {
@@ -465,7 +466,7 @@ namespace PCTuner
                 ReadOnly = false, Resizable = DataGridViewTriState.False, SortMode = DataGridViewColumnSortMode.NotSortable
             };
             g.Columns.Add(c);
-            g.ColumnHeaderMouseClick += (s, e) =>
+            if (tickAll) g.ColumnHeaderMouseClick += (s, e) =>
             {
                 if (e.ColumnIndex != c.Index) return;
                 g.EndEdit();

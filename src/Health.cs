@@ -270,7 +270,7 @@ namespace PCTuner
             // What "Clean now" cleans: the Cleaner's ticks (remembered) or the recommended items.
             var auto = new HashSet<CleanTarget>(Fixes.AutoTargets(targets));
             long main = auto.Where(t => t.Bytes > 0).Sum(t => t.Bytes);
-            long extra = targets.Where(t => !t.DefaultOn && !auto.Contains(t) && !t.Blocked && t.Bytes > 0).Sum(t => t.Bytes);
+            long extra = targets.Where(t => t.Special != "recycle" && !t.DefaultOn && !auto.Contains(t) && !t.Blocked && t.Bytes > 0).Sum(t => t.Bytes);
             var top = auto.Where(t => t.Bytes > 50L * 1024 * 1024).OrderByDescending(t => t.Bytes).Take(4).Select(t => L.T(t.Name) + " " + Util.Size(t.Bytes));
             var f = new List<Finding>();
             f.Add(new Finding(main > 1024L * 1024 * 1024 ? Sev.Warn : main > 100L * 1024 * 1024 ? Sev.Info : Sev.Good, "Cleaner",
@@ -499,6 +499,27 @@ static List<Finding> Tidy(ScanState s)
         }
 
         // Dry run: lists what Force remove would offer for programs whose name contains `filter`. Deletes nothing.
+        // Programs → Leftover folders as a text file: what it would list (and what can't be ticked), then each folder left
+        // out because something still points into it. --root adds a folder to scan, --startup one to read like a Startup folder.
+        public static int LeftoverFolders(string path, string extraRoot, string extraStartup)
+        {
+            var scan = new OrphanScan { Kept = new List<string>() };
+            if (!string.IsNullOrEmpty(extraRoot)) scan.ExtraRoots.Add(new[] { Path.GetFullPath(extraRoot), "Test folder" });
+            if (!string.IsNullOrEmpty(extraStartup)) scan.ExtraStartup.Add(Path.GetFullPath(extraStartup));
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var found = Orphans.Find(Programs.List(), CancellationToken.None, scan);
+            var sb = new StringBuilder();
+            sb.AppendLine("Leftover folders: " + found.Count(f => f.Caution == null) + " offered, " + found.Count(f => f.Caution != null) + " listed but can't be ticked, "
+                          + scan.Kept.Count + " left out because something points into them (" + sw.Elapsed.TotalSeconds.ToString("0.0") + " s)");
+            foreach (var f in found)
+                sb.AppendLine((f.Caution == null ? "[ ] " : "[-] ") + f.Path + " | " + f.Where + " | " + (f.Caution ?? f.Why) + " | " + Util.Size(f.Bytes) + " | " + f.Changed.ToString("yyyy-MM-dd"));
+            sb.AppendLine();
+            sb.AppendLine("Left out, still in use:");
+            foreach (var k in scan.Kept) sb.AppendLine("    " + k);
+            File.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
+            return 0;
+        }
+
         public static int Leftovers(string path, string filter)
         {
             var progs = Programs.List();
