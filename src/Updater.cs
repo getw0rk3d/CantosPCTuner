@@ -58,6 +58,29 @@ namespace PCTuner
             return a > b;
         }
 
+        // winget starts the program through a link in a folder of its own. Reports, the Offline folder and updates belong
+        // beside the real file: its path, or null when this is the real one.
+        internal static string Real(string exe)
+        {
+            try { if ((File.GetAttributes(exe) & FileAttributes.ReparsePoint) == 0) return null; string to = Final(exe); return to == null || string.Equals(to, exe, StringComparison.OrdinalIgnoreCase) || !File.Exists(to) ? null : to; }
+            catch (Exception ex) { Util.Log("The link to the program can't be read: " + ex.Message); return null; }
+        }
+
+        internal static string Final(string path)
+        {
+            using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                var b = new System.Text.StringBuilder(2048); uint n = GetFinalPathNameByHandleW(f.SafeFileHandle, b, 2048, 0);
+                string s = n == 0 || n >= 2048 ? null : b.ToString(); return s == null || s.StartsWith(@"\\?\UNC\") ? null : s.StartsWith(@"\\?\") ? s.Substring(4) : s;
+            }
+        }
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+        static extern uint GetFinalPathNameByHandleW(Microsoft.Win32.SafeHandles.SafeFileHandle h, System.Text.StringBuilder path, uint size, uint flags);
+
+        // A copy that winget installed is updated by winget too: it refuses to touch a file that something else changed.
+        internal static bool FromWinget(string exe) { return exe.IndexOf(@"\WinGet\Packages\", StringComparison.OrdinalIgnoreCase) >= 0; }
+        internal const string WingetLine = "winget upgrade --id getw0rk3d.CantosPCTuner -e";
+
         // Downloads the release and swaps this program's file for the new one. Returns null or an error.
         public static string Install(Release r)
         {

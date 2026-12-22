@@ -20,10 +20,11 @@ namespace PCTuner
     class NetDevice
     {
         public string Ip = "", Mac = "", Name = "", Kind = "", Own = "";   // Kind: English, the list translates it. Own: the name the person gave it
-        public bool Self, Router, New, Here;
+        public bool Self, Router, New, Here, Unseen;   // Unseen: the hourly look found it, and the list wasn't opened since
         public DateTime First, Last;
         // Phones and laptops make up an address of their own for each network, so shops can't follow them around.
         public bool Private { get { int b; return Mac.Length >= 2 && int.TryParse(Mac.Substring(0, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out b) && (b & 2) != 0; } }
+        string maker; public string Maker { get { return maker ?? (maker = Makers.Of(Mac)); } }
         public string Shown { get { return Own.Length > 0 ? Own : Name; } }
     }
 
@@ -232,7 +233,7 @@ namespace PCTuner
             if (Regex.IsMatch(n, @"printer|epson|canon|brother|officejet|laserjet|deskjet")) return "Printer";
             if (Regex.IsMatch(s, @"_smb|_workstation|_companion-link|mediaserver") || Regex.IsMatch(n, @"desktop-|laptop|macbook|imac|\bpc\b|raspberry|\bnas\b")) return "Computer";
             if (Regex.IsMatch(s, @"internetgatewaydevice|wfadevice")) return "Router or access point";
-            return d.Private ? "Phone, tablet or laptop (hides its real address)" : "";
+            return d.Private ? "Phone, tablet or laptop (hides its real address)" : Makers.Kind(d.Maker);
         }
 
         // ---- What devices say about themselves ----
@@ -386,7 +387,7 @@ namespace PCTuner
                         var f = line.Split('\t').Select(x => { try { return Uri.UnescapeDataString(x); } catch { return x; } }).ToArray();
                         DateTime a, z;
                         if (f.Length < 8 || f[1].Length != 17 || !DateTime.TryParse(f[6], null, DateTimeStyles.RoundtripKind, out a) || !DateTime.TryParse(f[7], null, DateTimeStyles.RoundtripKind, out z)) continue;
-                        l.Add(new KeyValuePair<string, NetDevice>(f[0], new NetDevice { Mac = f[1], Ip = f[2], Name = f[3], Kind = f[4], Own = f[5], First = a, Last = z }));
+                        l.Add(new KeyValuePair<string, NetDevice>(f[0], new NetDevice { Mac = f[1], Ip = f[2], Name = f[3], Kind = f[4], Own = f[5], First = a, Last = z, Unseen = f.Length > 8 && f[8] == "1" }));
                     }
             }
             catch (Exception ex) { Util.Log("Who's on my network: couldn't read the list: " + ex.Message); }
@@ -398,25 +399,27 @@ namespace PCTuner
             try
             {
                 Directory.CreateDirectory(Util.AppDir);
-                File.WriteAllText(FilePath, string.Concat(l.Select(x => string.Join("\t", new[] { x.Key, x.Value.Mac, x.Value.Ip, x.Value.Name, x.Value.Kind, x.Value.Own, x.Value.First.ToString("o"), x.Value.Last.ToString("o") }.Select(v => Uri.EscapeDataString(v ?? ""))) + "\n")), new UTF8Encoding(false));
+                File.WriteAllText(FilePath, string.Concat(l.Select(x => string.Join("\t", new[] { x.Key, x.Value.Mac, x.Value.Ip, x.Value.Name, x.Value.Kind, x.Value.Own, x.Value.First.ToString("o"), x.Value.Last.ToString("o"), x.Value.Unseen ? "1" : "" }.Select(v => Uri.EscapeDataString(v ?? ""))) + "\n")), new UTF8Encoding(false));
             }
             catch (Exception ex) { Util.Log("Who's on my network: couldn't save the list: " + ex.Message); }
         }
 
         // Compares with what was here before, remembers what's here now, and adds the ones that aren't here at the moment.
         // Forgets what hasn't been here for 90 days, unless the person gave it a name.
-        internal static void Remember(NetHome h, DateTime now)
+        // hourly: the look without a window. What it finds stays marked as new until the person opens the list.
+        internal static void Remember(NetHome h, DateTime now, bool hourly = false)
         {
             var all = Load(); var known = all.Where(x => x.Key == h.Network).Select(x => x.Value).ToList();
             h.FirstTime = known.Count == 0;
             foreach (var d in h.Devices)
             {
                 var k = known.FirstOrDefault(x => x.Mac == d.Mac);
-                d.Here = true; d.Last = now; d.First = k != null ? k.First : now; d.New = k == null && !h.FirstTime && !d.Self;
+                d.Here = true; d.Last = now; d.First = k != null ? k.First : now; d.New = k == null && !h.FirstTime && !d.Self || !hourly && k != null && k.Unseen; d.Unseen = hourly && (d.New || k != null && k.Unseen);
                 if (k == null) continue;
                 d.Own = k.Own; if (d.Name.Length == 0) d.Name = k.Name; if (d.Kind.Length == 0 || d.Kind.StartsWith("Phone, tablet")) d.Kind = k.Kind.Length > 0 ? k.Kind : d.Kind;
             }
             var gone = known.Where(k => h.Devices.All(d => d.Mac != k.Mac) && (k.Own.Length > 0 || (now - k.Last).TotalDays < 90)).ToList();
+            if (!hourly) foreach (var k in gone) { k.New = k.Unseen; k.Unseen = false; }
             h.Devices.AddRange(gone);
             Save(all.Where(x => x.Key != h.Network).Concat(h.Devices.Where(d => d.Mac.Length == 17).Select(d => new KeyValuePair<string, NetDevice>(h.Network, d))).ToList());
         }
@@ -433,12 +436,12 @@ namespace PCTuner
         {
             sev = Sev.Info;
             if (h.Problem != null) { sev = Sev.Warn; return h.Problem; }
-            var here = h.Devices.Where(d => d.Here).ToList(); var fresh = here.Where(d => d.New).ToList();
+            var here = h.Devices.Where(d => d.Here).ToList(); var fresh = h.Devices.Where(d => d.New).ToList();
             string s = L.F("{0} here now, this PC included.", L.Plural(here.Count, "device", "devices"));
             if (h.FirstTime) return s + " " + L.T("They're remembered: the next time, new ones are marked.");
             if (fresh.Count == 0) { sev = Sev.Good; return s + " " + L.T("Nothing new since the last look."); }
             sev = Sev.Warn;
-            return s + " " + L.F("New since the last look: {0}.", string.Join(", ", fresh.Take(4).Select(d => d.Shown.Length > 0 ? d.Shown : d.Ip)) + (fresh.Count > 4 ? "…" : ""));
+            return s + " " + L.F("New since the last look: {0}.", string.Join(", ", fresh.Take(4).Select(d => d.Shown.Length > 0 ? d.Shown : d.Maker.Length > 0 ? d.Maker + " (" + d.Ip + ")" : d.Ip)) + (fresh.Count > 4 ? "…" : ""));
         }
     }
 
@@ -461,20 +464,21 @@ namespace PCTuner
             Text = L.T("Who's on my network"); BackColor = Theme.Bg; ForeColor = Theme.Text; Font = Theme.Base;
             Theme.TitleBar(this);
             FormBorderStyle = FormBorderStyle.Sizable; MinimizeBox = false; ShowIcon = false; ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(Ui.S(900), Ui.S(560)); MinimumSize = new Size(Ui.S(840), Ui.S(420));
+            ClientSize = new Size(Ui.S(1000), Ui.S(560)); MinimumSize = new Size(Ui.S(840), Ui.S(420));
             var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, BackColor = Theme.Bg, Padding = new Padding(Ui.S(16), Ui.S(12), Ui.S(16), 0) };
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             t.Controls.Add(Wide("The devices that answer in your home network right now: phones, TVs, consoles, cameras. One that sleeps may not answer. Turn a device off and look again to find out which one it is. Nothing leaves your home.", Theme.Base, Theme.Muted, 4, 6));
             says = Wide("", Theme.Bold, Theme.Text, 0, 8); t.Controls.Add(says);
             grid = Ui.Grid(); grid.MultiSelect = false; grid.AccessibleName = Text;
-            Ui.Col(grid, "", 8); Ui.Col(grid, "Name", 26); Ui.Col(grid, "What it is", 23); Ui.Col(grid, "Address", 14);
+            Ui.Col(grid, "", 8); Ui.Col(grid, "Name", 26); Ui.Col(grid, "What it is", 22); Ui.Tip(Ui.Col(grid, "Made by", 18), "Who made its network chip, from the public list built into this program. For PCs that's often the chip's maker, like Intel or Realtek.");
+            Ui.Col(grid, "Address", 14);
             Ui.Tip(Ui.Col(grid, "Hardware address", 17), "The number the maker gave its network chip. Your router's page shows the same one.");
             Ui.Col(grid, "First seen", 13, "d"); Ui.Col(grid, "Last seen", 13, "d");
-            Ui.Wrap(grid, 2);
+            Ui.Wrap(grid, 2, 3);
             grid.SelectionChanged += (s, e) => name.Enabled = Picked != null;
             grid.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) Rename(); };
             t.Controls.Add(grid);
-            bar = new ProgressBar { Height = Ui.S(8), Dock = DockStyle.Top, Visible = false, Margin = new Padding(0, Ui.S(10), 0, 0) }; t.Controls.Add(bar);
+            bar = new ThinBar { Height = Ui.S(8), Dock = DockStyle.Top, Visible = false, Margin = new Padding(0, Ui.S(10), 0, 0) }; t.Controls.Add(bar);
             var hint = Wide("A device you don't know? Change the Wi-Fi password on your router's page: after that, only devices you give the new one to can join. Phones that hide their address can show up as new again.", Theme.Base, Theme.Muted, 8, 0); t.Controls.Add(hint);
             for (int i = 0; i < 5; i++) t.RowStyles.Add(i == 2 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.AutoSize));
             Controls.Add(t);
@@ -516,7 +520,7 @@ namespace PCTuner
             string keep = Picked == null ? null : Picked.Mac; grid.Rows.Clear();
             foreach (var d in home.Devices.OrderByDescending(d => d.Here).ThenByDescending(d => d.New).ThenByDescending(d => d.Self).ThenByDescending(d => d.Router).ThenBy(d => d.Shown.Length == 0).ThenBy(d => d.Shown, StringComparer.CurrentCultureIgnoreCase))
             {
-                int i = grid.Rows.Add(d.New ? L.T("New") : "", d.Shown.Length > 0 ? d.Shown : L.T("(doesn't say)"), d.Kind.Length > 0 ? L.T(d.Kind) : L.T("Unknown"), d.Here ? d.Ip : L.T("not here now"), d.Mac, d.First, d.Last);
+                int i = grid.Rows.Add(d.New ? L.T("New") : "", d.Shown.Length > 0 ? d.Shown : L.T("(doesn't say)"), d.Kind.Length > 0 ? L.T(d.Kind) : L.T("Unknown"), d.Maker, d.Here ? d.Ip : L.T("not here now"), d.Mac, d.First, d.Last);
                 var r = grid.Rows[i]; r.Tag = d;
                 if (d.New) r.Cells[0].Style.ForeColor = Theme.Warn;
                 if (!d.Here) r.DefaultCellStyle.ForeColor = Theme.Muted;

@@ -211,7 +211,8 @@ namespace PCTuner
             Scanned = true;
             UpdateTiles(st);
             int score = Fixes.Score(findings);
-            await Task.Run(() => Scores.Add(score, "scan"));
+            var seen = findings.ToList();
+            await Task.Run(() => { Scores.Add(score, "scan"); if (!Program.Testing) Compare.Keep(Compare.Take(st, seen, score)); });   // for Before and after
             ring.Trend = Scores.Trend(Scores.Load());
             var count = Ignored.Left(findings);
             int bad = count.Count(f => f.Sev >= Sev.Warn), fixable = count.Count(f => f.Sev >= Sev.Info && f.Fix != null);
@@ -387,7 +388,7 @@ namespace PCTuner
             await Scan();
             int after = Fixes.Score(findings);
             SetStatus(L.F("Tune up finished. Health score {0} → {1}. Every change is in History.", before, after));
-            Tell(L.F("Tune up finished.\n\nHealth score: {0} → {1} ({2}).\n\nSome things (like a restart waiting, or apps that need updates done by hand) are still in the list. Every change is in History.", before, after, L.T(Fixes.ScoreWord(after))), "Tune up");
+            if (Ask(L.F("Tune up finished.\n\nHealth score: {0} → {1} ({2}).\n\nSome things (like a restart waiting, or apps that need updates done by hand) are still in the list. Every change is in History.", before, after, L.T(Fixes.ScoreWord(after))) + "\n\n" + L.T("See what changed, before and after?"), "Tune up")) CompareDialog.Open(this);
         }
 
         // ---- Report ----
@@ -400,14 +401,7 @@ namespace PCTuner
             int score = Fixes.Score(list);
             string html = await Task.Run(() => HtmlReport.Build(list, st, score));
             string name = Environment.MachineName + " " + DateTime.Now.ToString("yyyy-MM-dd HHmm") + ".html";
-            string dir = Path.Combine(OfflineKit.ExeDir, "Reports"), path = null;
-            try { Directory.CreateDirectory(dir); path = Path.Combine(dir, name); File.WriteAllText(path, html, new UTF8Encoding(false)); }
-            catch
-            {
-                dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Cantos PC Tuner reports");
-                Directory.CreateDirectory(dir); path = Path.Combine(dir, name);
-                File.WriteAllText(path, html, new UTF8Encoding(false));
-            }
+            string path = HtmlReport.Keep(html, name);
             SetStatus(L.F("Report saved: {0}", path));
             Util.Open(path);
         }

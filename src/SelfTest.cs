@@ -38,6 +38,7 @@ namespace PCTuner
         {
             string data = Environment.GetEnvironmentVariable("CANTOSPCTUNER_DATA");
             if (string.IsNullOrEmpty(data) || !Util.AppDir.Equals(data)) { Console.Error.WriteLine("Set CANTOSPCTUNER_DATA to an empty test folder first."); return 2; }
+            LikeTheApp();
             try
             {
                 using (var b = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64)) b.DeleteSubKeyTree(Key, false);

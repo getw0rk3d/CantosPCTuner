@@ -13,7 +13,7 @@ namespace PCTuner
         public string Id;
         public DateTime When;
         public string Area, Title, Detail;
-        public string UndoKind = "";   // "" (can't be undone), "reg-folder", "tweak", "startup", "startup-run", "startup-task", "service", "ctx", "held", "recycle"
+        public string UndoKind = "";   // "" (can't be undone), "reg-folder", "tweak", "startup", "startup-run", "startup-task", "service", "ctx", "held", "sorted", "recycle"
         public string UndoData = "";
         public string Hint = "";       // shown when it can't be undone, e.g. "Install it again from the Microsoft Store"
         public bool Undone;
@@ -107,6 +107,7 @@ namespace PCTuner
                     case "wake-timers": err = Sleep.UndoTimers(e.UndoData); break;
                     case "setup": err = MySetup.Undo(e.UndoData); break;
                     case "held": err = Held.Undo(e.UndoData); break;
+                    case "sorted": err = Sorting.Undo(e.UndoData); break;
                     case "recycle": Util.Open("shell:RecycleBinFolder"); return "OPENED";
                     default: err = "Unknown kind of change."; break;
                 }

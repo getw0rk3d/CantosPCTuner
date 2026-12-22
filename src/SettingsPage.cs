@@ -14,7 +14,8 @@ namespace PCTuner
         readonly FlowLayoutPanel flow;
         readonly List<Control> sections = new List<Control>();
         readonly List<Label> wraps = new List<Label>();
-        readonly CheckBox weeklyOn, watchOn, wClean, wBackup, wApps, wCheck, restoreFirst, remember, checkUpdates, simple, details;
+        CheckBox trayOn, trayStart; ComboBox darks, lights, accents;
+        readonly CheckBox weeklyOn, watchOn, alertNet, alertDrive, wClean, wBackup, wApps, wCheck, restoreFirst, remember, checkUpdates, simple, details;
         readonly ComboBox day, hour;
         readonly Label weeklyNote, weeklyLast, themeNote;
         readonly RadioButton tAuto, tLight, tDark, lAuto, lEn, lEs;
@@ -65,12 +66,28 @@ namespace PCTuner
             wCheck.CheckedChanged += (s, e) => { if (!loading) { Settings.WeeklyCheck = wCheck.Checked; Saved(); } };
             Guard(weeklyOn); Guard(day); Guard(hour);
 
-            // ---- New start-up apps ----
-            var sw = Section("New start-up apps", null);
+            // ---- Alerts ----
+            var sw = Section("Alerts", "A Windows notification when something happens, also while this program is closed. All of them are off unless you turn them on.");
             watchOn = Check(sw, "Tell me when a program adds itself to start-up",
                 "Looks once, a minute after you sign in, and closes again: nothing keeps running. You get a Windows notification when a program was added, or when one you turned off is back on.");
             watchOn.CheckedChanged += async (s, e) => { if (!loading) await Run(watchOn.Checked ? "Turning on the start-up watch…" : "Turning off the start-up watch…", SetWatch); };
             Guard(watchOn);
+            alertNet = Check(sw, "Tell me when a new device joins my home network",
+                "Looks once an hour, for about 20 seconds, and closes again. It works in networks you opened in Repair → Who's on my network before, and nowhere else.");
+            alertDrive = Check(sw, "Tell me when a drive is almost full",
+                "Looks once an hour, and says it once a week at most. The Windows drive counts as almost full when less than a tenth of it is free, or less than 10 GB.");
+            alertNet.CheckedChanged += async (s, e) => { if (!loading) await Run("Saving…", () => SetAlert(alertNet, true)); };
+            alertDrive.CheckedChanged += async (s, e) => { if (!loading) await Run("Saving…", () => SetAlert(alertDrive, false)); };
+            Guard(alertNet); Guard(alertDrive);
+
+            // ---- Icon by the clock ----
+            var st = Section("Icon by the clock", null);
+            trayOn = Check(st, "Show an icon by the clock", "Right-click it to clean, to see the live numbers, to close background apps before a game or to turn the PC off later. Game boost then also works while this window is closed. It uses about 40 MB of memory.");
+            trayStart = Check(st, "Also when Windows starts", "Otherwise it's there after you open Cantos PC Tuner, until you restart.");
+            foreach (var c in new[] { trayOn, trayStart }) c.CheckedChanged += (s, e) =>
+            {
+                if (loading) return; string err = Tray.Set(trayOn.Checked, trayStart.Checked); loading = true; trayStart.Enabled = trayOn.Checked; if (!trayOn.Checked) trayStart.Checked = false; loading = false; SetStatus(err ?? L.T("Saved."));
+            };
 
             // ---- Look ----
             var look = Section("Look", null);
@@ -78,6 +95,12 @@ namespace PCTuner
             tAuto = Radio(themes, Theme.WindowsLight() ? "Follow Windows (light now)" : "Follow Windows (dark now)");
             tLight = Radio(themes, "Light");
             tDark = Radio(themes, "Dark");
+            var shades = Row(look); Action<string, ComboBox, string[], string[], string> pick = (word, c, keys, names, key) =>
+            {
+                var lab = Ui.Lbl(word, Theme.Base, Theme.Text); lab.Margin = new Padding(0, Ui.S(8), Ui.S(8), 0); shades.Controls.Add(lab); foreach (var n in names) c.Items.Add(L.T(n)); c.Margin = new Padding(0, Ui.S(2), Ui.S(18), 0); c.AccessibleName = L.T(word); shades.Controls.Add(c);
+                c.SelectedIndexChanged += (s, e) => { if (loading) return; Settings.Set(key, keys[c.SelectedIndex]); ThemeNote(); SetStatus("Saved."); };
+            };
+            pick("Dark look", darks = Ui.Combo(190), Theme.DarkStyles, new[] { "Standard", "Black (for OLED screens)", "Midnight blue", "Forest", "Plum" }, "styleDark"); pick("Light look", lights = Ui.Combo(130), Theme.LightStyles, new[] { "Standard", "Paper", "Mist" }, "styleLight"); pick("Buttons and marks", accents = Ui.Combo(120), Theme.Accents, new[] { "Blue", "Teal", "Green", "Purple", "Pink", "Orange", "Red" }, "accent");
             var lang = Ui.Lbl("Language", Theme.Bold, Theme.Text);
             lang.Margin = new Padding(0, Ui.S(12), 0, 0);
             look.Controls.Add(lang);
@@ -188,6 +211,8 @@ namespace PCTuner
             hour.SelectedIndex = Settings.WeeklyHour;
             wClean.Checked = Settings.WeeklyClean; wBackup.Checked = Settings.WeeklyBackup; wApps.Checked = Settings.WeeklyApps; wCheck.Checked = Settings.WeeklyCheck;
             string mode = Settings.ThemeMode;
+            darks.SelectedIndex = Array.IndexOf(Theme.DarkStyles, Theme.Style(false)); lights.SelectedIndex = Array.IndexOf(Theme.LightStyles, Theme.Style(true)); accents.SelectedIndex = Array.IndexOf(Theme.Accents, Theme.AccentName);
+            trayOn.Checked = Tray.On; trayStart.Checked = Tray.AtStart; trayStart.Enabled = Tray.On;
             tAuto.Checked = mode == "auto"; tLight.Checked = mode == "light"; tDark.Checked = mode == "dark";
             string lm = Settings.Language;
             lAuto.Checked = lm == "auto"; lEn.Checked = lm == "en"; lEs.Checked = lm == "es";
@@ -195,6 +220,7 @@ namespace PCTuner
             remember.Checked = Settings.RememberChoices;
             checkUpdates.Checked = Settings.CheckUpdates;
             simple.Checked = Settings.Simple;
+            alertNet.Checked = Watch.Network; alertDrive.Checked = Watch.Drives;
             details.Checked = Settings.Details;
             foreach (var rb in engines) rb.Checked = (string)rb.Tag == Settings.SearchEngine;
             loading = false;
@@ -248,6 +274,15 @@ namespace PCTuner
             SetStatus(want ? "On: you'll be told when a program adds itself to start-up." : "The start-up watch is off.");
         }
 
+        async Task SetAlert(CheckBox c, bool network)
+        {
+            bool want = c.Checked;
+            string err = await Task.Run(() => Watch.Set(network, want));
+            if (err != null) { loading = true; c.Checked = !want; loading = false; Tell(L.F("Couldn't change the alert:\n\n{0}", err)); return; }
+            bool known = !network || !want || NetDevices.Load().Count > 0;
+            SetStatus(!want ? "Saved. The alert is off." : known ? "Saved. The alert is on." : "Saved. Now open Repair → Who's on my network once, so it knows who belongs there.");
+        }
+
         // A new day or hour: the scheduled task moves too (when it's on).
         async Task Reschedule()
         {
@@ -281,7 +316,8 @@ namespace PCTuner
             string mode = Settings.ThemeMode;
             bool wantLight = mode == "light" || (mode == "auto" && Theme.WindowsLight());
             bool themeForced = Environment.GetEnvironmentVariable("CANTOSPCTUNER_THEME") != null;
-            bool themeDiffers = wantLight != Theme.Light && !themeForced;
+            var want = Theme.Colors(themeForced ? Theme.Light : wantLight, Theme.Style(themeForced ? Theme.Light : wantLight), Theme.AccentName);
+            bool themeDiffers = wantLight != Theme.Light && !themeForced || want[0] != Theme.Bg || want[9] != Theme.Accent;
             string lm = Settings.Language;
             bool wantEs = lm == "es" || (lm == "auto" && L.WindowsSpanish);
             string forcedLang = Environment.GetEnvironmentVariable("CANTOSPCTUNER_LANG");
@@ -300,17 +336,24 @@ namespace PCTuner
 
         async Task SaveSetup()
         {
-            string text = await Task.Run(() => MySetup.Write(t => t.IsOn(), DateTime.Now));
-            string file;
+            string text = await Task.Run(() => MySetup.Write(t => t.IsOn(), DateTime.Now)), err, file = SaveSetup(this, text, out err);
+            if (err != null) Tell(L.F("The file couldn't be saved:\n\n{0}", err));
+            SetStatus(file == null ? "" : L.F("Saved to {0}. On the other PC: Settings → Copy my setup → Load a saved setup.", file));
+        }
+
+        // Asks where, and writes it. null: not saved, and err says why unless the person changed their mind.
+        internal static string SaveSetup(IWin32Window owner, string text, out string err)
+        {
+            err = null; string file;
             using (var d = new SaveFileDialog { Title = L.T("Save my setup"), Filter = L.T("Saved setup") + " (*.json)|*.json", FileName = L.F("My PC setup {0}", DateTime.Now.ToString("yyyy-MM-dd")) + ".json",
                                                 InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) })
             {
-                if (d.ShowDialog(this) != DialogResult.OK) { SetStatus(""); return; }
+                if (d.ShowDialog(owner) != DialogResult.OK) return null;
                 file = d.FileName;
             }
             try { File.WriteAllText(file, text, new System.Text.UTF8Encoding(false)); }
-            catch (Exception ex) { Tell(L.F("The file couldn't be saved:\n\n{0}", ex.Message)); return; }
-            SetStatus(L.F("Saved to {0}. On the other PC: Settings → Copy my setup → Load a saved setup.", file));
+            catch (Exception ex) { err = ex.Message; return null; }
+            return file;
         }
 
         async Task LoadSetup()
@@ -407,7 +450,7 @@ namespace PCTuner
 
         static RadioButton Radio(Control parent, string text)
         {
-            var r = new RadioButton { Text = L.T(text), UseMnemonic = false, AutoSize = true, Font = Theme.Base, ForeColor = Theme.Text, BackColor = Theme.Panel, Margin = new Padding(0, Ui.S(4), Ui.S(18), 0) };
+            var r = new ThemedRadio { Text = L.T(text), UseMnemonic = false, AutoSize = true, Font = Theme.Base, ForeColor = Theme.Text, BackColor = Theme.Panel, Margin = new Padding(0, Ui.S(4), Ui.S(18), 0) };
             parent.Controls.Add(r);
             return r;
         }

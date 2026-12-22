@@ -40,16 +40,7 @@ namespace PCTuner
             tabs = new TabStrip(Body);
             var pMap = new Panel { BackColor = Theme.Bg };
             var barM = Ui.Toolbar();
-            drive = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = Ui.S(240), Font = Theme.Sub, BackColor = Theme.Panel2, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat, Margin = new Padding(0, Ui.S(5), Ui.S(10), 0),
-                                   DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = Ui.S(22) };
-            drive.DrawItem += (s, e) =>
-            {
-                if (e.Index < 0) return;
-                bool sel = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
-                using (var b = new SolidBrush(sel ? Theme.Select : Theme.Panel2)) e.Graphics.FillRectangle(b, e.Bounds);
-                TextRenderer.DrawText(e.Graphics, drive.Items[e.Index].ToString(), drive.Font, new Rectangle(e.Bounds.X + Ui.S(4), e.Bounds.Y, e.Bounds.Width - Ui.S(4), e.Bounds.Height), Theme.Text,
-                    TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
-            };
+            drive = Ui.Combo(240); drive.Margin = new Padding(0, Ui.S(5), Ui.S(10), 0);
             foreach (var d in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
                 drive.Items.Add(L.F("{0}  {1}({2} used)", d.Name, (string.IsNullOrEmpty(d.VolumeLabel) ? "" : d.VolumeLabel + "  "), Util.Size(d.TotalSize - d.TotalFreeSpace)));
             if (drive.Items.Count > 0) drive.SelectedIndex = 0;

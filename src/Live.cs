@@ -19,6 +19,7 @@ namespace PCTuner
         public double? Cpu, Mem, Gpu, Temp, Disk, Ssd;   // percent, and °C
         public double? Ghz, Watts;                  // the processor's speed now, and what the whole chip uses
         public double? Down, Up;                    // bits per second
+        public double? Fps;                         // pictures per second of the program in front, for the Mini view
         public long MemUsed, MemTotal, GpuUsed, GpuTotal;
         public string Drive; public double DriveBytes;
     }
@@ -128,6 +129,7 @@ namespace PCTuner
                     {
                         var use = Values(engines);
                         if (use.Count > 0) n.Gpu = GpuUse(use, g.Luid);   // no counters at all: not known, which isn't 0%
+                        double? own = Nvidia.Busy(g.Name); if (own.HasValue && !(n.Gpu > own)) n.Gpu = own;
                         double used = Values(gpuMemory).Where(k => k.Key.IndexOf(g.Luid, StringComparison.OrdinalIgnoreCase) >= 0).Sum(k => k.Value);
                         n.GpuUsed = (long)used; n.GpuTotal = g.Memory;
                     }
@@ -427,6 +429,7 @@ namespace PCTuner
             if (open.WindowState == FormWindowState.Minimized) open.WindowState = FormWindowState.Normal;
             open.Activate();
         }
+        internal static void Strip() { Open(); if (open.mini == null) open.Small(); }   // from the icon by the clock
 
         // The strip instead of the window, and back.
         LiveMini mini;
@@ -434,15 +437,16 @@ namespace PCTuner
         internal void Small()
         {
             if (mini != null) return;
+            if (Power.Armed) Task.Run(() => Fps.Start());   // needs administrator; without it there's no FPS part
             mini = new LiveMini(Big); if (data.Count > 0) mini.Set(data[data.Count - 1], GpuName != null, tempSeen);
             var m = mini; m.FormClosed += (s, e) => { if (mini == m && e.CloseReason == CloseReason.UserClosing) Big(); };
             mini.Show(); Hide();
         }
-        protected override void OnFormClosed(FormClosedEventArgs e) { var m = mini; mini = null; if (m != null) m.Close(); base.OnFormClosed(e); }
+        protected override void OnFormClosed(FormClosedEventArgs e) { var m = mini; mini = null; if (m != null) { m.Close(); Task.Run(() => Fps.Stop()); } base.OnFormClosed(e); }
         internal void Big()
         {
             var m = mini; mini = null; if (IsDisposed) return;
-            Show(); Fill(); if (m != null) m.Close();
+            Show(); Fill(); if (m != null) m.Close(); Task.Run(() => Fps.Stop());
         }
 
         // sample: the picture test's made-up minutes; nothing is measured then.
@@ -590,7 +594,7 @@ namespace PCTuner
                 if (IsDisposed) return;
                 if (asked != meter.Gpu) { n.Gpu = null; n.Temp = null; }
                 Take(n); Rows();
-                if (mini != null) mini.Set(n, GpuName != null, tempSeen);
+                if (mini != null) { if (Fps.On) n.Fps = Fps.Front(); mini.Set(n, GpuName != null, tempSeen); }
                 else if (WindowState != FormWindowState.Minimized) Fill();
             }
             catch (Exception ex) { Util.Log("Live graphs: " + ex.Message); }
@@ -667,7 +671,7 @@ namespace PCTuner
 
         internal void Set(LiveNow n, bool card, bool warmth)
         {
-            var l = new List<Part>();
+            var l = new List<Part>(); if (Fps.On || n.Fps.HasValue) l.Add(new Part { Word = "FPS", Value = n.Fps.HasValue ? n.Fps.Value.ToString("0", L.Culture) : "—", Widest = "888" });
             Func<double?, string> pc = v => v.HasValue ? LiveDialog.Percent(v.Value) : "—";
             l.Add(new Part { Word = "CPU", Value = pc(n.Cpu), Widest = "100%", Warn = n.Cpu >= 95 });
             if (card) l.Add(new Part { Word = "GPU", Value = pc(n.Gpu) + (warmth ? "  " + (n.Temp.HasValue ? n.Temp.Value.ToString("0", L.Culture) + "°" : "—") : ""), Widest = warmth ? "100%  100°" : "100%", Warn = n.Temp >= LiveDialog.HotGpu });

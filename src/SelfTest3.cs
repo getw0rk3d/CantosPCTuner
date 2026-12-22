@@ -220,9 +220,10 @@ namespace PCTuner
                 { "Leftovers", () => new LeftoverDialog("Zqxw", new List<Leftover>(), false) }, { "Restore points", () => new RestorePointsDialog() }, { "DNS", () => new DnsDialog() }, { "Scores", () => new ScoreHistoryDialog() }, { "Sleep", () => new SleepDialog() },
                 { "Slow", () => new SlowDialog(new SlowInput()) }, { "Speed", () => new SpeedDialog(new List<string> { "C:\\" }, null) }, { "Not working", () => new TroublesDialog(true) }, { "Screen and sound", () => new TryOutDialog("Zqxw speakers", "Zqxw mic") },
                 { "Tune up", () => new TuneUpDialog(new ScanState(), 80) }, { "Text", () => new TextDialog("x", "y") }, { "Welcome", () => new WelcomeDialog() }, { "What's new", () => new WhatsNewDialog() },
-                { "Move a folder", () => new MoveDialog(null) }, { "Who's on my network", () => new NetDevicesDialog(new NetHome()) }, { "Turn off later", () => new OffDialog() }, { "The last minute", () => new OffSoon("off", 60) }
+                { "Move a folder", () => new MoveDialog(null) }, { "Who's on my network", () => new NetDevicesDialog(new NetHome()) }, { "Turn off later", () => new OffDialog() },
+                { "Controller", () => new PadDialog() }, { "Webcam", () => new CamDialog(new List<string>()) }, { "Graphics card", () => new GpuDialog(new List<GpuCard> { new GpuCard { Name = "Zqxw 9000" } }) }, { "Internet speed", () => new WebSpeedDialog() }, { "Game servers", () => new PingDialog(false) }, { "Wi-Fi", () => new WifiDialog(false) }, { "Game boost", () => new BoostDialog() }, { "Similar photos", () => new PhotosDialog() }, { "Sort my Downloads", () => new SortDialog() }, { "Older versions", () => new VersionsDialog() }, { "Delete for good", () => new WipeDialog() }, { "Ready to sell", () => new SellDialog() }, { "Before and after", () => new CompareDialog(new List<Snap>()) }, { "The last minute", () => new OffSoon("off", 60) }
             };
-            var bad = new List<string>(); string now = "";
+            var bad = new List<string>(); var dark = new List<string>(); string now = "";
             System.Threading.ThreadExceptionEventHandler oops = (s, e) => bad.Add(now + ": " + e.Exception);   // an error while a window works or closes
             Application.ThreadException += oops;
             try
@@ -245,13 +246,15 @@ namespace PCTuner
                                 if (!scrolls && (!f.ClientRectangle.Contains(r) || !host.Contains(b.Bounds))) bad.Add(win.Key + " (" + size + "): " + b.Text + " is out of sight");
                             }
                             foreach (var g in Inner(f).OfType<DataGridView>().Where(x => x.Visible && x.Height < Ui.S(90))) bad.Add(win.Key + " (" + size + "): the list is only " + g.Height + " high");
+                            dark.AddRange(Unreadable(f).Select(x => win.Key + ": " + x));
                             f.Close();
                         }
                     }
                     catch (Exception ex) { bad.Add(win.Key + ": " + ex.GetType().Name + " " + ex.Message); }
             }
             finally { Finish(Task.Delay(100)); Application.ThreadException -= oops; Ui.Room = room; MyBackup.Usual = usual; MyBackup.Drives = drives; Mover.Drives = other; }
-            foreach (var x in bad) log.AppendLine("     " + x);
+            foreach (var x in bad.Concat(dark)) log.AppendLine("     " + x);
+            Check("every window: all text can be read in the " + (Theme.Light ? "light" : "dark") + " theme", dark.Count == 0);
             Check("small screen: " + wins.Count + " windows fit " + w + " x " + hgt + " with every button in sight", bad.Count == 0);
         }
 

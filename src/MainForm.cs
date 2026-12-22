@@ -61,7 +61,7 @@ namespace PCTuner
                     try { Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = true, Verb = "runas" }); Application.Exit(); }
                     catch { }
                 }, true);
-                up.Margin = new Padding(0, 0, 0, Ui.S(8));
+                up.Margin = new Padding(0, 0, 0, Ui.S(8)); up.Padding = new Padding(Ui.S(4), Ui.S(3), Ui.S(4), Ui.S(3));   // the Spanish just fits the sidebar
                 foot.Controls.Add(up);
             }
             versionLink = new LinkLabel { Text = L.F("v{0} · Check for updates", Updater.CurrentText), AutoSize = true, LinkColor = Theme.Muted, ActiveLinkColor = Theme.Text, Font = Theme.Base, Margin = new Padding(0, 0, 0, Ui.S(4)) };
@@ -88,10 +88,11 @@ namespace PCTuner
             AddPage("history","", "History", new HistoryPage());
 
             Load += (s, e) => Go(Program.FirstPage);
+            var games = new System.Windows.Forms.Timer { Interval = 4000 }; games.Tick += (s, e) => { if (Power.Armed && !Tray.Running) Task.Run(() => Boost.Tick()); }; games.Start(); Disposed += (s, e) => games.Dispose();   // Game boost
             Shown += async (s, e) =>
             {
                 if (Program.Testing) return;
-                Updater.CleanupOld(); AutoClean.RefreshCopy();
+                Updater.CleanupOld(); AutoClean.RefreshCopy(); if (Power.Armed) Tray.Ensure();
                 var purge = Task.Run(() => { try { Held.Purge(DateTime.Now); } catch (Exception ex) { Util.Log("Removed folders: " + ex.Message); } Mover.Heal(); });   // what has waited its 30 days
                 bool firstRun = !Settings.WelcomeShown;
                 if (firstRun) { Settings.WelcomeShown = true; ShowWelcome(); }
@@ -99,6 +100,7 @@ namespace PCTuner
                 WeeklyNeeds();
                 StartupNews();
                 if (Settings.CheckUpdates) await CheckUpdate(false);
+                if (Program.Wanted == "network" && !IsDisposed) NetDevicesDialog.Open(this);
             };
             FormClosing += (s, e) =>
             {
@@ -222,6 +224,12 @@ namespace PCTuner
         {
             if (latest == null) return;
             if (pages.Values.Any(p => p.Busy) || NetWatchDialog.Running || OffDialog.Waiting) { MessageBox.Show(this, L.T("Wait until the current task finishes, then update."), "Cantos PC Tuner"); return; }
+            if (Updater.FromWinget(Application.ExecutablePath))
+            {
+                if (MessageBox.Show(this, L.F("Version {0} is out. This copy was installed with winget, so winget updates it too:\n\n{1}\n\nOK copies this line. Close Cantos PC Tuner, paste it in a terminal and press Enter. winget can be a few days behind the download page.", latest.Tag, Updater.WingetLine),
+                        L.T("Update"), MessageBoxButtons.OKCancel, MessageBoxIcon.Information) == DialogResult.OK) try { Clipboard.SetText(Updater.WingetLine); } catch (Exception ex) { Util.Log("Copy failed: " + ex.Message); }
+                return;
+            }
             string notes = (latest.Notes ?? "").Trim();
             if (notes.Length > 900) notes = notes.Substring(0, 900) + "…";
             if (MessageBox.Show(this, L.F("Update Cantos PC Tuner from {0} to {1}?\n\n{2}\n\nIt downloads from GitHub, replaces this copy ({3}) and opens again.", Updater.CurrentText, latest.Tag, notes, Application.ExecutablePath),
@@ -230,6 +238,7 @@ namespace PCTuner
             string err = await Task.Run(() => Updater.Install(latest));
             if (err == null)
             {
+                Tray.Stop();   // the new version starts its own
                 SaveWindow();
                 try { Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = true }); } catch { }
                 Application.Exit();

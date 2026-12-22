@@ -23,7 +23,7 @@ namespace PCTuner
         internal static string KeyOf(StartupItem i) { return i.Kind + "|" + i.Where + "|" + Changes.Steady(i.Kind == "Task" ? i.TaskPath : i.Name); }
 
         // Our own tasks aren't news: this one, weekly maintenance, and apps the user set to start later.
-        static bool Ours(StartupItem i) { return i.Kind == "Task" && (i.TaskPath ?? "").TrimStart('\\').StartsWith("Cantos PC Tuner", StringComparison.OrdinalIgnoreCase); }
+        static bool Ours(StartupItem i) { return i.Name == Tray.RunName || i.Kind == "Task" && (i.TaskPath ?? "").TrimStart('\\').StartsWith("Cantos PC Tuner", StringComparison.OrdinalIgnoreCase); }
 
         // ---- The list of what's known ----
 

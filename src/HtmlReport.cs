@@ -15,6 +15,38 @@ namespace PCTuner
         static string SevClass(Sev s) { return s == Sev.Bad ? "bad" : s == Sev.Warn ? "warn" : s == Sev.Info ? "info" : "good"; }
         static string SevWord(Sev s) { return s == Sev.Bad ? "Needs fixing" : s == Sev.Warn ? "Look at" : s == Sev.Info ? "Note" : "OK"; }
 
+        // The start of a page of our own: this report and "Before and after".
+        internal static string Head(string title)
+        {
+            var sb = new StringBuilder();
+            sb.Append("<!DOCTYPE html><html lang=\"" + (L.Es ? "es" : "en") + "\"><head><meta charset=\"utf-8\"><title>").Append(H(title)).Append("</title><style>")
+              .Append("body{font:14px/1.45 'Segoe UI',system-ui,sans-serif;color:#1b1d23;background:#f4f5f8;margin:0;padding:28px}")
+              .Append("main{max-width:1100px;margin:auto}h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}")
+              .Append(".sub{color:#5c6270}.card{background:#fff;border:1px solid #dfe2e8;border-radius:10px;padding:14px 18px;margin:10px 0}")
+              .Append(".grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.k{color:#5c6270;font-size:12px}.v{font-weight:600}")
+              .Append("table{border-collapse:collapse;width:100%;background:#fff;border:1px solid #dfe2e8;border-radius:10px;overflow:hidden}")
+              .Append("th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #eceef2;vertical-align:top}th{background:#f0f2f6;font-weight:600;font-size:13px}")
+              .Append(".tag{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:600;white-space:nowrap}")
+              .Append(".bad{background:#fde3e3;color:#b01c1c}.warn{background:#fdf0dc;color:#8a4e00}.info{background:#e1edfd;color:#0b5bb5}.good{background:#dff5e7;color:#0e7a3c}")
+              .Append(".score{font-size:40px;font-weight:700}@media print{body{background:#fff;padding:0}.card,table{break-inside:avoid}}")
+              .Append("</style></head><body><main>");
+            return sb.ToString();
+        }
+
+        // In "Reports" beside the program, or in Documents when that can't be written to. Returns where it is.
+        internal static string Keep(string html, string name)
+        {
+            string dir = Path.Combine(OfflineKit.ExeDir, "Reports"), path = null;
+            try { Directory.CreateDirectory(dir); path = Path.Combine(dir, name); File.WriteAllText(path, html, new UTF8Encoding(false)); }
+            catch
+            {
+                dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Cantos PC Tuner reports");
+                Directory.CreateDirectory(dir); path = Path.Combine(dir, name);
+                File.WriteAllText(path, html, new UTF8Encoding(false));
+            }
+            return path;
+        }
+
         public static string Build(List<Finding> findings, ScanState st, int score)
         {
             var sb = new StringBuilder();
@@ -31,17 +63,7 @@ namespace PCTuner
             catch { }
             var boot = Health.LastBoot();
 
-            sb.Append("<!DOCTYPE html><html lang=\"" + (L.Es ? "es" : "en") + "\"><head><meta charset=\"utf-8\"><title>").Append(Tx("PC report:")).Append(" ").Append(H(Environment.MachineName)).Append("</title><style>")
-              .Append("body{font:14px/1.45 'Segoe UI',system-ui,sans-serif;color:#1b1d23;background:#f4f5f8;margin:0;padding:28px}")
-              .Append("main{max-width:1100px;margin:auto}h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}")
-              .Append(".sub{color:#5c6270}.card{background:#fff;border:1px solid #dfe2e8;border-radius:10px;padding:14px 18px;margin:10px 0}")
-              .Append(".grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.k{color:#5c6270;font-size:12px}.v{font-weight:600}")
-              .Append("table{border-collapse:collapse;width:100%;background:#fff;border:1px solid #dfe2e8;border-radius:10px;overflow:hidden}")
-              .Append("th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #eceef2;vertical-align:top}th{background:#f0f2f6;font-weight:600;font-size:13px}")
-              .Append(".tag{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:600;white-space:nowrap}")
-              .Append(".bad{background:#fde3e3;color:#b01c1c}.warn{background:#fdf0dc;color:#8a4e00}.info{background:#e1edfd;color:#0b5bb5}.good{background:#dff5e7;color:#0e7a3c}")
-              .Append(".score{font-size:40px;font-weight:700}@media print{body{background:#fff;padding:0}.card,table{break-inside:avoid}}")
-              .Append("</style></head><body><main>");
+            sb.Append(Head(L.T("PC report:") + " " + Environment.MachineName));
 
             sb.Append("<h1>").Append(Tx("PC report:")).Append(" ").Append(H(Environment.MachineName)).Append("</h1><div class=\"sub\">")
               .Append(H(L.F("Made by Cantos PC Tuner {0} on {1}", Updater.CurrentText, DateTime.Now.ToString("f", L.Culture)))).Append(Util.IsAdmin ? "" : " " + Tx("(not as administrator: some checks were skipped)")).Append("</div>");

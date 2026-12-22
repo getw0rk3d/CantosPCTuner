@@ -9,8 +9,9 @@ $icon = Join-Path $root 'assets\app.ico'
 if (-not (Test-Path $icon)) { & (Join-Path $root 'tools\make-icon.ps1') -Path $icon }
 $src = Get-ChildItem (Join-Path $root 'src') -Filter *.cs | ForEach-Object { $_.FullName }
 $csArgs = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001', '/warn:3',
-    "/out:$out\CantosPCTuner.exe", "/win32manifest:$root\app.manifest", "/win32icon:$icon",
+    "/out:$out\CantosPCTuner.exe", "/win32manifest:$root\app.manifest", "/win32icon:$icon", "/resource:$root\assets\makers.bin,makers",
     '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:System.Management.dll',
+    "/lib:$(Join-Path (Split-Path $csc) 'WPF')", '/r:PresentationCore.dll', '/r:WindowsBase.dll', '/r:System.Xaml.dll',   # Windows' own picture reader (Similar photos)
     '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll', '/r:System.Web.Extensions.dll') + $src
 & $csc $csArgs
 if ($LASTEXITCODE -ne 0) { throw "Build failed" }

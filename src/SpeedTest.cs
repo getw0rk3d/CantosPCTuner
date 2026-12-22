@@ -527,7 +527,7 @@ namespace PCTuner
             room.Controls.Add(table); Ui.DarkScroll(room); Controls.Add(room);
             foot = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = Ui.S(50), FlowDirection = FlowDirection.RightToLeft, BackColor = Theme.Bg, Padding = new Padding(0, Ui.S(8), Ui.S(12), 0) };
             var close = Ui.Btn("Close", (s, e) => Close());
-            foot.Controls.Add(close); Controls.Add(foot); CancelButton = close; room.BringToFront();
+            foot.Controls.Add(close); foot.Controls.Add(Ui.Btn("Graphics card test", (s, e) => GpuDialog.Open(this))); Controls.Add(foot); CancelButton = close; room.BringToFront();
             FormClosing += (s, e) => { closing = true; if (stop != null) stop.Cancel(); };
             ShowLast();
             Fit();

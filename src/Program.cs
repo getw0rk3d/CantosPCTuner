@@ -14,14 +14,15 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("Cantos PC Tuner")]
 [assembly: System.Reflection.AssemblyCompany("Cantos")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 getw0rk3d. MIT License.")]
-[assembly: System.Reflection.AssemblyVersion("2.6.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.6.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.7.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.7.0.0")]
 
 namespace PCTuner
 {
     static class Program
     {
         public static string FirstPage = "overview";
+        public static string Wanted;   // from a notification or the icon by the clock: startup, cleaner, settings or network
         public static bool Testing;   // snapshot runs: don't read or save the window size
 
         [STAThread]
@@ -35,7 +36,9 @@ namespace PCTuner
             }
             if (args.Contains("--auto-clean")) return AutoClean.Run();
             if (args.Contains("--startup-watch")) return StartWatch.Run();
-            if (Arg(args, "--page") == "startup") FirstPage = "startup";   // from its notification
+            if (args.Contains("--watch")) return Watch.Run();
+            Wanted = Arg(args, "--page");
+            if (Wanted == "startup" || Wanted == "cleaner" || Wanted == "settings") FirstPage = Wanted; else if (Wanted == "network") FirstPage = "repair"; else Wanted = null;
             if (args.Contains("--notify-test"))
             {
                 // Test aid: shows the notification weekly maintenance uses, with made-up text. Changes nothing.
@@ -58,11 +61,19 @@ namespace PCTuner
             if (ot != null) return OfflineTest(ot, args.Skip(Array.IndexOf(args, "--offline-test") + 2).ToArray());
             string snap = Arg(args, "--snapshot");
 
+            if (snap == null && Arg(args, "--dpi-test") == null)
+            {
+                string real = Updater.Real(Application.ExecutablePath);   // started through winget's link: carry on as the real file
+                if (real != null) try { Process.Start(new ProcessStartInfo(real, string.Join(" ", args.Select(a => a.Contains(' ') ? "\"" + a + "\"" : a))) { UseShellExecute = true }); return 0; } catch (System.ComponentModel.Win32Exception) { }
+            }
+
+            if (args.Contains("--tray")) { Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); Crash.Hook(); Power.Arm(); return Tray.Run(); }   // the icon by the clock
+
             if (!Util.IsAdmin && snap == null && Arg(args, "--dpi-test") == null && !args.Contains("--no-elevate"))
             {
                 try
                 {
-                    Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--elevated" + (FirstPage != "overview" ? " --page " + FirstPage : "")) { UseShellExecute = true, Verb = "runas" });
+                    Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--elevated" + (Wanted != null ? " --page " + Wanted : "")) { UseShellExecute = true, Verb = "runas" });
                     return 0;
                 }
                 catch (System.ComponentModel.Win32Exception) { /* the user said no: carry on in limited mode */ }

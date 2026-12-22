@@ -43,7 +43,7 @@ namespace PCTuner
         };
 
         // Buttons that say what they do only next to their card or list: "Run", "Open", "Refresh"…
-        static readonly string[] GenericEn = { "Run", "Open", "Refresh", "Close", "OK", "Cancel", "Stop", "Check again", "Clear output", "Scan again", "Analyze" };
+        static readonly string[] GenericEn = { "Run", "Open", "Refresh", "Close", "OK", "Cancel", "Stop", "Check again", "Close the output", "Scan again", "Analyze" };
         static HashSet<string> generic;
 
         readonly MainForm main;
@@ -188,7 +188,8 @@ namespace PCTuner
             {
                 var old = c.BackColor;
                 c.BackColor = Theme.Select;
-                timer.Tick += (s, e) => { timer.Dispose(); c.BackColor = old; flashing.Remove(c); };
+                var gray = c.Controls.OfType<Label>().Where(l => l.ForeColor == Theme.Muted).ToList(); foreach (var l in gray) l.ForeColor = Theme.Text;   // gray is hard to read on the highlight
+                timer.Tick += (s, e) => { timer.Dispose(); c.BackColor = old; foreach (var l in gray) l.ForeColor = Theme.Muted; flashing.Remove(c); };
             }
             timer.Start();
         }
@@ -291,7 +292,7 @@ namespace PCTuner
             else
             {
                 TextRenderer.DrawText(e.Graphics, s.Text, Theme.Bold, new Rectangle(r.X, r.Y + Ui.S(4), r.Width, Ui.S(20)), Theme.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
-                TextRenderer.DrawText(e.Graphics, s.Where, Theme.Base, new Rectangle(r.X, r.Y + Ui.S(23), r.Width, Ui.S(20)), Theme.Muted, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(e.Graphics, s.Where, Theme.Base, new Rectangle(r.X, r.Y + Ui.S(23), r.Width, Ui.S(20)), sel ? Theme.Text : Theme.Muted, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
             }
         }
     }

@@ -80,10 +80,10 @@ namespace PCTuner
             return null;
         }
 
-        // The copy goes when nothing runs it any more: weekly maintenance and the start-up watch share it.
+        // The copy goes when nothing runs it any more: weekly maintenance, the start-up watch and the hourly look share it.
         internal static void DropCopy()
         {
-            try { if (File.Exists(CopyPath) && !IsOn() && !StartWatch.IsOn()) File.Delete(CopyPath); } catch { }
+            try { if (File.Exists(CopyPath) && !IsOn() && !StartWatch.IsOn() && !Watch.IsOn()) File.Delete(CopyPath); } catch { }
         }
 
         internal static string CopySelf()

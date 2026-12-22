@@ -10,20 +10,19 @@ namespace PCTuner
     class WhatsNewDialog : Form
     {
         // Rewritten for each version: { title, text }.
-        internal const string For = "2.6";
+        internal const string For = "2.7";
         internal static readonly string[][] Items =
         {
-            new[] { "Move a folder to another drive", "On the Repair page and in the Drive map: makes room by moving a game or a folder with videos to another drive. A link stays, so everything still works." },
-            new[] { "Back up my files", "On the Repair page: copies your documents, pictures and other folders to a USB or second drive, by hand or every week. Later copies only take what's new or changed." },
-            new[] { "Who's on my network", "On the Repair page: the phones, TVs and other devices in your home network. New ones are marked, and you can give each a name." },
-            new[] { "Turn off later", "On the Repair page: turns the PC off, restarts it or puts it to sleep after some time, when a download is done or when a program closes." },
-            new[] { "Speed and stress test", "On the Repair page: how fast the processor, the memory and the drive are, next to your earlier results, and whether the PC keeps its speed when everything is busy." },
-            new[] { "New start-up apps", "In Settings: get a notification when a program adds itself to start-up, or when one you turned off is back on." },
-            new[] { "Something not working?", "On the Repair page: no sound, stuck printing, Windows Update, the Store, search, the taskbar, Bluetooth, a wrong clock. Find it in the list and press Fix." },
-            new[] { "Internet use", "On the Repair page: which programs use your internet and how much, from the last 5 minutes to the last 30 days." },
-            new[] { "Test screen, sound, mic, keyboard and mouse", "On the Repair page: finds dead pixels, a silent speaker or microphone, dead keys, and keys or mouse buttons that press themselves twice." },
-            new[] { "Copy my setup", "In Settings: takes your settings and your Windows tidy-up and Gaming switches to another PC in one small file." },
-            new[] { "Live graphs: a strip for games", "Mini view shows the numbers in one small strip above your game. The graphs also have the processor's speed, the SSD's temperature, up to 2 hours, and Save the numbers." }
+            new[] { "Easier to read in the dark", "Text on switched-off buttons, in search boxes and in drop-downs was black on dark. Everything is light now, in every window." },
+            new[] { "More colors", "In Settings, under Look: black, midnight, forest and plum for the dark theme, paper and mist for the light one, and seven colors for the buttons." },
+            new[] { "Game boost, and FPS in the strip", "On the Gaming page: closes the apps you choose while you play and opens them again after. As administrator, Mini view also shows the game's FPS." },
+            new[] { "Internet speed, Wi-Fi and game servers", "On the Repair page: how fast your internet is and whether it stays quick when it's busy, which Wi-Fi channel is the quietest, and which game region answers fastest." },
+            new[] { "Test a controller, webcam, graphics card and monitor", "On the Repair page: finds a drifting stick, a dark webcam, a graphics card that overheats or makes mistakes, and shadows behind moving things." },
+            new[] { "Similar photos, and Sort my Downloads", "On the Repair page: finds photos that look alike and keeps the best, and puts loose downloads into folders by type. One click puts them back." },
+            new[] { "Older versions of a file", "On the Repair page: saved over something? Gets an earlier copy from your backup." },
+            new[] { "Delete for good, and Get this PC ready to sell", "On the Repair page: deletes files so nobody can bring them back, and shows the steps before you sell or give away a PC." },
+            new[] { "Icon by the clock, and alerts", "In Settings: a small menu always at hand, and a notification when a new device joins your network or a drive is almost full. Both are off until you turn them on." },
+            new[] { "Before and after", "On the History page: compares two scans, so you see what cleaning and tidying did for this PC." }
         };
 
         // True when this version's notes haven't been shown on this PC yet (never on a first run: the welcome note covers that).

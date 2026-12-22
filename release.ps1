@@ -41,24 +41,26 @@ $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 
 if (-not $Notes) {
     $Notes = @"
 **What's new in $ver**
-- New "Move a folder to another drive" on the Repair page and in the Drive map: makes room on a full drive. It copies a game or a folder with videos, checks every byte, and leaves a link so programs and shortcuts still find it. The old copy stays until you've seen that it works, and Move back undoes it
-- New "Who's on my network": the phones, TVs, consoles and other devices in your home network. New ones are marked, and you can give each a name
-- New "Turn off later": turns the PC off, restarts it or puts it to sleep after some time, when a download is done or when a program closes
-- New in Live graphs: "Mini view", the numbers in one small strip above your game
-- New "Back up my files" on the Repair page: copies your documents, pictures and other folders to a USB or second drive as normal files. Later copies only take what's new or changed, earlier versions are kept, nothing in the backup is ever deleted, and weekly maintenance can do it for you
-- New "Keyboard and mouse test": every key and button lights up. Finds dead keys, and keys or mouse buttons that press themselves twice
-- New "Speed and stress test": how fast the processor, the memory and the drive are, next to your earlier results, and whether the PC keeps its speed and makes no mistakes when everything is busy
-- New in Settings: a notification when a program adds itself to start-up, or when one you turned off is back on. Nothing keeps running for it
-- New "Something not working?" on the Repair page: one-click fixes for no sound, stuck printing, Windows Update, the Microsoft Store, search, the taskbar, Bluetooth and a wrong clock
-- New on Programs, Leftover folders: "Broken shortcuts" finds shortcuts on the desktop and in Start whose program is gone. What you remove can be put back for 30 days
-- New "Internet use": which programs use your internet and how much, from the last 5 minutes to 30 days
-- New "Test screen, sound and mic": dead pixels, left and right speaker, and whether the microphone hears you
-- New in Settings: "Copy my setup" takes your settings and your Windows tidy-up and Gaming switches to another PC
-- Live graphs: the processor's speed and power, the SSD's temperature, up to 2 hours, and "Save the numbers" for a spreadsheet
-- Internet check: a button that opens Cloudflare's speed test in your browser
-- Drive health: many drives now show their temperature without administrator
-- Every window now fits small laptop screens, with its buttons in sight
-- Fixed: closing "Crashes and freezes", "Sleep and wake" or a few other windows while they were still reading could show an error
+- Fixed: in the dark theme, the text on switched-off buttons, in search boxes, tick boxes and drop-downs was black on dark. All of it can be read now, in every window
+- New in Settings, Look: black, midnight, forest and plum shades for the dark theme, paper and mist for the light one, and seven colors for the buttons
+- New "Game boost" on the Gaming page: closes the apps you choose while you play and opens them again after, with a button or by itself when a game starts. Off until you turn it on
+- Mini view shows the FPS of the game in front when the program runs as administrator. Nothing is put into the game
+- New "Internet speed" on the Repair page: how fast your internet is, down and up, and whether it stays quick when the line is busy
+- New "Wi-Fi around me": every Wi-Fi network in range, how strong yours is, and which channel is the quietest for your router
+- New "Ping to game servers": which region of a game answers fastest, from 18 places
+- New "Controller test", with a check for stick drift
+- New "Webcam test": what your camera sees, before a call, and what's wrong when it doesn't work
+- New "Graphics card test": how fast the card is, and whether it stays cool and makes no mistakes when it works hard
+- New "Monitor motion test": shadows behind moving things, stutter, and whether the screen runs at its full speed
+- New "Similar photos": finds photos that look alike, also in another size or format, and keeps the best of each group
+- New "Sort my Downloads": puts loose files into folders by type, and one click puts them back
+- New "Older versions of a file": gets an earlier copy from your backup when you saved over something
+- New "Delete for good": writes over files so nobody can bring them back, and over what was deleted earlier from a drive
+- New "Get this PC ready to sell": the steps in the right order, from the backup to the reset
+- New in Settings: an icon by the clock with a small menu, and notifications for a new device in your home network and for a drive that's almost full. All off until you turn them on
+- New "Before and after" on the History page: compares two scans, so you see what cleaning and tidying did
+- "Who's on my network" says who made each device
+- The Repair page is sorted into groups, and its results open in a panel of their own
 - Everything new is in Spanish too
 
 **Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit. If you have 1.1.0 or newer, the Update button at the bottom left installs this one.
@@ -68,7 +70,7 @@ if (-not $Notes) {
 - Drivers: missing/outdated check, makers' download pages, old driver cleanup, backup and install from a folder
 - Disk space map and one-click Windows repair tools
 
-**On PCs without internet**, everything works except app updates and Windows Update. On a PC with internet, run it from the flash drive and use Drivers -> Missing components -> *Save installers for offline use*. Then it can install Visual C++, DirectX, .NET and WebView2 offline.
+**On PCs without internet**, everything works except app updates, Windows Update and the internet tests. On a PC with internet, run it from the flash drive and use Drivers -> Missing components -> *Save installers for offline use*. Then it can install Visual C++, DirectX, .NET and WebView2 offline.
 
 If Windows shows *"Windows protected your PC"*, click **More info -> Run anyway**. It does that for every new unsigned program. If your antivirus removed it, restore it from the antivirus's quarantine and allow it (only if you downloaded it from this page).
 

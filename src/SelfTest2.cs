@@ -42,6 +42,7 @@ namespace PCTuner
             NetDevicesChecks();
             MiniChecks();
             OffLaterChecks();
+            ReadableChecks(); PadChecks(); CamChecks(); GpuChecks(); MotionChecks(); MakerChecks(); WebSpeedChecks(); PingChecks(); WifiChecks(); BoostChecks(); FpsChecks(); PhotoChecks(); VersionChecks(); SortChecks(); WipeChecks(); SellChecks(); CompareChecks(); TrayChecks(); StyleChecks(); WingetChecks();
             SmallScreenChecks();
         }
 

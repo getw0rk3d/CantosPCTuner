@@ -15,23 +15,48 @@ namespace PCTuner
         // picked Light or Dark. Read once at start.
         public static readonly bool Light = ReadLight();
 
-        public static readonly Color Bg = Light ? Color.FromArgb(243, 244, 247) : Color.FromArgb(22, 23, 28);
-        public static readonly Color Side = Light ? Color.FromArgb(231, 233, 238) : Color.FromArgb(15, 16, 20);
-        public static readonly Color Panel = Light ? Color.FromArgb(255, 255, 255) : Color.FromArgb(30, 32, 39);
-        public static readonly Color PanelAlt = Light ? Color.FromArgb(247, 248, 250) : Color.FromArgb(34, 36, 44);
-        public static readonly Color Panel2 = Light ? Color.FromArgb(225, 228, 235) : Color.FromArgb(44, 46, 56);
-        public static readonly Color Hover = Light ? Color.FromArgb(210, 215, 225) : Color.FromArgb(56, 59, 71);
-        public static readonly Color Border = Light ? Color.FromArgb(222, 225, 231) : Color.FromArgb(46, 48, 58);
-        public static readonly Color Text = Light ? Color.FromArgb(24, 26, 32) : Color.FromArgb(232, 234, 240);
-        public static readonly Color Muted = Light ? Color.FromArgb(92, 98, 112) : Color.FromArgb(150, 155, 170);
-        public static readonly Color Accent = Light ? Color.FromArgb(0, 99, 220) : Color.FromArgb(56, 132, 255);
-        public static readonly Color AccentHover = Light ? Color.FromArgb(28, 122, 240) : Color.FromArgb(86, 152, 255);
+        // Settings → Look: the shades of the dark and the light look, and the color of buttons and marks.
+        internal static readonly string[] DarkStyles = { "standard", "black", "midnight", "forest", "plum" }, LightStyles = { "standard", "paper", "mist" }, Accents = { "blue", "teal", "green", "purple", "pink", "orange", "red" };
+        public static string Style(bool light) { string v = Settings.Get(light ? "styleLight" : "styleDark", "standard"); return Array.IndexOf(light ? LightStyles : DarkStyles, v) >= 0 ? v : "standard"; }
+        public static string AccentName { get { string v = Settings.Get("accent", "blue"); return Array.IndexOf(Accents, v) >= 0 ? v : "blue"; } }
+
+        static Color C(int rgb) { return Color.FromArgb(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255); }
+        static Color Mix(Color a, Color b, double part) { return Color.FromArgb((int)Math.Round(a.R + (b.R - a.R) * part), (int)Math.Round(a.G + (b.G - a.G) * part), (int)Math.Round(a.B + (b.B - a.B) * part)); }
+
+        // In order: Bg, Side, Panel, PanelAlt, Panel2, Hover, Border, Text, Muted, Accent, AccentHover, RowHover, Select.
+        internal static Color[] Colors(bool light, string style, string accent)
+        {
+            int[] c = light ? style == "paper" ? new[] { 0xF6F1E7, 0xECE5D6, 0xFFFCF5, 0xFAF5EA, 0xE6DDCB, 0xDACFB9, 0xE3DAC8, 0x2A2419, 0x6B6251 } : style == "mist" ? new[] { 0xE9EEF3, 0xDCE4EC, 0xFDFEFF, 0xF0F4F8, 0xD5DFE9, 0xC5D2DF, 0xD3DDE7, 0x16202B, 0x50606F }
+                    : new[] { 0xF3F4F7, 0xE7E9EE, 0xFFFFFF, 0xF7F8FA, 0xE1E4EB, 0xD2D7E1, 0xDEE1E7, 0x181A20, 0x5C6270 }
+                : style == "black" ? new[] { 0x000000, 0x000000, 0x0E0F12, 0x14151A, 0x202228, 0x2D3038, 0x26282F, 0xE8EAF0, 0x969BAA } : style == "midnight" ? new[] { 0x0F1626, 0x0A0F1C, 0x17203A, 0x1B2542, 0x243056, 0x2F3D68, 0x283357, 0xE6EBF8, 0x9AA8C8 }
+                : style == "forest" ? new[] { 0x121A17, 0x0C120F, 0x1A2521, 0x1E2B26, 0x293A34, 0x354A42, 0x2A3B35, 0xE4EDE8, 0x98ABA2 } : style == "plum" ? new[] { 0x1B1422, 0x130E19, 0x261D30, 0x2B2137, 0x3A2D4A, 0x4A3A5D, 0x3B2F4A, 0xEEE8F4, 0xAC9FBB }
+                : new[] { 0x16171C, 0x0F1014, 0x1E2027, 0x22242C, 0x2C2E38, 0x383B47, 0x2E303A, 0xE8EAF0, 0x969BAA };
+            var l = new Color[13]; for (int i = 0; i < 9; i++) l[i] = C(c[i]);
+            int[] a = accent == "teal" ? new[] { 0x0F9488, 0x0B7F78 } : accent == "green" ? new[] { 0x2E9B4F, 0x1C7F3C } : accent == "purple" ? new[] { 0x9A6BFF, 0x6D3FD6 } : accent == "pink" ? new[] { 0xE4559B, 0xC02672 } : accent == "orange" ? new[] { 0xDB6A1B, 0xB4500A } : accent == "red" ? new[] { 0xEB5353, 0xC22B2B } : new[] { 0x3884FF, 0x0063DC };
+            l[9] = C(a[light ? 1 : 0]); l[10] = accent == "blue" ? light ? C(0x1C7AF0) : C(0x5698FF) : Mix(l[9], Color.White, 0.14);
+            bool usual = style == "standard" && accent == "blue"; l[11] = usual ? light ? C(0xEAEFF8) : C(0x2A2D38) : Mix(l[2], l[9], light ? 0.07 : 0.10); l[12] = usual ? light ? C(0xCCE0FF) : C(0x263E6E) : Mix(l[2], l[9], light ? 0.20 : 0.34); return l;
+        }
+        static readonly Color[] now = Colors(Light, Style(Light), AccentName);
+
+        // How well two colors stand out from each other: 1 is not at all, 21 is black on white. Small text needs about 4.5.
+        internal static double Contrast(Color a, Color b)
+        {
+            Func<int, double> lin = v => { double x = v / 255.0; return x <= 0.03928 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4); };
+            Func<Color, double> lum = c => 0.2126 * lin(c.R) + 0.7152 * lin(c.G) + 0.0722 * lin(c.B);
+            double p = lum(a), q = lum(b); return (Math.Max(p, q) + 0.05) / (Math.Min(p, q) + 0.05);
+        }
+
+        // A color that can be read on "on": moved toward the text's color as far as it takes.
+        internal static Color Clear(Color c, Color on, Color text) { for (int i = 0; i < 10 && Contrast(c, on) < 4.5; i++) c = Mix(c, text, 0.15); return c; }
+        static readonly Dictionary<Color, Color> picked = new Dictionary<Color, Color>();
+        internal static Color Picked(Color c) { Color to; if (!picked.TryGetValue(c, out to)) picked[c] = to = Clear(c, Select, Text); return to; }   // for the chosen row of a list
+
+        public static readonly Color Bg = now[0], Side = now[1], Panel = now[2], PanelAlt = now[3], Panel2 = now[4], Hover = now[5], Border = now[6], Text = now[7], Muted = now[8], Accent = now[9], AccentHover = now[10];
+        public static readonly Color RowHover = now[11], Select = now[12];   // the row under the mouse, and the chosen one
         public static readonly Color Good = Light ? Color.FromArgb(14, 135, 64) : Color.FromArgb(64, 200, 110);
         public static readonly Color Info = Light ? Color.FromArgb(0, 105, 210) : Color.FromArgb(110, 170, 255);
         public static readonly Color Warn = Light ? Color.FromArgb(186, 104, 0) : Color.FromArgb(255, 180, 50);
         public static readonly Color Bad = Light ? Color.FromArgb(205, 35, 35) : Color.FromArgb(255, 95, 95);
-        public static readonly Color RowHover = Light ? Color.FromArgb(234, 239, 248) : Color.FromArgb(42, 45, 56);   // the row under the mouse
-        public static readonly Color Select = Light ? Color.FromArgb(204, 224, 255) : Color.FromArgb(38, 62, 110);
         public static readonly Color ConsoleBg = Light ? Color.FromArgb(250, 250, 252) : Color.FromArgb(12, 13, 16);
         public static readonly Color ConsoleText = Light ? Color.FromArgb(35, 38, 46) : Color.FromArgb(200, 205, 215);
 
@@ -59,8 +84,12 @@ namespace PCTuner
         // window's own colour, with a matching border and text, so the window looks like one piece (Windows 10 ignores these).
         // The main window already has its handle here (it measured the screen first), so it's coloured at once too:
         // before 1.9.0 its title bar stayed white in the dark theme.
+        static System.Drawing.Icon appIcon;
+        internal static System.Drawing.Icon AppIcon { get { return appIcon ?? (appIcon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)); } }
+
         public static void TitleBar(Form f)
         {
+            if (!(f is MainForm) && f.ShowIcon) try { f.Icon = AppIcon; } catch { }   // Windows' own empty-window icon looks unfinished
             if (f.IsHandleCreated) ColorTitle(f);
             f.HandleCreated += (s, e) => ColorTitle(f);
             Dpi.Follow(f);
@@ -209,7 +238,16 @@ namespace PCTuner
             { "Keyboard and mouse test", "Every key and button lights up when you press it. Finds dead keys, and keys or mouse buttons that press themselves twice." },
             { "Back up my files", "Copies your documents, pictures and other folders to a USB or second drive. Later copies only take what's new or changed." },
             { "Put files back…", "Finds files that are in the backup but not on this PC any more, and asks before it copies them back." },
-            { "Speed test", "Opens Cloudflare's speed test in your browser. It downloads and uploads test data, so it uses some of a limited data plan." },
+            { "Game boost", "Closes the apps you choose while you play, and opens them again after the game." },
+            { "Before and after", "Compares two scans of this PC: what cleaning, tidying and updating changed, in numbers." },
+            { "Internet speed", "Measures how fast the internet is, down and up. About 20 seconds; it uses some of a limited data plan." },
+            { "Ping to game servers", "How long the places take to answer where online games run, to pick the best region in a game." },
+            { "Controller test", "Shows every button, trigger and stick of a game controller live, and finds stick drift." },
+            { "Graphics card test", "How fast the graphics card is, and whether it stays cool and draws without mistakes under full load." },
+            { "Shake it", "Runs the controller's motors for half a second." },
+            { "Tick all but the best", "Ticks every photo that has a better one in its group. Nothing is deleted yet." },
+            { "Wipe the free space", "Writes over what was deleted before. Your files stay as they are." },
+            { "Close them now", "Asks the ticked apps to close. One with unsaved work stays open." },
             { "Broken shortcuts", "Shortcuts on the desktop and in Start that point to something that's gone." },
             { "Save the numbers", "Saves everything measured since this window opened, a line per second, for a spreadsheet." },
             { "Start over", "Clears the graphs and the highest values." },
@@ -317,25 +355,21 @@ namespace PCTuner
 
         public static CheckBox Chk(string text, bool on = false)
         {
-            return new CheckBox
+            return new ThemedCheck
             {
                 Text = L.T(text), UseMnemonic = false, Checked = on, ForeColor = Theme.Text, AutoSize = true, Font = Theme.Base,
                 Margin = new Padding(S(4), S(9), S(14), 0), BackColor = Theme.Bg
             };
         }
 
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, string l);
-
         public static TextBox SearchBox(string cue, int width)
         {
-            var t = new TextBox
+            var t = new CueBox(L.T(cue))
             {
                 Width = S(width), BackColor = Theme.Panel2, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
                 Font = Theme.Sub, Margin = new Padding(0, S(5), S(10), S(6))
             };
-            cue = L.T(cue);
-            t.HandleCreated += (s, e) => SendMessage(t.Handle, 0x1501, (IntPtr)1, cue);
+            t.AccessibleName = t.Cue;   // the hint is drawn by the app, so a screen reader gets it here
             return t;
         }
 
@@ -451,7 +485,11 @@ namespace PCTuner
                 if (hover >= 0 && hover < g.RowCount) g.InvalidateRow(hover);
             };
             g.MouseLeave += (s, e) => { int was = hover; hover = -1; if (was >= 0 && was < g.RowCount) g.InvalidateRow(was); };
-            g.CellFormatting += (s, e) => { if (e.RowIndex >= 0 && e.RowIndex == hover) e.CellStyle.BackColor = Theme.RowHover; };
+            g.CellFormatting += (s, e) =>
+            {
+                if (e.RowIndex < 0) return; if (e.RowIndex == hover) e.CellStyle.BackColor = Theme.RowHover;
+                if ((g.Rows.GetRowState(e.RowIndex) & DataGridViewElementStates.Selected) != 0) e.CellStyle.SelectionForeColor = Theme.Picked(e.CellStyle.SelectionForeColor);   // a blue link or a green tick on the blue row
+            };
             // A status dot ("●" coloured good, info, warning or bad) is drawn as its icon.
             g.CellPainting += (s, e) =>
             {
@@ -654,8 +692,8 @@ namespace PCTuner
         public static void EvenCards(Control flow)
         {
             int h = 0;
-            foreach (Control c in flow.Controls) h = Math.Max(h, c.Height);
-            foreach (Control c in flow.Controls) c.Height = h;
+            foreach (Control c in flow.Controls) if (!(c is Label)) h = Math.Max(h, c.Height);   // labels are the headings between them
+            foreach (Control c in flow.Controls) if (!(c is Label)) c.Height = h;
         }
 
         public static Panel Spacer(int h) { return new Panel { Dock = DockStyle.Top, Height = S(h), BackColor = Theme.Bg }; }
@@ -675,14 +713,14 @@ namespace PCTuner
         // A drop-down list drawn in the theme's colors (the standard one stays white in dark mode).
         public static ComboBox Combo(int width)
         {
-            var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = S(width), Font = Theme.Sub, BackColor = Theme.Panel2, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat,
+            var c = new ThemedCombo { DropDownStyle = ComboBoxStyle.DropDownList, Width = S(width), Font = Theme.Sub, BackColor = Theme.Panel2, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat,
                                    DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = S(22), Margin = new Padding(0, S(2), S(8), 0) };
             c.DrawItem += (s, e) =>
             {
                 if (e.Index < 0) return;
                 bool sel = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
                 using (var b = new SolidBrush(sel ? Theme.Select : Theme.Panel2)) e.Graphics.FillRectangle(b, e.Bounds);
-                TextRenderer.DrawText(e.Graphics, c.Items[e.Index].ToString(), c.Font, new Rectangle(e.Bounds.X + S(4), e.Bounds.Y, e.Bounds.Width - S(4), e.Bounds.Height), Theme.Text,
+                TextRenderer.DrawText(e.Graphics, c.Items[e.Index].ToString(), c.Font, new Rectangle(e.Bounds.X + S(4), e.Bounds.Y, e.Bounds.Width - S(4), e.Bounds.Height), c.Enabled ? Theme.Text : Theme.Muted,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
             };
             return c;
@@ -711,7 +749,7 @@ namespace PCTuner
             Body = new Panel { BackColor = Theme.Bg };
             var foot = new Panel { Dock = DockStyle.Bottom, Height = Ui.S(30), BackColor = Theme.Bg };
             var spinWrap = new Panel { Dock = DockStyle.Right, Width = Ui.S(150), Padding = new Padding(Ui.S(10), Ui.S(13), 0, 0), BackColor = Theme.Bg };
-            spinner = new ProgressBar { Style = ProgressBarStyle.Marquee, Dock = DockStyle.Top, Height = Ui.S(5), Visible = false, MarqueeAnimationSpeed = 25 };
+            spinner = new ThinBar { Style = ProgressBarStyle.Marquee, Dock = DockStyle.Top, Height = Ui.S(5), Visible = false, MarqueeAnimationSpeed = 25 };
             spinWrap.Controls.Add(spinner);
             status = new Label { UseMnemonic = false, Dock = DockStyle.Fill, ForeColor = Theme.Muted, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
             foot.Controls.Add(status); foot.Controls.Add(spinWrap);

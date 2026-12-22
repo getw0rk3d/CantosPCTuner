@@ -190,7 +190,7 @@ namespace PCTuner
                                        ForeColor = Theme.Muted, AutoSize = true, Margin = new Padding(0, Ui.S(4), 0, Ui.S(8)) }, 0, 0);
             verdict = new Label { UseMnemonic = false, Text = " ", Font = Theme.Bold, AutoSize = true, Margin = new Padding(0, 0, 0, Ui.S(4)) };
             facts = new Label { UseMnemonic = false, Text = " ", ForeColor = Theme.Muted, AutoSize = true, Margin = new Padding(0, 0, 0, Ui.S(8)) };
-            bar = new ProgressBar { Style = ProgressBarStyle.Marquee, Height = Ui.S(6), Dock = DockStyle.Top, Visible = false, Margin = new Padding(0) };
+            bar = new ThinBar { Style = ProgressBarStyle.Marquee, Height = Ui.S(6), Dock = DockStyle.Top, Visible = false, Margin = new Padding(0) };
             grid = Ui.Grid();
             grid.MultiSelect = false;
             var dot = Ui.Col(grid, "", 4);

@@ -284,7 +284,9 @@ namespace PCTuner
             table = new TableLayoutPanel { ColumnCount = 1, BackColor = Theme.Bg, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Location = new Point(0, 0), Padding = new Padding(Ui.S(16), Ui.S(14), Ui.S(16), 0) };
 
             var a = Part("Screen", "Fills the screen with one color after another. Look for dots that stay dark or lit, stains and lines. With more than one screen, drag this window to the one to test.");
-            Row(a).Controls.Add(Ui.Btn("Test this screen", (s, e) => { using (var t = new ScreenTest(Screen.FromControl(this).Bounds)) t.ShowDialog(this); }, true));
+            var ra = Row(a);
+            ra.Controls.Add(Ui.Btn("Test this screen", (s, e) => { using (var t = new ScreenTest(Screen.FromControl(this).Bounds)) t.ShowDialog(this); }, true));
+            ra.Controls.Add(Ui.Btn("Monitor motion test", (s, e) => MotionTest.Open(this)));
 
             var b = Part("Speakers or headphones", speaker.Length > 0 ? L.F("Plays on: {0}. Two soft notes: check that they come from the side you pressed.", speaker) : L.T("This PC has no speakers or headphones connected."));
             var row = Row(b);
@@ -309,7 +311,7 @@ namespace PCTuner
             all = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Bg }; all.Controls.Add(table); Controls.Add(all);
             var foot = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = Ui.S(50), FlowDirection = FlowDirection.RightToLeft, BackColor = Theme.Bg, Padding = new Padding(0, Ui.S(8), Ui.S(12), 0) };
             var close = Ui.Btn("Close", (s, e) => Close());
-            foot.Controls.Add(close); foot.Controls.Add(Ui.Btn("Keyboard and mouse test", (s, e) => KeysDialog.Open(this))); Controls.Add(foot); CancelButton = close;
+            foot.Controls.Add(close); foot.Controls.Add(Ui.Btn("Keyboard and mouse", (s, e) => KeysDialog.Open(this))); foot.Controls.Add(Ui.Btn("Controller", (s, e) => PadDialog.Open(this))); foot.Controls.Add(Ui.Btn("Webcam", (s, e) => CamDialog.Open(this))); Controls.Add(foot); CancelButton = close;
             FormClosing += (s, e) => { if (stop != null) stop.Cancel(); recorded = null; };
             Fit(foot.Height);
             table.SizeChanged += (s, e) => Fit(foot.Height);

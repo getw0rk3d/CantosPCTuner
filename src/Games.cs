@@ -22,7 +22,10 @@ namespace PCTuner
         // Things launchers install next to games: runtimes, tools, the launchers themselves.
         static readonly Regex NotGame = new Regex(@"^(Steamworks Common Redistributables|Steam Linux Runtime.*|Proton\b.*|SteamVR.*|Steam|Epic Games Launcher|Epic Online Services|Battle\.net|Ubisoft Connect|EA app|EA Desktop|Origin|GOG GALAXY|Riot Client|Rockstar Games Launcher|Rockstar Games SDK.*|Amazon Games|Xbox.*|Unreal Engine.*)$", RegexOptions.IgnoreCase);
 
-        public static List<Game> All()
+        public static List<Game> All() { return Tidy(List()); }
+
+        // The same without their sizes, which take a while to measure.
+        public static List<Game> List()
         {
             var l = new List<Game>();
             var played = Played.All();
@@ -32,7 +35,7 @@ namespace PCTuner
             Try("other launchers", () => { var ps = Programs.List(); LastUse.Fill(ps); l.AddRange(Others(ps)); });
             DateTime t;
             foreach (var g in l.Where(g => g.Launcher == "Steam")) if (played.TryGetValue("steam:" + g.Id, out t)) g.Played = t;
-            return Tidy(l);
+            return l.Where(g => !string.IsNullOrEmpty(g.Name) && !NotGame.IsMatch(g.Name.Trim())).ToList();
         }
 
         // One row per game, the biggest first; sizes a launcher doesn't record are measured.

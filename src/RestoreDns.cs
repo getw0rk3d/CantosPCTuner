@@ -325,7 +325,7 @@ namespace PCTuner
             for (int i = 0; i < Dns.Choices.Length; i++)
             {
                 var c = Dns.Choices[i];
-                var rb = new RadioButton { Text = L.T(c.Name), Font = Theme.Bold, ForeColor = Theme.Text, Location = new Point(Ui.S(18), y), AutoSize = true, UseMnemonic = false };
+                var rb = new ThemedRadio { Text = L.T(c.Name), Font = Theme.Bold, ForeColor = Theme.Text, Location = new Point(Ui.S(18), y), AutoSize = true, UseMnemonic = false };
                 var note = new Label { UseMnemonic = false, Text = L.T(c.Note), Font = Theme.Base, ForeColor = Theme.Muted, Location = new Point(Ui.S(40), y + Ui.S(24)) };
                 // As tall as its text needs: some notes (and most in Spanish) take two lines.
                 note.Size = new Size(Ui.S(500), TextRenderer.MeasureText(note.Text, note.Font, new Size(Ui.S(500), 0), TextFormatFlags.WordBreak).Height + Ui.S(2));

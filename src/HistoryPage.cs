@@ -17,6 +17,7 @@ namespace PCTuner
         public HistoryPage() : base("History", "Every change made on this PC, newest first. Select one and press Undo.")
         {
             Act(Bar, "Undo selected", Undo, true, "Undoing…");
+            Bar.Controls.Add(Ui.Btn("Before and after", (s, e) => CompareDialog.Open(this)));
             Bar.Controls.Add(Ui.Btn("Refresh", (s, e) => Reload()));
             Bar.Controls.Add(Ui.Btn("Open backups folder", (s, e) =>
             {

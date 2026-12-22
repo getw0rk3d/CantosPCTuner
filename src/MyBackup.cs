@@ -582,7 +582,7 @@ namespace PCTuner
             grid.CellValueChanged += (s, e) => { if (e.ColumnIndex == 0 && e.RowIndex >= 0 && !filling) Ticked(); };
             t.Controls.Add(grid);
 
-            bar = new ProgressBar { Height = Ui.S(8), Dock = DockStyle.Top, Maximum = 1000, Visible = false, Margin = new Padding(0, Ui.S(10), 0, 0) };
+            bar = new ThinBar { Height = Ui.S(8), Dock = DockStyle.Top, Maximum = 1000, Visible = false, Margin = new Padding(0, Ui.S(10), 0, 0) };
             t.Controls.Add(bar);
             says = Wide("", Theme.Bold, Theme.Text, 8, 4); t.Controls.Add(says);
             for (int i = 0; i < 6; i++) t.RowStyles.Add(i == 3 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.AutoSize));

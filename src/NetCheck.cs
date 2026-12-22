@@ -296,7 +296,7 @@ namespace PCTuner
             again = Ui.Btn("Check again", async (s, e) => await Check(), true);
             bar.Controls.Add(close); bar.Controls.Add(again);
             bar.Controls.Add(Ui.Btn("Watch for drops", (s, e) => { thenWatch = true; Close(); }));
-            bar.Controls.Add(Ui.Btn("Speed test", (s, e) => Util.Open("https://speed.cloudflare.com")));
+            bar.Controls.Add(Ui.Btn("Internet speed", (s, e) => WebSpeedDialog.Open(this)));
             bar.Controls.Add(Ui.Btn("Internet use", (s, e) => NetUseDialog.Open(this)));
             Controls.Add(bar);
             CancelButton = close;

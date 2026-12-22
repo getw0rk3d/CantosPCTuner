@@ -189,7 +189,7 @@ namespace PCTuner
                     var row = f.List.Rows.Cast<DataGridViewRow>().First(x => Convert.ToString(x.Cells[1].Value) == "Zqxw1"); bool marked = Convert.ToString(row.Cells[0].Value) == L.T("New") && row.Index == 0;
                     f.List.ClearSelection(); row.Selected = true; Inner(f).OfType<Button>().Single(x => x.Text == L.T("Give it a name…")).PerformClick();
                     bool named = f.List.Rows.Cast<DataGridViewRow>().Any(x => Convert.ToString(x.Cells[1].Value) == "My speaker") && NetDevices.Load().Any(x => x.Value.Own == "My speaker");
-                    Finish(f.Look()); bool gone = f.List.Rows.Cast<DataGridViewRow>().Any(x => Convert.ToString(x.Cells[1].Value) == "My speaker" && Convert.ToString(x.Cells[3].Value) == L.T("not here now"));
+                    Finish(f.Look()); bool gone = f.List.Rows.Cast<DataGridViewRow>().Any(x => Convert.ToString(x.Cells[1].Value) == "My speaker" && Convert.ToString(x.Cells[4].Value) == L.T("not here now"));
                     Finish(f.Look()); bool said = f.Says == "Zqxw no network";
                     Check("network window: the new one is first and marked, takes a name, and is said to be away later", marked && named && gone && said && asks == 3); f.Close();
                 }
