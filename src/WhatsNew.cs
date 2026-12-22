@@ -10,19 +10,16 @@ namespace PCTuner
     class WhatsNewDialog : Form
     {
         // Rewritten for each version: { title, text }.
-        internal const string For = "2.7";
+        internal const string For = "2.8";
         internal static readonly string[][] Items =
         {
-            new[] { "Easier to read in the dark", "Text on switched-off buttons, in search boxes and in drop-downs was black on dark. Everything is light now, in every window." },
-            new[] { "More colors", "In Settings, under Look: black, midnight, forest and plum for the dark theme, paper and mist for the light one, and seven colors for the buttons." },
-            new[] { "Game boost, and FPS in the strip", "On the Gaming page: closes the apps you choose while you play and opens them again after. As administrator, Mini view also shows the game's FPS." },
-            new[] { "Internet speed, Wi-Fi and game servers", "On the Repair page: how fast your internet is and whether it stays quick when it's busy, which Wi-Fi channel is the quietest, and which game region answers fastest." },
-            new[] { "Test a controller, webcam, graphics card and monitor", "On the Repair page: finds a drifting stick, a dark webcam, a graphics card that overheats or makes mistakes, and shadows behind moving things." },
-            new[] { "Similar photos, and Sort my Downloads", "On the Repair page: finds photos that look alike and keeps the best, and puts loose downloads into folders by type. One click puts them back." },
-            new[] { "Older versions of a file", "On the Repair page: saved over something? Gets an earlier copy from your backup." },
-            new[] { "Delete for good, and Get this PC ready to sell", "On the Repair page: deletes files so nobody can bring them back, and shows the steps before you sell or give away a PC." },
-            new[] { "Icon by the clock, and alerts", "In Settings: a small menu always at hand, and a notification when a new device joins your network or a drive is almost full. Both are off until you turn them on." },
-            new[] { "Before and after", "On the History page: compares two scans, so you see what cleaning and tidying did for this PC." }
+            new[] { "What can I upgrade?", "On the This PC page: goes through your PC part by part (memory, drives, graphics card, processor, motherboard and more), says which one is worth changing and shows what fits." },
+            new[] { "What you'd notice", "Every suggestion says what would change for you, what to check before you buy and how it's done. Tell it what you use the PC for: everyday things, games or heavy work." },
+            new[] { "Check a part you found", "Type a name from an ad, or paste the whole ad: it says whether the part fits this PC, how much faster it is than yours and what to look at before you pay." },
+            new[] { "My shopping list", "Put parts on a list and it checks whether they go together: the board with the processor and the memory, and whether the power supply is strong enough. Then print it or save it." },
+            new[] { "It shows you the way", "“Why is it slow?” and the Gaming check-up now tell you when a part is the reason, and open what fits." },
+            new[] { "Free speed first", "When memory runs slower than it could, a screen shows fewer pictures than it can or a cable holds the internet back, it says so. Fixing that costs nothing or very little." },
+            new[] { "Always the newest parts", "The list of parts is updated online: each time you check, the newest one is used. Nothing about your PC is sent." }
         };
 
         // True when this version's notes haven't been shown on this PC yet (never on a first run: the welcome note covers that).

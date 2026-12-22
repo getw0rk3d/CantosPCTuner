@@ -43,7 +43,7 @@ namespace PCTuner
             MiniChecks();
             OffLaterChecks();
             ReadableChecks(); PadChecks(); CamChecks(); GpuChecks(); MotionChecks(); MakerChecks(); WebSpeedChecks(); PingChecks(); WifiChecks(); BoostChecks(); FpsChecks(); PhotoChecks(); VersionChecks(); SortChecks(); WipeChecks(); SellChecks(); CompareChecks(); TrayChecks(); StyleChecks(); WingetChecks();
-            SmallScreenChecks();
+            UpgradeChecks(); SmallScreenChecks();
         }
 
         // 76. Something not working?: the real scripts, with stand-ins for the service commands and scratch folders. No service is touched.

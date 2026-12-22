@@ -10,7 +10,7 @@ if (-not $ver) { throw 'Version not found in src\Program.cs' }
 if (-not $Zip) { $Zip = Join-Path $root 'dist\CantosPCTuner.zip' }
 $hash = (Get-FileHash $Zip -Algorithm SHA256).Hash
 
-$id = 'getw0rk3d.CantosPCTuner'; $repo = 'https://github.com/getw0rk3d/CantosPCTuner'; $schema = '1.10.0'
+$id = 'getw0rk3d.CantosPCTuner'; $repo = 'https://github.com/getw0rk3d/CantosPCTuner'; $schema = '1.28.0'
 $dir = Join-Path $root "dist\winget\manifests\g\getw0rk3d\CantosPCTuner\$ver"
 if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
 New-Item -ItemType Directory -Force $dir | Out-Null

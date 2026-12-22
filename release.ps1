@@ -41,26 +41,13 @@ $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 
 if (-not $Notes) {
     $Notes = @"
 **What's new in $ver**
-- Fixed: in the dark theme, the text on switched-off buttons, in search boxes, tick boxes and drop-downs was black on dark. All of it can be read now, in every window
-- New in Settings, Look: black, midnight, forest and plum shades for the dark theme, paper and mist for the light one, and seven colors for the buttons
-- New "Game boost" on the Gaming page: closes the apps you choose while you play and opens them again after, with a button or by itself when a game starts. Off until you turn it on
-- Mini view shows the FPS of the game in front when the program runs as administrator. Nothing is put into the game
-- New "Internet speed" on the Repair page: how fast your internet is, down and up, and whether it stays quick when the line is busy
-- New "Wi-Fi around me": every Wi-Fi network in range, how strong yours is, and which channel is the quietest for your router
-- New "Ping to game servers": which region of a game answers fastest, from 18 places
-- New "Controller test", with a check for stick drift
-- New "Webcam test": what your camera sees, before a call, and what's wrong when it doesn't work
-- New "Graphics card test": how fast the card is, and whether it stays cool and makes no mistakes when it works hard
-- New "Monitor motion test": shadows behind moving things, stutter, and whether the screen runs at its full speed
-- New "Similar photos": finds photos that look alike, also in another size or format, and keeps the best of each group
-- New "Sort my Downloads": puts loose files into folders by type, and one click puts them back
-- New "Older versions of a file": gets an earlier copy from your backup when you saved over something
-- New "Delete for good": writes over files so nobody can bring them back, and over what was deleted earlier from a drive
-- New "Get this PC ready to sell": the steps in the right order, from the backup to the reset
-- New in Settings: an icon by the clock with a small menu, and notifications for a new device in your home network and for a drive that's almost full. All off until you turn them on
-- New "Before and after" on the History page: compares two scans, so you see what cleaning and tidying did
-- "Who's on my network" says who made each device
-- The Repair page is sorted into groups, and its results open in a panel of their own
+- New on the This PC page, "What can I upgrade?": goes through your PC part by part (memory, drives, graphics card, processor, motherboard, power supply, Wi-Fi, screen and a laptop's battery), says which one is worth changing for what you do, and shows what fits
+- Each suggestion says what you would notice, what to check before you buy and how it is done
+- What is free comes first, like memory or a screen that runs slower than it can
+- New "Check a part I found": type a name from an ad, or paste the whole ad, and it says whether it fits your PC, about how much faster it is than what you have, and what to look at before you pay
+- New "My shopping list": checks whether the parts on it go together and whether the power supply is strong enough for them. Print it or save it
+- The list of parts is updated online, so new ones show up without a new version of the program. Nothing about your PC or its parts is sent
+- "Why is it slow?" now says when Windows is on a hard disk or the memory is too small, and the Gaming check-up says when a part holds games back. Both open what fits
 - Everything new is in Spanish too
 
 **Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit. If you have 1.1.0 or newer, the Update button at the bottom left installs this one.

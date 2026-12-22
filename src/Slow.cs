@@ -27,6 +27,7 @@ namespace PCTuner
         public string Overlay = "";             // Windows' power mode (lowercase GUID; empty = the default)
         public bool BatterySaver;
         public double UptimeDays;
+        public bool WinHdd;                     // Windows is on a hard disk, not an SSD
         public List<CrashEvent> Crashes = new List<CrashEvent>();   // the last 7 days
     }
 
@@ -76,6 +77,7 @@ namespace PCTuner
             try { PowerStatus ps; if (GetSystemPowerStatus(out ps)) i.BatterySaver = ps.SaverFlag == 1; } catch { }
             i.UptimeDays = GetTickCount64() / 86400000.0;
             try { i.Crashes = Crashes.Read(7); } catch { }
+            try { i.WinHdd = ThisPc.WindowsOnHardDisk(); } catch { }
             return i;
         }
 
@@ -126,7 +128,12 @@ namespace PCTuner
             else if (i.MemTotal > 0) l.Add(F(Sev.Good, L.F("Memory {0}% used", mem), L.F("{0} of {1}.", Util.Size(i.MemUsed), Util.Size(i.MemTotal))
                 + (i.TopMem != null ? " " + L.F("Most: {0} ({1}).", i.TopMem.Name, Util.Size(i.TopMem.Memory)) : ""), null));
 
+            if (mem >= 80 && i.MemTotal < 15.5 * 1073741824.0)   // with more than that it's the programs, not the PC
+                l.Add(F(Sev.Info, L.F("This PC has little memory ({0})", Util.Size(i.MemTotal)), "A browser with many tabs fills it by itself. See which memory fits this PC and what you'd notice.", "thispc:1").About(L.T("Memory")));
+
             // Disk
+            if (i.WinHdd)
+                l.Add(F(Sev.Warn, "Windows is on a hard disk", "That's the most common reason why an older PC is always slow. An SSD changes more than any other part: see which ones fit.", "thispc:1").About(L.T("Drives")));
             if (i.DiskTotal >= 50 * 1048576)
                 l.Add(F(Sev.Info, L.F("The disk is busy ({0})", new Rate(i.DiskTotal)),
                     (i.TopDisk != null && i.TopDisk.Disk > 0 ? L.F("Most of it: {0} ({1}).", i.TopDisk.Name, new Rate(i.TopDisk.Disk)) + " " : "")

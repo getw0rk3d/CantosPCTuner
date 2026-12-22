@@ -898,6 +898,7 @@ namespace PCTuner
             if (err == null && !IsDisposed) TabStrip.CatchUp(this);
         }
 
+        internal string StatusNow { get { return status.Text; } }   // the self-test reads it
         public void SetStatus(string s)
         {
             if (InvokeRequired) { BeginInvoke(new Action(() => SetStatus(s))); return; }

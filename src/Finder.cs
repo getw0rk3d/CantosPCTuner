@@ -38,6 +38,7 @@ namespace PCTuner
             { "disk", "storage space files folders big large duplicates drive ssd health locked almacenamiento espacio archivos carpetas duplicados disco" },
             { "repair", "move folder other drive link junction mover carpeta otra unidad enlace full lleno espacio wifi intruder intruso devices dispositivos network red router quien neighbor vecino shutdown shut down timer sleep apagar temporizador suspender reiniciar descarga download done keyboard teclado teclas keys mouse raton double click doble clic usb external drive copy copiar disco externo recuperar benchmark bench overheating overheat hot slow performance score rendimiento calienta sobrecalentamiento prueba esfuerzo velocidad fix audio bandwidth data usage consumption consumo datos stuck printing time hora sfc dism network internet wifi ping connection slow drops outage router dns restore point chkdsk memory backup onedrive file history reparar red internet cortes respaldo copia de seguridad historial de archivos punto de restauracion" },
             { "gaming", "games game mode recording gpu temperature temperatura scheduling fps hz refresh rate xmp expo memory speed mouse acceleration vrr gsync freesync steam epic battle.net xbox play juegos hercios refresco raton memoria jugar" },
+            { "thispc:1", "upgrade upgrades part parts buy new faster better memory ram ssd hard drive disk graphics card gpu video card processor cpu motherboard board power supply psu wifi screen monitor battery specs compatible compatibility fit mejorar actualizar piezas partes comprar mas rapido memoria disco duro tarjeta grafica de video procesador placa madre fuente de poder pantalla monitor bateria compatible especificaciones componentes" },
             { "settings", "options notify notification alert new startup aviso avisar notificacion inicio transfer move new pc pasar otra nueva theme dark light language spanish english weekly maintenance search engine opciones tema idioma configuracion" },
             { "history", "undo log changes backup removed folders put back deshacer historial cambios" },
         };
@@ -78,7 +79,8 @@ namespace PCTuner
                     for (int i = 0; i < ts.Pages.Count; i++)
                     {
                         tabOf[ts.Pages[i]] = Tuple.Create(i, ts.Buttons[i].Text);
-                        list.Add(new Spot { Text = ts.Buttons[i].Text, Where = title, Key = key, Tab = i, Target = ts.Buttons[i] });
+                        string own; PageWords.TryGetValue(key + ":" + i, out own);
+                        list.Add(new Spot { Text = ts.Buttons[i].Text, Where = title, Words = own ?? "", Key = key, Tab = i, Target = ts.Buttons[i] });
                     }
                 Crawl(page, key, title, -1, tabOf, list);
             }
@@ -100,7 +102,7 @@ namespace PCTuner
         {
             foreach (Control ch in c.Controls)
             {
-                if (ch is TabStrip || ch is DataGridView || ch is DetailsPane) continue;   // the panel's buttons change with each row
+                if (ch is TabStrip || ch is DataGridView || ch is DetailsPane || ch is UpgradePane) continue;   // the panel's buttons change with each row
                 string w = where; int t = tab;
                 Tuple<int, string> tb;
                 if (tabOf.TryGetValue(ch, out tb)) { t = tb.Item1; w = where + " › " + tb.Item2; }

@@ -15,9 +15,9 @@ namespace PCTuner
     // No serial numbers, network (MAC) addresses or the PC's name: the copied text is meant for forums and helpers.
     class PcPart { public string Part, Name, Detail; }
 
-    class RamStick { public long Bytes; public int Speed, Rated, Type; public string Maker, Part; }
+    class RamStick { public long Bytes; public int Speed, Rated, Type, Form; public string Maker, Part; }   // Form: 8 = desktop stick, 12 = laptop stick
     class GpuFacts { public string Name, Driver; public DateTime? DriverDate; public long Vram; }
-    class DriveFacts { public string Name, Bus; public int Media; public long Bytes; }
+    class DriveFacts { public string Name, Bus; public int Media, Number = -1, Health; public long Bytes; public bool Windows; }   // Health: 0 = healthy, 1 = warning, 2 = failing
     class ScreenFacts { public string Name; public int W, H, Hz, MaxHz, Scale; public bool Main; }
     class NetFacts { public string Name; public long Bps; public bool Wifi; }
 
@@ -33,17 +33,26 @@ namespace PCTuner
         public List<ScreenFacts> Screens = new List<ScreenFacts>();
         public List<NetFacts> Nets = new List<NetFacts>();
         public List<BatteryInfo> Batteries = new List<BatteryInfo>();
+
+        // For "What can I upgrade?"
+        public int Chassis;            // what kind of case, as the maker wrote it down (SMBIOS: 3 desktop, 9 laptop, 13 all-in-one…)
+        public bool Mobile;            // Windows counts it as a laptop or tablet
+        public bool? Uefi;             // how Windows starts: false = the old BIOS way
+        public string Chipset;         // Windows' name for the board's chip ("Intel(R) LPC Controller (Z490) - 0685")
+        public long MaxRam;            // what the BIOS says the board takes (often too low, sometimes nonsense)
+        public long SizeC, FreeC;
+        public int RamUsedPct;         // right now
+        public string WifiCard;        // a Wi-Fi card that is there, connected or not
+        public bool HasBattery;
     }
 
     static class ThisPc
     {
         // ---- Reading (each part on its own: one that fails leaves the others) ----
 
-        // gaming: only what the Gaming page uses (memory and screens).
-        public static PcFacts Read(bool gaming = false)
+        public static PcFacts Read()
         {
             var f = new PcFacts();
-            if (gaming) { Try("memory", () => Memory(f)); Try("screens", () => f.Screens = Screens()); return f; }
             Try("processor", () =>
             {
                 foreach (var o in Util.Wmi("SELECT Name, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed FROM Win32_Processor"))
@@ -67,9 +76,9 @@ namespace PCTuner
             });
             Try("memory", () =>
             {
-                Memory(f);
-                var cs = Util.Wmi("SELECT Manufacturer, Model, TotalPhysicalMemory FROM Win32_ComputerSystem").FirstOrDefault();
-                if (cs != null) { f.RamVisible = Long(cs, "TotalPhysicalMemory"); f.Maker = Util.Prop(cs, "Manufacturer"); f.Model = Util.Prop(cs, "Model"); }
+                Memory(f); var use = Running.Memory(); if (use[0] > 0) f.RamUsedPct = (int)(100.0 * use[1] / use[0]);
+                var cs = Util.Wmi("SELECT Manufacturer, Model, TotalPhysicalMemory, PCSystemType FROM Win32_ComputerSystem").FirstOrDefault();
+                if (cs != null) { f.Mobile = Int(cs, "PCSystemType") == 2; f.RamVisible = Long(cs, "TotalPhysicalMemory"); f.Maker = Util.Prop(cs, "Manufacturer"); f.Model = Util.Prop(cs, "Model"); }
             });
             Try("motherboard", () =>
             {
@@ -77,20 +86,19 @@ namespace PCTuner
                 if (b != null) { f.BoardMaker = Util.Prop(b, "Manufacturer"); f.Board = Util.Prop(b, "Product"); }
                 var bios = Util.Wmi("SELECT SMBIOSBIOSVersion, ReleaseDate FROM Win32_BIOS").FirstOrDefault();
                 if (bios != null) { f.Bios = Util.Prop(bios, "SMBIOSBIOSVersion"); f.BiosDate = Util.CimDate(Util.Prop(bios, "ReleaseDate")); }
+                var box = Util.Wmi("SELECT ChassisTypes FROM Win32_SystemEnclosure").Select(o => o["ChassisTypes"] as ushort[]).FirstOrDefault(a => a != null && a.Length > 0);
+                if (box != null) f.Chassis = box[0];
+                uint kind; if (GetFirmwareType(out kind) && (kind == 1 || kind == 2)) f.Uefi = kind == 2;
             });
+            Try("chipset", () => { f.Chipset = Util.Wmi("SELECT Name FROM Win32_PnPEntity WHERE Name LIKE '%LPC%' OR Name LIKE '%eSPI%' OR Name LIKE '%Chipset%'").Select(o => Util.Prop(o, "Name")).FirstOrDefault(n => n != null && Regex.IsMatch(n, @"\b[A-Z]{1,2}\d{2,3}[A-Z]?\b")); });
             Try("drives", () =>
             {
-                foreach (var o in Util.Wmi("SELECT FriendlyName, MediaType, BusType, Size, DeviceId FROM MSFT_PhysicalDisk", @"root\Microsoft\Windows\Storage")
-                                     .OrderBy(o => Int(o, "DeviceId")))
-                {
-                    int bus = Int(o, "BusType");
-                    if (bus == 15) continue;   // a virtual disk file (VHD) Windows has mounted
-                    f.Drives.Add(new DriveFacts { Name = Util.Prop(o, "FriendlyName"), Media = Int(o, "MediaType"), Bus = BusName(bus), Bytes = Long(o, "Size") });
-                }
+                Drives(f);
                 if (f.Drives.Count == 0)
                     foreach (var o in Util.Wmi("SELECT Model, Size, InterfaceType FROM Win32_DiskDrive"))
                         f.Drives.Add(new DriveFacts { Name = Util.Prop(o, "Model"), Bus = Util.Prop(o, "InterfaceType"), Bytes = Long(o, "Size") });
             });
+            Try("free space", () => { var c = new System.IO.DriveInfo(Environment.SystemDirectory.Substring(0, 1)); f.SizeC = c.TotalSize; f.FreeC = c.TotalFreeSpace; });
             Try("windows", () =>
             {
                 var o = Util.Wmi("SELECT Caption, BuildNumber, InstallDate FROM Win32_OperatingSystem").FirstOrDefault();
@@ -104,29 +112,51 @@ namespace PCTuner
             Try("screens", () => f.Screens = Screens());
             Try("network", () =>
             {
-                foreach (var o in Util.Wmi("SELECT Name, NetConnectionID, Speed, PNPDeviceID FROM Win32_NetworkAdapter WHERE NetEnabled = TRUE"))
+                foreach (var o in Util.Wmi("SELECT Name, NetConnectionID, Speed, PNPDeviceID, NetEnabled FROM Win32_NetworkAdapter WHERE PhysicalAdapter = TRUE"))
                 {
                     string pnp = Util.Prop(o, "PNPDeviceID") ?? "";
                     if (!pnp.StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase) && !pnp.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase)) continue;   // virtual adapters
                     string name = Util.Prop(o, "Name") ?? "", id = Util.Prop(o, "NetConnectionID") ?? "";
-                    f.Nets.Add(new NetFacts { Name = name, Bps = Long(o, "Speed"), Wifi = Regex.IsMatch(name + " " + id, @"wi-?fi|wireless|wlan|802\.11", RegexOptions.IgnoreCase) });
+                    bool wifi = Regex.IsMatch(name + " " + id, @"wi-?fi|wireless|wlan|802\.11", RegexOptions.IgnoreCase) && !Regex.IsMatch(name, "Bluetooth|Direct Virtual", RegexOptions.IgnoreCase);
+                    if (wifi && f.WifiCard == null) f.WifiCard = name;
+                    if (true.Equals(o["NetEnabled"])) f.Nets.Add(new NetFacts { Name = name, Bps = Long(o, "Speed"), Wifi = wifi });
                 }
             });
-            Try("battery", () => { if (Battery.Present()) f.Batteries = Battery.Read(); });
+            Try("battery", () => { f.HasBattery = Battery.Present(); if (f.HasBattery) f.Batteries = Battery.Read(); });
             return f;
         }
 
+        static void Drives(PcFacts f)
+        {
+            foreach (var o in Util.Wmi("SELECT FriendlyName, MediaType, BusType, Size, DeviceId, HealthStatus FROM MSFT_PhysicalDisk", @"root\Microsoft\Windows\Storage")
+                                 .OrderBy(o => Int(o, "DeviceId")))
+            {
+                int bus = Int(o, "BusType");
+                if (bus == 15) continue;   // a virtual disk file (VHD) Windows has mounted
+                f.Drives.Add(new DriveFacts { Name = Util.Prop(o, "FriendlyName"), Media = Int(o, "MediaType"), Bus = BusName(bus), Bytes = Long(o, "Size"), Number = o["DeviceId"] == null ? -1 : Int(o, "DeviceId"), Health = Int(o, "HealthStatus") });
+            }
+            char win = char.ToUpperInvariant(Environment.SystemDirectory[0]);
+            var part = Util.Wmi("SELECT DriveLetter, DiskNumber FROM MSFT_Partition", @"root\Microsoft\Windows\Storage").FirstOrDefault(o => { try { return char.ToUpperInvariant(Convert.ToChar(o["DriveLetter"])) == win; } catch { return false; } });
+            int on = part == null ? -1 : Int(part, "DiskNumber"); foreach (var x in f.Drives) x.Windows = on >= 0 && x.Number == on;
+        }
+
+        // For "Why is it slow?": an old PC with Windows on a hard disk is slow all the time.
+        public static bool WindowsOnHardDisk() { var f = new PcFacts(); Drives(f); return f.Drives.Any(d => d.Windows && d.Media == 3 && d.Bus != "USB"); }
+
         static void Memory(PcFacts f)
         {
-            foreach (var o in Util.Wmi("SELECT Capacity, ConfiguredClockSpeed, Speed, SMBIOSMemoryType, Manufacturer, PartNumber FROM Win32_PhysicalMemory"))
+            foreach (var o in Util.Wmi("SELECT Capacity, ConfiguredClockSpeed, Speed, SMBIOSMemoryType, FormFactor, Manufacturer, PartNumber FROM Win32_PhysicalMemory"))
             {
                 int sp = Int(o, "ConfiguredClockSpeed");
-                f.Ram.Add(new RamStick { Bytes = Long(o, "Capacity"), Speed = sp > 0 ? sp : Int(o, "Speed"), Rated = Int(o, "Speed"), Type = Int(o, "SMBIOSMemoryType"), Maker = Util.Prop(o, "Manufacturer"), Part = (Util.Prop(o, "PartNumber") ?? "").Trim() });
+                f.Ram.Add(new RamStick { Bytes = Long(o, "Capacity"), Speed = sp > 0 ? sp : Int(o, "Speed"), Rated = Int(o, "Speed"), Type = Int(o, "SMBIOSMemoryType"), Form = Int(o, "FormFactor"), Maker = Util.Prop(o, "Manufacturer"), Part = (Util.Prop(o, "PartNumber") ?? "").Trim() });
             }
-            var arrays = Util.Wmi("SELECT MemoryDevices, Use FROM Win32_PhysicalMemoryArray");
+            var arrays = Util.Wmi("SELECT MemoryDevices, Use, MaxCapacityEx FROM Win32_PhysicalMemoryArray");
             var sys = arrays.Where(o => Int(o, "Use") == 3).ToList();   // 3 = system memory (not video or flash)
             f.Slots = (sys.Count > 0 ? sys : arrays).Sum(o => Int(o, "MemoryDevices"));
+            f.MaxRam = (sys.Count > 0 ? sys : arrays).Sum(o => Long(o, "MaxCapacityEx")) * 1024;
         }
+
+        [DllImport("kernel32.dll")] static extern bool GetFirmwareType(out uint kind);
 
         static void Try(string what, Action a)
         {
@@ -269,15 +299,20 @@ namespace PCTuner
 
         static readonly string[] Placeholder = { "System Product Name", "To Be Filled By O.E.M.", "Default string", "System manufacturer", "Not Applicable", "Not Available", "None", "" };
 
+        // "Dell Inc. XPS 15 9520", or null for a self-built PC.
+        public static string Brand(PcFacts f)
+        {
+            string model = Clean(f.Model);
+            return model.Length > 0 && !Placeholder.Contains(model, StringComparer.OrdinalIgnoreCase) && Clean(f.Board).IndexOf(model, StringComparison.OrdinalIgnoreCase) < 0 ? Join(Clean(f.Maker), model) : null;
+        }
+
         public static List<PcPart> Build(PcFacts f)
         {
             var parts = new List<PcPart>();
             Action<string, string, string> add = (pt, nm, dt) => { if (!string.IsNullOrWhiteSpace(nm)) parts.Add(new PcPart { Part = pt, Name = nm.Trim(), Detail = (dt ?? "").Trim() }); };
 
             // A brand PC or laptop (Dell XPS 15…); a self-built PC only repeats its motherboard here.
-            string model = Clean(f.Model);
-            if (model.Length > 0 && !Placeholder.Contains(model, StringComparer.OrdinalIgnoreCase) && Clean(f.Board).IndexOf(model, StringComparison.OrdinalIgnoreCase) < 0)
-                add("Computer", Join(Clean(f.Maker), model), "");
+            if (Brand(f) != null) add("Computer", Brand(f), "");
 
             if (f.Cpu != null)
             {
@@ -381,7 +416,7 @@ namespace PCTuner
             return g.ToString(Math.Abs(g - Math.Round(g)) < 0.05 ? "0" : "0.0", L.Culture) + " GB";
         }
 
-        static string Speed(long bps)
+        internal static string Speed(long bps)
         {
             return bps >= 1000000000 ? (bps / 1e9).ToString("0.#", L.Culture) + " Gbit/s" : Math.Round(bps / 1e6) + " Mbit/s";
         }
@@ -413,7 +448,7 @@ namespace PCTuner
             return Regex.Replace(s, @"\s+", " ").Trim();
         }
 
-        static string Join(string a, string b)
+        internal static string Join(string a, string b)
         {
             a = (a ?? "").Trim(); b = (b ?? "").Trim();
             if (a.Length == 0) return b;
@@ -427,16 +462,16 @@ namespace PCTuner
             var f = new PcFacts
             {
                 Cpu = "AMD Ryzen 7 5800X 8-Core Processor   ", Cores = 8, Threads = 16, MHz = 3801,
-                Slots = 4, RamVisible = 34282979328L,
+                Slots = 4, RamVisible = 34282979328L, Chassis = 3, Uefi = true, SizeC = 998000000000L, FreeC = 412000000000L, RamUsedPct = 41,
                 Maker = "Micro-Star International Co., Ltd.", Model = "MS-7C91", BoardMaker = "Micro-Star International Co., Ltd.", Board = "MAG B550 TOMAHAWK (MS-7C91)",
                 Bios = "A.80", BiosDate = new DateTime(2023, 5, 11),
                 Windows = "Microsoft Windows 11 Pro", WinVersion = "24H2", Build = "26100.4061", Installed = new DateTime(2024, 11, 3), X64 = true,
             };
             f.Gpus.Add(new GpuFacts { Name = "NVIDIA GeForce RTX 4070 SUPER", Driver = "32.0.15.7680", DriverDate = new DateTime(2025, 6, 10), Vram = 12884901888L });
-            f.Ram.Add(new RamStick { Bytes = 17179869184L, Speed = 3200, Type = 26, Maker = "Corsair" });
-            f.Ram.Add(new RamStick { Bytes = 17179869184L, Speed = 3200, Type = 26, Maker = "Corsair" });
-            f.Drives.Add(new DriveFacts { Name = "Samsung SSD 980 PRO 1TB", Media = 4, Bus = "NVMe", Bytes = 1000204886016L });
-            f.Drives.Add(new DriveFacts { Name = "ST2000DM008-2FR102", Media = 3, Bus = "SATA", Bytes = 2000398934016L });
+            f.Ram.Add(new RamStick { Bytes = 17179869184L, Speed = 3200, Type = 26, Form = 8, Maker = "Corsair", Part = "CMK32GX4M2E3200C16" });
+            f.Ram.Add(new RamStick { Bytes = 17179869184L, Speed = 3200, Type = 26, Form = 8, Maker = "Corsair", Part = "CMK32GX4M2E3200C16" });
+            f.Drives.Add(new DriveFacts { Name = "Samsung SSD 980 PRO 1TB", Media = 4, Bus = "NVMe", Bytes = 1000204886016L, Number = 0, Windows = true });
+            f.Drives.Add(new DriveFacts { Name = "ST2000DM008-2FR102", Media = 3, Bus = "SATA", Bytes = 2000398934016L, Number = 1 });
             f.Screens.Add(new ScreenFacts { Name = "LG ULTRAGEAR", W = 2560, H = 1440, Hz = 165, Scale = 100, Main = true });
             f.Screens.Add(new ScreenFacts { W = 1920, H = 1080, Hz = 60, Scale = 100 });
             f.Nets.Add(new NetFacts { Name = "Realtek Gaming 2.5GbE Family Controller", Bps = 1000000000L });
@@ -449,10 +484,13 @@ namespace PCTuner
         readonly DataGridView grid;
         List<PcPart> parts = new List<PcPart>();
         readonly PcFacts sample;
+        readonly TabStrip tabs; readonly UpgradeTab guide;
 
-        public ThisPcPage(PcFacts sample = null) : base("This PC", "What's inside this PC: processor, graphics, memory, drives, screens and more. Nothing here changes anything.")
+        public ThisPcPage(PcFacts sample = null) : base("This PC", "What's inside this PC, and which parts are worth upgrading. Nothing here changes anything.")
         {
             this.sample = sample;
+            // ---- What's inside ----
+            var p0 = new Panel { BackColor = Theme.Bg }; var bar = Ui.Toolbar();
             var copy = Ui.Btn("Copy as text", null, true);
             copy.Click += (s, e) =>
             {
@@ -460,13 +498,13 @@ namespace PCTuner
                 Lookup.Copy(ThisPc.Text(parts));
                 SetStatus(L.T("Copied. Paste it into a message, a forum post or a note."));
             };
-            Bar.Controls.Add(copy);
-            Act(Bar, "Refresh", ReadPc, false, "Reading this PC…");
-            Bar.Controls.Add(Ui.Btn("Live graphs", (s, e) => LiveDialog.Open()));
-            Bar.Controls.Add(Ui.Btn("Speed and stress test", (s, e) => SpeedDialog.Open(this)));
-            Bar.Controls.Add(Ui.Btn("Test screen, sound and mic", (s, e) => TryOutDialog.Open(this)));
-            Bar.Controls.Add(Ui.Btn("System Information", (s, e) => Util.Open(Util.Sys("msinfo32.exe"))));
-            Bar.Controls.Add(Ui.Btn("Device Manager", (s, e) => Util.Open(Util.Sys("devmgmt.msc"))));
+            bar.Controls.Add(copy);
+            Act(bar, "Refresh", ReadPc, false, "Reading this PC…");
+            bar.Controls.Add(Ui.Btn("Live graphs", (s, e) => LiveDialog.Open()));
+            bar.Controls.Add(Ui.Btn("Speed and stress test", (s, e) => SpeedDialog.Open(this)));
+            bar.Controls.Add(Ui.Btn("Test screen, sound and mic", (s, e) => TryOutDialog.Open(this)));
+            bar.Controls.Add(Ui.Btn("System Information", (s, e) => Util.Open(Util.Sys("msinfo32.exe"))));
+            bar.Controls.Add(Ui.Btn("Device Manager", (s, e) => Util.Open(Util.Sys("devmgmt.msc"))));
 
             grid = Ui.Grid();
             var part = Ui.Tr(Ui.Col(grid, "Part", 13));
@@ -485,8 +523,31 @@ namespace PCTuner
                 }
             };
             var hint = Ui.Hint("Right-click a row to search for it online, or select rows and press Ctrl+C. Serial numbers, network addresses and the PC's name are never shown or copied.");
-            Ui.Layout(Body, grid, hint);
+            Ui.Layout(p0, grid, bar, hint);
+
+            // ---- What can I upgrade? ----
+            var bar1 = Ui.Toolbar();
+            Act(bar1, "Check again", () => guide.Check(ReadFacts, true), true, "Reading this PC and looking for the newest parts…");
+            var copy1 = Ui.Btn("Copy as text", null);
+            copy1.Click += (s, e) => { string t = guide.AsText(); if (t == null) return; Lookup.Copy(t); SetStatus(L.T("Copied. Paste it into a message, a forum post or a note.")); };
+            bar1.Controls.Add(copy1);
+            guide = new UpgradeTab(this, bar1);
+
+            tabs = new TabStrip(Body);
+            tabs.Add("What's inside", p0);
+            tabs.Add("What can I upgrade?", guide);
+            // Every time the list is opened it looks for a newer one, unless checking for updates is turned off in Settings.
+            tabs.Changed += i => { if (i == 1 && !guide.Loaded && !Busy) { var t = Run("Reading this PC and looking for the newest parts…", () => guide.Check(ReadFacts, Settings.CheckUpdates)); } };
         }
+
+        public override void ShowTab(int i) { tabs.Select(i); }
+        internal UpgradeTab Guide { get { return guide; } }
+
+        // The list stays right when you come back to it later, also on another day.
+        protected override void OnShowAgain() { if (tabs.Index == 1 && !Busy && Settings.CheckUpdates && (DateTime.Now - lookedAt).TotalHours >= 1) { var t = Run("Reading this PC and looking for the newest parts…", () => guide.Check(ReadFacts, true)); } }
+        DateTime lookedAt = DateTime.MinValue;
+
+        PcFacts ReadFacts() { lookedAt = DateTime.Now; return sample ?? ThisPc.Read(); }
 
         protected override void OnFirstShow()
         {

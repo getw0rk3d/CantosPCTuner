@@ -131,6 +131,9 @@ namespace PCTuner
             return q == null ? null : Engines.First(e => e[0] == Settings.SearchEngine)[2] + Uri.EscapeDataString(q);
         }
 
+        // A plain search, for a product to buy or a page to find.
+        public static string Url(string words) { return Engines.First(e => e[0] == Settings.SearchEngine)[2] + Uri.EscapeDataString(words); }
+
         static ContextMenuStrip Menu(Control owner, Item it)
         {
             string term = Term(it);

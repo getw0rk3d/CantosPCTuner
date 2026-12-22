@@ -116,7 +116,25 @@ Everything here is read-only or works on throwaway data, so it's safe to run on 
   109. Before and after, from made-up scans: better, worse, the same and not measured, damaged lines, and the page it saves.
   110. The icon by the clock: every line of its menu, and what turning it on and off writes, under a test key. The icon itself isn't shown.
   111. Every look: all combinations of shade and color have enough contrast.
-  112. A copy installed with winget: the real file behind a link is found, and its own copies are known.
+  112. A copy installed with winget: the real file behind a link is found, and its own copies are known;
+  113. What can I upgrade, the parts list in the program: every line of `assets/parts.json` is used, and every part fits something;
+  114. a parts list that's rubbish, cut off or of a later kind is refused, and a name with a web address or a new line is left out;
+  115. the newest of three parts lists (in the program, kept from last time, online), with a stand-in for the download: no internet, a sign-in page instead of the list, a wrong date, a damaged file;
+  116. processors, boards and graphics cards known by the names Windows gives them;
+  117. the advice for ten kinds of PCs, from 2011 to 2025, laptops, a small office PC and one nothing is known about;
+  118. what's free comes first: memory, a screen and a network cable below what they can do;
+  119. a thousand PCs put together by chance: never a part that doesn't fit, never two best ones, no broken text;
+  120. the page: each part's explanation, the use you choose, a search with only the product's name (no browser opens) and the text to copy;
+  121. Check a part I found: about 60 ads as people write them, in English and Spanish, and things that aren't a PC part;
+  122. everything the advice offers can go on the shopping list and is judged the same there, for ten kinds of PCs and three uses, and the number of cores worked out from a processor's name;
+  123. does it fit: a part on a PC, from "fits" to "too big for this PC";
+  124. several parts together: a weak power supply, a board and a processor or memory that don't belong together, two cards;
+  125. 1,500 ads put together by chance, odd characters and very long text: no error, no broken text, and quick;
+  126. the shopping list that's kept: ticks, the most it holds, and an odd line in it;
+  127. the page to print: every part and answer is in it, and nothing from an ad can run in it;
+  128. both windows, pressed and ticked: what they say, adding, taking off and an empty list. No browser opens;
+  129. the buttons for the list on the upgrade tab, also when the list is full;
+  130. "Why is it slow?" and the Gaming check-up lead to the part that helps, and stay quiet when no part would.
 
   The registry parts use `HKCU\Software\CantosPCTuner-SelfTest`, which is deleted afterwards. GitHub Actions runs the self-test on every build.
 - `CantosPCTuner.exe --report <file>` runs the full scan and writes it to a text file.

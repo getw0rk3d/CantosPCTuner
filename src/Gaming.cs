@@ -20,6 +20,7 @@ namespace PCTuner
         public bool Laptop, OnBattery, Win11 = true;
         public bool? MouseAccel, GameMode, Recording, Hags, Vrr, Windowed;   // null = not set or not offered
         public string Plan;                                                  // the power plan's id
+        public List<Upgrade> Parts;                                          // the advice for games from This PC → What can I upgrade?
     }
 
     // Gaming page: settings that quietly hold games back. Everything is read from Windows; nothing is measured in a game.
@@ -59,7 +60,7 @@ namespace PCTuner
 
         public static GameInput Read()
         {
-            var facts = ThisPc.Read(true);
+            var facts = ThisPc.Read(); bool asked;
             var i = new GameInput { Screens = facts.Screens, Ram = facts.Ram, Slots = facts.Slots };
             i.Laptop = Battery.Present();
             i.OnBattery = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline;
@@ -75,6 +76,7 @@ namespace PCTuner
             string dx = Util.RegVal(RegistryHive.CurrentUser, RegistryView.Registry64, @"Software\Microsoft\DirectX\UserGpuPreferences", "DirectXUserGlobalSettings") as string;
             i.Vrr = Flag(dx, "VRROptimizeEnable"); i.Windowed = Flag(dx, "SwapEffectUpgradeEnable");
             i.Plan = Tweaks.ActiveScheme();
+            try { i.Parts = new Adviser(facts, PartList.Newest(false, out asked), "games").All(); } catch (Exception ex) { Util.Log("Gaming: no advice about the parts: " + ex.Message); }
             return i;
         }
 
@@ -109,7 +111,15 @@ namespace PCTuner
                 else l.Add(F(Sev.Good, L.F("Memory runs at {0} MT/s", now), rated > 0 ? L.T("That's its full speed.") : ""));
             }
             if (sticks.Count == 1 && i.Slots >= 2)
-                l.Add(F(Sev.Info, "One memory stick", "Two matching sticks work side by side, which gives games more speed than one. Worth knowing if you ever add memory."));
+                l.Add(F(Sev.Info, "One memory stick", "Two matching sticks work side by side, which gives games more speed than one. Worth knowing if you ever add memory.").WithFix("go:memory", "See what fits").About(L.T("Memory")));
+
+            // The parts themselves: what holds games back here, and where to see what fits.
+            if (i.Parts != null)
+            {
+                var weak = i.Parts.Where(u => (u.Worth == Worth.Best || u.Worth == Worth.Good || u.NewPc) && (u.Key == "graphics" || u.Key == "processor" || u.Key == "memory" || u.Key == "drives")).ToList();
+                foreach (var u in weak) if (!(u.Key == "memory" && l.Any(x => x.Fix == "go:memory"))) l.Add(F(Sev.Info, L.T(u.Part) + ": " + u.Short, u.Why).WithFix("go:" + u.Key, "See what fits").About(L.T(u.Part)));
+                var card = i.Parts.FirstOrDefault(u => u.Key == "graphics"); if (card != null && card.Worth == Worth.Fine) l.Add(F(Sev.Good, L.T(card.Part) + ": " + card.Short, card.Have));
+            }
 
             if (i.OnBattery) l.Add(F(Sev.Warn, "Running on battery", "Laptops slow the graphics and processor down on battery. Plug it in to play."));
             if (i.Plan == PowerSaver) l.Add(F(Sev.Warn, "The Power saver plan is on", "It slows the processor down.").WithFix("power-balanced", "Use Balanced"));
@@ -181,6 +191,7 @@ namespace PCTuner
             gCheck.CellClick += async (s, e) =>
             {
                 var f = e.RowIndex >= 0 && e.ColumnIndex == ActCol ? gCheck.Rows[e.RowIndex].Tag as Finding : null;
+                if (f != null && f.Fix != null && f.Fix.StartsWith("go:")) { Main.Go("thispc:1", f.Item); return; }
                 if (f != null && f.Fix != null && f.Sev != Sev.Good) await Run(L.F("Fixing: {0}…", f.Title), () => DoFix(f));
             };
             gCheck.CellMouseEnter += (s, e) => gCheck.Cursor = e.RowIndex >= 0 && e.ColumnIndex == ActCol && !string.IsNullOrEmpty(gCheck.Rows[e.RowIndex].Cells[ActCol].Value as string) ? Cursors.Hand : Cursors.Default;
@@ -239,9 +250,9 @@ namespace PCTuner
             }
             if (gCheck.Rows.Count > 0) gCheck.ClearSelection();
             Ui.Empty(gCheck, "Windows didn't answer. Press Check again.", false);
-            int warn = found.Count(f => f.Sev >= Sev.Warn), info = found.Count(f => f.Sev == Sev.Info);
-            summary.Text = warn > 0 ? L.F("{0} slowing games down, and {1} to consider.", Util.Plural(warn, "thing is", "things are"), Util.Plural(info, "setting", "settings"))
-                         : info > 0 ? L.F("Nothing slows games down. {0} to consider, if you want to.", Util.Plural(info, "setting", "settings")) : L.T("Everything here is set well for games.");
+            int warn = found.Count(f => f.Sev >= Sev.Warn), info = found.Count(f => f.Sev == Sev.Info); bool part = found.Any(f => f.Sev == Sev.Info && f.Fix != null && f.Fix.StartsWith("go:")); string more = part ? Util.Plural(info, "thing", "things") : Util.Plural(info, "setting", "settings");
+            summary.Text = warn > 0 ? L.F("{0} slowing games down, and {1} to consider.", Util.Plural(warn, "thing is", "things are"), more)
+                         : info > 0 ? L.F(part ? "No setting slows games down. {0} to consider, if you want to." : "Nothing slows games down. {0} to consider, if you want to.", more) : L.T("Everything here is set well for games.");
             summary.ForeColor = warn > 0 ? Theme.Warn : Theme.Good;
         }
 
