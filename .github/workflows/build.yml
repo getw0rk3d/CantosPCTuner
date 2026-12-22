@@ -1,6 +1,6 @@
 # Builds Cantos PC Tuner from this repository on every push and pull request, runs the self-test,
 # and keeps the built program as a download (Actions tab > the run > Artifacts).
-# Signed releases will be made from these builds through SignPath Foundation (README > Code signing policy).
+# Releases aren't signed yet (README > Code signing policy).
 name: Build
 
 on:

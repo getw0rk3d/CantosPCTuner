@@ -17,7 +17,7 @@ A cleaner, uninstaller, driver checker, Windows tidy-up and repair kit for Windo
 
 > **Your antivirus removed it, or it doesn't open?** Some antivirus programs are wary of any PC cleaner they haven't seen before, and some remove it without a message, so double-clicking seems to do nothing. Open your antivirus, find Cantos PC Tuner under **quarantine** (or **protection history**), restore it and allow it. Only do that if you downloaded it from this page.
 
-**Code signing:** releases will be signed through SignPath Foundation's free program for open-source projects, which takes that warning away. See the [Code signing policy](#code-signing-policy).
+**Code signing:** the program isn't signed yet, so Windows may show that warning. Download it only from this page. The [Code signing policy](#code-signing-policy) says how to check your download.
 
 **Updates:** from version 1.1.0 on, the program checks GitHub when it opens (**Settings → Updates** turns that off). When there's a newer version, an **Update to …** button appears at the bottom left. It downloads the new version, checks it against the checksum in the release notes, replaces the program file and opens again. **Check for updates** under it checks by hand. (Version 1.0.0 has no updater: download 1.1.0 once by hand.)
 
@@ -166,13 +166,13 @@ Settings it changed (tidy-ups, start-up apps, the power plan) stay as they are u
 
 ## Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+> **Status:** releases aren't signed yet, so Windows may show "Windows protected your PC" (see [Download](#download)).
 
-> **Status:** not active yet. Until it is, releases aren't signed, so Windows may still show "Windows protected your PC" (see [Download](#download)).
+**Check your download:** get it only from the [Releases](https://github.com/getw0rk3d/CantosPCTuner/releases) page. Each release's notes list the zip's SHA256 checksum. To see your copy's, open PowerShell in the folder the zip is in and run `Get-FileHash CantosPCTuner.zip`. If the two match, the file is the one that was published.
 
 - **Committers and reviewers:** [getw0rk3d](https://github.com/getw0rk3d). Changes from anyone else come in as pull requests and are reviewed before they're merged.
-- **Approvers:** [getw0rk3d](https://github.com/getw0rk3d). Every release is approved by hand before it's signed.
-- **Builds:** signed releases are built by [GitHub Actions](.github/workflows/build.yml) from the source in this repository, so a signed program always matches the code you can read here.
+- **Approvers:** [getw0rk3d](https://github.com/getw0rk3d). Every release is approved by hand before it's published.
+- **Builds:** releases are made from the source in this repository with `release.ps1`. [GitHub Actions](.github/workflows/build.yml) builds and tests every change with the same script.
 - **Privacy:** see [Privacy](#privacy). The program doesn't send personal data anywhere.
 
 ## Build it
