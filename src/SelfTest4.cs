@@ -101,9 +101,11 @@ namespace PCTuner
 
                 // What isn't moved at all.
                 string sand = Mover.Sandbox; Mover.Sandbox = null; string system = Path.GetPathRoot(Util.W);
-                var no = new[] { system, Util.W, Path.Combine(Util.W, "System32"), Util.U, Path.GetDirectoryName(Util.U), Path.Combine(Util.U, "Downloads"), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), Util.L, Path.Combine(Util.L, "Zqxw"), Util.PD, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), game, @"\\server\share\x", system + "Zqxw not there" };
+                var no = new[] { system, Util.W, Path.Combine(Util.W, "System32"), Util.U, Path.GetDirectoryName(Util.U), Path.Combine(Util.U, "Downloads"), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), Util.L, Path.Combine(Util.L, "Zqxw"), Util.PD, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"\\server\share\x", system + "Zqxw not there" };
                 var yes = no.Where(p => p.Length > 0 && Mover.Refuse(p) == null).ToList(); foreach (var p in yes) log.AppendLine("     not refused: " + p.Replace(Util.U, "%USERPROFILE%"));
                 Check("move a folder: refuses drives, Windows, Program Files, AppData, the profile and its known folders", yes.Count == 0 && !Mover.PeopleMayWrite(Util.W) && Mover.PeopleMayWrite(game));
+                bool hidden = Backups.Inside(game, Path.GetDirectoryName(Util.L));   // the scratch folder is in AppData on a PC, and an ordinary folder on GitHub's build machine
+                Check("move a folder: an ordinary folder may move, one in AppData may not (this one is " + (hidden ? "in AppData" : "ordinary") + ")", (Mover.Refuse(game) == null) == !hidden);
                 Mover.Sandbox = sand;
 
                 // The window, from a picked folder to the space freed.
