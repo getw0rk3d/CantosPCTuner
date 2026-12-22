@@ -351,6 +351,7 @@ namespace PCTuner
             Ui.Empty(gApps, null); Ui.Empty(gWin, null);
             List<CrashEvent> l = null; List<CrashApp> apps = null; DateTime? start = null;
             await Task.Run(() => { l = Crashes.Read(Days); apps = Crashes.ByApp(l); start = Crashes.RecordStart("Application"); });
+            if (IsDisposed) return;
             summary.Text = Crashes.Summary(l, Days);
             gApps.Rows.Clear();
             foreach (var a in apps)

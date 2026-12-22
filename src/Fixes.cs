@@ -116,7 +116,7 @@ namespace PCTuner
         public static void Restart()
         {
             Util.Log("Restarting the PC");
-            Util.Run(Util.Sys("shutdown.exe"), "/r /t 5 /c \"Cantos PC Tuner is restarting the PC.\"", 15000);
+            Power.Do("restart", "/r /t 5 /c \"Cantos PC Tuner is restarting the PC.\"");
         }
 
         // The tidy-up settings marked recommended that are still off. Admin-only ones are skipped without administrator.

@@ -89,6 +89,51 @@ namespace PCTuner
             }
         }
 
+        // One thing in a folder, with what a backup has to know about it.
+        public struct Entry
+        {
+            public string Name; public long Size; public DateTime Written; public uint Attrs, Tag;
+            public bool IsDir { get { return (Attrs & 0x10) != 0; } }
+            // A link to another place. OneDrive marks its files and folders in the same way, but those are the real thing.
+            public bool IsLink { get { return (Attrs & 0x400) != 0 && (Tag & 0x20000000) != 0; } }
+            public bool IsSystem { get { return (Attrs & 4) != 0; } }
+            // Shown here, but its content is only online: opening it would download it.
+            public bool OnlyOnline { get { return (Attrs & (0x400000 | 0x40000 | 0x1000)) != 0; } }
+        }
+
+        // Lists one folder, everything in it. Returns 0, or Windows' error when it can't be read to the end.
+        public static int Each(string dir, Action<Entry> on)
+        {
+            FindData d;
+            IntPtr h = FindFirstFileExW(Long(dir.TrimEnd('\\')) + @"\*", 1, out d, 0, IntPtr.Zero, 2);
+            if (h == Invalid) return Marshal.GetLastWin32Error();
+            try
+            {
+                do
+                {
+                    if (d.Name != "." && d.Name != "..")
+                        on(new Entry { Name = d.Name, Size = ((long)d.SizeHigh << 32) | d.SizeLow, Written = Time(d.Written), Attrs = d.Attrs, Tag = d.Reserved0 });
+                } while (FindNextFileW(h, out d));
+                int e = Marshal.GetLastWin32Error();
+                return e == 18 ? 0 : e;   // 18: no more files
+            }
+            finally { FindClose(h); }
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern uint GetFileAttributesW(string p);
+        public static bool FileThere(string path) { uint a = GetFileAttributesW(Long(path)); return a != 0xFFFFFFFF && (a & 0x10) == 0; }
+
+        // Gives a file another name on the same drive. replace: also over a read-only one. Returns null, or what went wrong.
+        public static string Move(string from, string to, bool replace)
+        {
+            string a = Long(from), b = Long(to);
+            if (MoveFileExW(a, b, replace ? 1 : 0)) return null;
+            int e = Marshal.GetLastWin32Error();
+            if (replace && e == 5 && SetFileAttributesW(b, 0x80)) { if (MoveFileExW(a, b, 1)) return null; e = Marshal.GetLastWin32Error(); }
+            return new System.ComponentModel.Win32Exception(e).Message.Trim();
+        }
+
         public static long DirSize(string dir, CancellationToken ct)
         {
             long s = 0;

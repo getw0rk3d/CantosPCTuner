@@ -18,17 +18,29 @@ namespace PCTuner
             int rows = g.Rows.GetRowCount(DataGridViewElementStates.Visible);
             var form = g.FindForm();
             if (rows == 0) { MessageBox.Show(form, L.T("The list is empty, so there's nothing to save."), "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            Write(form, Name(g), region => Text(g, region), rows);
+        }
+
+        // Windows' save window, the file, and where it went. Also for the numbers of Live graphs.
+        internal static void Write(Form form, string name, Func<CultureInfo, string> text, int rows)
+        {
             string file;
-            using (var d = new SaveFileDialog { Title = L.T("Save this list"), Filter = L.T("Spreadsheet (CSV)") + " (*.csv)|*.csv", FileName = Name(g) + " " + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".csv",
+            using (var d = new SaveFileDialog { Title = L.T("Save this list"), Filter = L.T("Spreadsheet (CSV)") + " (*.csv)|*.csv", FileName = name + " " + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".csv",
                                                 InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) })
             {
                 if (d.ShowDialog(form) != DialogResult.OK) return;
                 file = d.FileName;
             }
-            try { File.WriteAllText(file, Text(g, CultureInfo.CurrentCulture), new UTF8Encoding(true)); }
+            try { File.WriteAllText(file, text(CultureInfo.CurrentCulture), new UTF8Encoding(true)); }
             catch (Exception ex) { MessageBox.Show(form, ex.Message, "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             Util.Log("Saved a list of " + rows + " rows");
             if (MessageBox.Show(form, L.F("Saved {0} to:\n{1}\n\nOpen the folder?", Util.Plural(rows, "row", "rows"), file), "Cantos PC Tuner", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes) Util.ShowInExplorer(file);
+        }
+
+        internal static string Separator(CultureInfo region)
+        {
+            string sep = region.TextInfo.ListSeparator;
+            return sep == ";" || sep == "\t" ? sep : region.NumberFormat.NumberDecimalSeparator == "," ? ";" : ",";
         }
 
         // "Start-up apps - Background services": the page and the tab the list is on, or its window's title.
@@ -56,8 +68,7 @@ namespace PCTuner
         // Excel splits columns at the list separator of the PC's own region (a comma, or a semicolon where the comma is the decimal sign).
         internal static string Text(DataGridView g, CultureInfo region)
         {
-            string sep = region.TextInfo.ListSeparator;
-            if (sep != ";" && sep != "\t") sep = region.NumberFormat.NumberDecimalSeparator == "," ? ";" : ",";
+            string sep = Separator(region);
             var rows = g.Rows.Cast<DataGridViewRow>().Where(r => r.Visible && !r.IsNewRow).ToList();
             var cols = g.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible).OrderBy(c => c.DisplayIndex).ToList();
             var heads = new List<string>(); var cells = new List<string[]>();

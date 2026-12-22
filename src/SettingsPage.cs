@@ -14,7 +14,7 @@ namespace PCTuner
         readonly FlowLayoutPanel flow;
         readonly List<Control> sections = new List<Control>();
         readonly List<Label> wraps = new List<Label>();
-        readonly CheckBox weeklyOn, wClean, wApps, wCheck, restoreFirst, remember, checkUpdates, simple, details;
+        readonly CheckBox weeklyOn, watchOn, wClean, wBackup, wApps, wCheck, restoreFirst, remember, checkUpdates, simple, details;
         readonly ComboBox day, hour;
         readonly Label weeklyNote, weeklyLast, themeNote;
         readonly RadioButton tAuto, tLight, tDark, lAuto, lEn, lEs;
@@ -44,6 +44,7 @@ namespace PCTuner
             what.Margin = new Padding(0, Ui.S(12), 0, 0);
             w.Controls.Add(what);
             wClean = Check(w, "Clean junk", "What's ticked on the Cleaner page. It never empties the Recycle Bin.");
+            wBackup = Check(w, "Back up my files", "Copies what's new or changed to the drive you used last in Repair → Back up my files, when it's connected.");
             wApps = Check(w, "Update apps", "Through winget, like Programs → App updates. Apps that are open may not update. Makes a restore point first if that's on under Safety.");
             wCheck = Check(w, "Check the PC's health", "Runs the full scan. A Windows notification appears only when something needs you: a serious problem, or the health score dropping by 10 or more.");
             weeklyNote = Wrap("", Theme.Base, Theme.Text, 12, 0);
@@ -54,9 +55,22 @@ namespace PCTuner
             day.SelectedIndexChanged += async (s, e) => { if (!loading) { Settings.WeeklyDay = (DayOfWeek)day.SelectedIndex; await Reschedule(); } };
             hour.SelectedIndexChanged += async (s, e) => { if (!loading) { Settings.WeeklyHour = hour.SelectedIndex; await Reschedule(); } };
             wClean.CheckedChanged += (s, e) => { if (!loading) { Settings.WeeklyClean = wClean.Checked; Saved(); } };
+            wBackup.CheckedChanged += (s, e) =>
+            {
+                if (loading) return;
+                Settings.WeeklyBackup = wBackup.Checked; Saved();
+                if (wBackup.Checked && Settings.Get("backupId") == null) SetStatus("Saved. Make the first backup yourself in Repair → Back up my files, so it knows what to copy and where.");
+            };
             wApps.CheckedChanged += (s, e) => { if (!loading) { Settings.WeeklyApps = wApps.Checked; Saved(); } };
             wCheck.CheckedChanged += (s, e) => { if (!loading) { Settings.WeeklyCheck = wCheck.Checked; Saved(); } };
             Guard(weeklyOn); Guard(day); Guard(hour);
+
+            // ---- New start-up apps ----
+            var sw = Section("New start-up apps", null);
+            watchOn = Check(sw, "Tell me when a program adds itself to start-up",
+                "Looks once, a minute after you sign in, and closes again: nothing keeps running. You get a Windows notification when a program was added, or when one you turned off is back on.");
+            watchOn.CheckedChanged += async (s, e) => { if (!loading) await Run(watchOn.Checked ? "Turning on the start-up watch…" : "Turning off the start-up watch…", SetWatch); };
+            Guard(watchOn);
 
             // ---- Look ----
             var look = Section("Look", null);
@@ -138,6 +152,12 @@ namespace PCTuner
             now.Margin = new Padding(Ui.S(20), Ui.S(8), 0, 0);
             up.Controls.Add(now);
 
+            // ---- Another PC ----
+            var copy = Section("Copy my setup", "Takes these settings and your Windows tidy-up and Gaming switches to another PC, in one small file. The file has no names, passwords or anything else about you or this PC. For your programs, use Programs → Set up a PC → Save this PC's apps.");
+            var cr = Row(copy);
+            Act(cr, "Save my setup…", SaveSetup, false, "Reading settings…");
+            Act(cr, "Load a saved setup…", LoadSetup, false, "Reading settings…");
+
             // ---- Data + about ----
             var data = Section("This PC's data", L.F("Settings, History, the backups that Undo uses and the action log are kept on this PC in {0}. Nothing is sent anywhere.", Util.AppDir));
             var dr = Row(data);
@@ -166,7 +186,7 @@ namespace PCTuner
             loading = true;
             day.SelectedIndex = (int)Settings.WeeklyDay;
             hour.SelectedIndex = Settings.WeeklyHour;
-            wClean.Checked = Settings.WeeklyClean; wApps.Checked = Settings.WeeklyApps; wCheck.Checked = Settings.WeeklyCheck;
+            wClean.Checked = Settings.WeeklyClean; wBackup.Checked = Settings.WeeklyBackup; wApps.Checked = Settings.WeeklyApps; wCheck.Checked = Settings.WeeklyCheck;
             string mode = Settings.ThemeMode;
             tAuto.Checked = mode == "auto"; tLight.Checked = mode == "light"; tDark.Checked = mode == "dark";
             string lm = Settings.Language;
@@ -182,8 +202,9 @@ namespace PCTuner
             WeeklyText(null);
             var t = Run("Reading weekly maintenance…", async () =>
             {
-                bool on = await Task.Run(() => AutoClean.IsOn());
-                loading = true; weeklyOn.Checked = on; loading = false;
+                bool watch = false;
+                bool on = await Task.Run(() => { watch = StartWatch.IsOn(); return AutoClean.IsOn(); });
+                loading = true; weeklyOn.Checked = on; watchOn.Checked = watch; loading = false;
                 WeeklyText(on);
                 SetStatus("");
             });
@@ -196,7 +217,7 @@ namespace PCTuner
             weeklyNote.Text = on == null ? "" : on.Value
                 ? L.F("On: {0}.", AutoClean.When()) + " " + AutoClean.Doing()
                 : L.T("Off. Tick \"Run weekly maintenance\" to turn it on.");
-            weeklyNote.ForeColor = on == true && !(Settings.WeeklyClean || Settings.WeeklyApps || Settings.WeeklyCheck) ? Theme.Warn : Theme.Text;
+            weeklyNote.ForeColor = on == true && !(Settings.WeeklyClean || Settings.WeeklyBackup || Settings.WeeklyApps || Settings.WeeklyCheck) ? Theme.Warn : Theme.Text;
             var last = Settings.Time("weeklyLastRun");
             weeklyLast.Text = last.HasValue ? L.F("Last run: {0}, {1}.", last.Value.ToString("ddd d MMM", L.Culture), last.Value.ToString("t", L.Culture)) + " " + Settings.Get("weeklyLastSummary", "") : L.T("It hasn't run on this PC yet.");
         }
@@ -212,6 +233,19 @@ namespace PCTuner
             }
             WeeklyText(weeklyOn.Checked);
             if (err == null) SetStatus(want ? "Weekly maintenance is on." : "Weekly maintenance is off.");
+        }
+
+        async Task SetWatch()
+        {
+            bool want = watchOn.Checked;
+            string err = await Task.Run(() => StartWatch.Switch(want));
+            if (err != null)
+            {
+                loading = true; watchOn.Checked = !want; loading = false;
+                Tell(L.F("Couldn't change the start-up watch:\n\n{0}", err));
+                return;
+            }
+            SetStatus(want ? "On: you'll be told when a program adds itself to start-up." : "The start-up watch is off.");
         }
 
         // A new day or hour: the scheduled task moves too (when it's on).
@@ -262,6 +296,54 @@ namespace PCTuner
             themeNote.Text = string.Join("\n", notes);
             themeNote.Visible = themeNote.Text.Length > 0;
             restartBtn.Visible = themeDiffers || langDiffers;
+        }
+
+        async Task SaveSetup()
+        {
+            string text = await Task.Run(() => MySetup.Write(t => t.IsOn(), DateTime.Now));
+            string file;
+            using (var d = new SaveFileDialog { Title = L.T("Save my setup"), Filter = L.T("Saved setup") + " (*.json)|*.json", FileName = L.F("My PC setup {0}", DateTime.Now.ToString("yyyy-MM-dd")) + ".json",
+                                                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) { SetStatus(""); return; }
+                file = d.FileName;
+            }
+            try { File.WriteAllText(file, text, new System.Text.UTF8Encoding(false)); }
+            catch (Exception ex) { Tell(L.F("The file couldn't be saved:\n\n{0}", ex.Message)); return; }
+            SetStatus(L.F("Saved to {0}. On the other PC: Settings → Copy my setup → Load a saved setup.", file));
+        }
+
+        async Task LoadSetup()
+        {
+            string file;
+            using (var d = new OpenFileDialog { Title = L.T("Load a saved setup"), Filter = L.T("Saved setup") + " (*.json)|*.json", CheckFileExists = true,
+                                                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) { SetStatus(""); return; }
+                file = d.FileName;
+            }
+            MySetup.Saved got;
+            try { got = await Task.Run(() => { if (new FileInfo(file).Length > 1000000) throw new FormatException(L.T("This isn't a setup saved by Cantos PC Tuner.")); return MySetup.Parse(File.ReadAllText(file)); }); }
+            catch (Exception ex) { Tell(L.F("That file couldn't be read:\n\n{0}", ex.Message)); return; }
+            bool changed;
+            using (var d = new MySetupDialog(got, t => t.IsOn(), Util.IsAdmin, RestorePointFirst)) { d.ShowDialog(this); changed = d.Changed; }
+            SetStatus("");
+            if (changed) SetupLoaded();
+        }
+
+        // The new settings count at once: this page, simple mode, the details panel and the Cleaner's ticks.
+        internal void SetupLoaded()
+        {
+            LoadValues();
+            Main.SimpleChanged();
+            DetailsPane.ApplyAll();
+            var mine = Settings.CleanerChoices;
+            if (Main.State.Targets != null)
+                foreach (var t in Main.State.Targets)
+                {
+                    bool on; if (t.Special == "recycle" || t.Special == "windowsold") continue;
+                    t.Checked = !t.Blocked && (mine != null && mine.TryGetValue(Settings.CleanKey(t), out on) ? on : t.DefaultOn);
+                }
         }
 
         // Test aid (--snapshot): shows the bottom of the page.

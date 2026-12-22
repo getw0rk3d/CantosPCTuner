@@ -463,6 +463,8 @@ namespace PCTuner
             Bar.Controls.Add(copy);
             Act(Bar, "Refresh", ReadPc, false, "Reading this PC…");
             Bar.Controls.Add(Ui.Btn("Live graphs", (s, e) => LiveDialog.Open()));
+            Bar.Controls.Add(Ui.Btn("Speed and stress test", (s, e) => SpeedDialog.Open(this)));
+            Bar.Controls.Add(Ui.Btn("Test screen, sound and mic", (s, e) => TryOutDialog.Open(this)));
             Bar.Controls.Add(Ui.Btn("System Information", (s, e) => Util.Open(Util.Sys("msinfo32.exe"))));
             Bar.Controls.Add(Ui.Btn("Device Manager", (s, e) => Util.Open(Util.Sys("devmgmt.msc"))));
 

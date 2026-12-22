@@ -14,6 +14,7 @@ namespace PCTuner
         List<StartupItem> items = new List<StartupItem>();
         Dictionary<string, Impact> impacts = new Dictionary<string, Impact>();
         string impactWhy;
+        List<StartWatch.News> news = new List<StartWatch.News>();   // new since this page was last looked at
 
         public StartupPage() : base("Start-up apps", "Apps that open when you sign in, and the services, tasks and menu entries other programs added. Fewer means a faster PC.")
         {
@@ -50,7 +51,7 @@ namespace PCTuner
 
             grid = Ui.Grid();
             Ui.Filter(bar0, grid);
-            Ui.Col(grid, "Status", L.Es ? 13 : 8);
+            Ui.Col(grid, "Status", L.Es ? 13 : 9);
             Ui.Tip(Ui.Col(grid, "Start-up impact", 13), "How much it slows down signing in, measured the way Task Manager does: High = more than 1 second of processor time or 3 MB read from the disk. Needs administrator.");
             Ui.Col(grid, "Name", 22);
             Ui.Col(grid, "Publisher", 18);
@@ -92,6 +93,7 @@ namespace PCTuner
         {
             string why = null;
             items = await Task.Run(() => StartupMgr.List());
+            foreach (var n in StartWatch.Take(items)) { news.RemoveAll(x => x.Name == n.Name); news.Add(n); }
             impacts = await Task.Run(() => StartupImpact.Read(out why));
             impactWhy = why;
             Main.State.Impacts = impacts;
@@ -103,7 +105,8 @@ namespace PCTuner
         void Summary()
         {
             int high = items.Count(i => i.Enabled && Level(i) == "High");
-            SetStatus(L.F("{0} with Windows, {1} turned off.", Util.Plural(items.Count(i => i.Enabled), "app starts", "apps start"), items.Count(i => !i.Enabled)) + " " +
+            var fresh = news.Where(n => items.Any(i => i.Enabled && i.Name == n.Name)).ToList();
+            SetStatus((fresh.Count > 0 ? L.T("New:") + " " + StartWatch.Say(fresh) + " " : "") + L.F("{0} with Windows, {1} turned off.", Util.Plural(items.Count(i => i.Enabled), "app starts", "apps start"), items.Count(i => !i.Enabled)) + " " +
                       (high > 0 ? L.F("{0} a high start-up impact.", Util.Plural(high, "has", "have")) + " " : "") +
                       (impacts.Count == 0 && impactWhy != null ? ImpactWhy() + " " : "") + L.T("Select one or more rows, then Turn off / Turn on."));
         }
@@ -128,15 +131,16 @@ namespace PCTuner
         void Fill()
         {
             grid.Rows.Clear();
-            foreach (var i in items.OrderByDescending(i => i.Enabled).ThenBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase))
+            Func<StartupItem, bool> isNew = i => i.Enabled && news.Any(n => n.Name == i.Name);
+            foreach (var i in items.OrderByDescending(isNew).ThenByDescending(i => i.Enabled).ThenBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase))
             {
-                int r = grid.Rows.Add(L.T(i.Enabled ? "On" : "Off"), ImpactCell(i), i.Name, i.Publisher, i.Where, i.Command);
+                int r = grid.Rows.Add(L.T(isNew(i) ? "New" : i.Enabled ? "On" : "Off"), ImpactCell(i), i.Name, i.Publisher, i.Where, i.Command);
                 var m = StartupImpact.For(impacts, i);
                 var ic = grid.Rows[r].Cells[1];
                 ic.Style.ForeColor = m == null ? Theme.Muted : m.Level == "High" ? Theme.Warn : m.Level == "Medium" ? Theme.Text : Theme.Muted;
                 ic.ToolTipText = m != null ? StartupImpact.Detail(m) : impacts.Count == 0 && impactWhy != null ? ImpactWhy() : L.T("Windows hasn't measured this one (it may not have started at the last sign-in).");
                 grid.Rows[r].Tag = i;
-                grid.Rows[r].Cells[0].Style.ForeColor = i.Enabled ? Theme.Good : Theme.Muted;
+                grid.Rows[r].Cells[0].Style.ForeColor = isNew(i) ? Theme.Warn : i.Enabled ? Theme.Good : Theme.Muted;
                 if (!i.Enabled) { grid.Rows[r].Cells[2].Style.ForeColor = Theme.Muted; grid.Rows[r].Cells[3].Style.ForeColor = Theme.Muted; }
             }
         }

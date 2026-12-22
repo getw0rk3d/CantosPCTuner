@@ -343,6 +343,7 @@ namespace PCTuner
             await Task.Run(() => { foreach (var it in sel) { string e = Held.PutBack(it); if (e == null) back.Add(it); else errs.Add(e); } });
             if (back.Count > 0) History.Add("Programs", L.F("Put back {0}", Util.Plural(back.Count, "removed item", "removed items")), string.Join("\n", back.Select(i => i.Original)));
             working = false;
+            if (IsDisposed) return;
             await Reload();
             if (errs.Count > 0) MessageBox.Show(this, string.Join("\n\n", errs), "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
@@ -360,6 +361,7 @@ namespace PCTuner
             await Task.Run(() => { foreach (var it in sel) if (!Held.Delete(it)) failed++; });
             if (failed < sel.Count) History.Add("Programs", L.F("Deleted {0} for good", Util.Plural(sel.Count - failed, "removed item", "removed items")), string.Join("\n", sel.Select(i => i.Original)), "", "", "Deleted for good.");
             working = false;
+            if (IsDisposed) return;
             await Reload();
             if (failed > 0) MessageBox.Show(this, L.F("{0} couldn't be deleted completely: a file in it may be open.", Util.Plural(failed, "removed item", "removed items")), "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }

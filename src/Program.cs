@@ -14,13 +14,14 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("Cantos PC Tuner")]
 [assembly: System.Reflection.AssemblyCompany("Cantos")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 getw0rk3d. MIT License.")]
-[assembly: System.Reflection.AssemblyVersion("2.2.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.6.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.6.0.0")]
 
 namespace PCTuner
 {
     static class Program
     {
+        public static string FirstPage = "overview";
         public static bool Testing;   // snapshot runs: don't read or save the window size
 
         [STAThread]
@@ -33,6 +34,8 @@ namespace PCTuner
                 Thread.CurrentThread.CurrentCulture = L.Culture;
             }
             if (args.Contains("--auto-clean")) return AutoClean.Run();
+            if (args.Contains("--startup-watch")) return StartWatch.Run();
+            if (Arg(args, "--page") == "startup") FirstPage = "startup";   // from its notification
             if (args.Contains("--notify-test"))
             {
                 // Test aid: shows the notification weekly maintenance uses, with made-up text. Changes nothing.
@@ -59,7 +62,7 @@ namespace PCTuner
             {
                 try
                 {
-                    Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--elevated") { UseShellExecute = true, Verb = "runas" });
+                    Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--elevated" + (FirstPage != "overview" ? " --page " + FirstPage : "")) { UseShellExecute = true, Verb = "runas" });
                     return 0;
                 }
                 catch (System.ComponentModel.Win32Exception) { /* the user said no: carry on in limited mode */ }
@@ -70,6 +73,7 @@ namespace PCTuner
             Crash.Hook();   // unexpected errors: logged, then a window with details to copy
             if (snap != null) { Testing = true; InLoop(() => Snapshot(snap, args.Contains("--scan-disk"), Arg(args, "--size"))); return 0; }
             if (Arg(args, "--dpi-test") != null) { Testing = true; InLoop(() => DpiTest(Arg(args, "--dpi-test"))); return 0; }
+            Power.Arm();   // only here: every test mode has returned above
             Application.Run(new MainForm());
             return 0;
         }

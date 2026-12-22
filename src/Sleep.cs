@@ -284,6 +284,7 @@ namespace PCTuner
             Ui.Empty(gWake, null); Ui.Empty(gArmed, null);
             List<WakeEvent> wakes = null; List<string> armed = null;
             await Task.Run(() => { wakes = Sleep.Wakes(); armed = Sleep.Armed(); timerNow = Sleep.Timers(); });
+            if (IsDisposed) return;
             gWake.Rows.Clear();
             foreach (var w in wakes)
             {
@@ -323,6 +324,7 @@ namespace PCTuner
                         : kind == "Keyboard or mouse" ? "\n\n" + L.T("Then only the power button (or another keyboard) wakes the PC.") : "";
             if (MessageBox.Show(this, L.F("Stop {0} waking the PC?", name) + warn + "\n\n" + L.T("History can undo it."), "Cantos PC Tuner", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             string err = await Task.Run(() => Sleep.StopDevice(name));
+            if (IsDisposed) return;
             if (err != null) MessageBox.Show(this, L.F("That didn't work: {0}", err), "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             await Reload();
             if (err == null) status.Text = "✓ " + L.F("{0} no longer wakes the PC. Undo is in History.", name);
@@ -335,6 +337,7 @@ namespace PCTuner
             if (!off && MessageBox.Show(this, L.T("Turn off wake timers?\n\nScheduled tasks, including Windows Update's night-time restarts and maintenance, can no longer wake the PC. They run the next time it's awake instead.\n\nHistory can undo it."),
                                         "Cantos PC Tuner", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             string err = await Task.Run(() => off ? Sleep.SetTimers(1, 1, true) : Sleep.SetTimers(0, 0, true));
+            if (IsDisposed) return;
             if (err != null) MessageBox.Show(this, L.F("That didn't work: {0}", err) + (Util.IsAdmin ? "" : "\n\n" + L.T("It may need administrator (Restart as administrator, bottom left).")), "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             await Reload();
             if (err == null) status.Text = "✓ " + (off ? L.T("Wake timers are on again.") : L.T("Wake timers are off. Undo is in History."));

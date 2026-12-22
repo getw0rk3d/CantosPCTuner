@@ -14,7 +14,7 @@ namespace PCTuner
 {
     // Weekly maintenance: a Windows scheduled task that runs a copy of this program with --auto-clean.
     // The copy lives in %LOCALAPPDATA% so the task keeps working when the original is on a flash drive.
-    // What it does comes from Settings at run time (clean junk, update apps, check the PC's health), and it
+    // What it does comes from Settings at run time (clean junk, back up, update apps, check the PC's health), and it
     // shows a Windows notification only when something needs the user.
     static class AutoClean
     {
@@ -38,6 +38,7 @@ namespace PCTuner
         {
             var l = new List<string>();
             if (Settings.WeeklyClean) l.Add(L.T("cleans junk"));
+            if (Settings.WeeklyBackup) l.Add(L.T("backs up your files"));
             if (Settings.WeeklyApps) l.Add(L.T("updates apps"));
             if (Settings.WeeklyCheck) l.Add(L.T("checks the PC's health"));
             if (l.Count == 0) return L.T("Nothing is ticked, so it does nothing.");
@@ -74,12 +75,18 @@ namespace PCTuner
                 var r = Util.Run(Util.Sys("schtasks.exe"), "/Delete /TN \"" + name + "\" /F", 30000);
                 if (r.Code != 0 && Exists(name)) return (r.Err + r.Out).Trim();
             }
-            try { if (File.Exists(CopyPath)) File.Delete(CopyPath); } catch { }
+            DropCopy();
             History.Add("Settings", "Turned off weekly maintenance", "", "", "", "");
             return null;
         }
 
-        static string CopySelf()
+        // The copy goes when nothing runs it any more: weekly maintenance and the start-up watch share it.
+        internal static void DropCopy()
+        {
+            try { if (File.Exists(CopyPath) && !IsOn() && !StartWatch.IsOn()) File.Delete(CopyPath); } catch { }
+        }
+
+        internal static string CopySelf()
         {
             string me = Application.ExecutablePath;
             if (string.Equals(Path.GetFullPath(me), Path.GetFullPath(CopyPath), StringComparison.OrdinalIgnoreCase)) return null;
@@ -125,6 +132,12 @@ namespace PCTuner
                         done.Add(L.F("freed {0}", Util.Size(freed)));
                     }
                     catch (Exception ex) { Util.Log("Weekly clean failed: " + ex); done.Add("the clean failed"); }
+                }
+
+                if (Settings.WeeklyBackup)
+                {
+                    try { string need; done.Add(MyBackup.Weekly(DateTime.Now, out need)); if (need != null) needs.Add(need); }
+                    catch (Exception ex) { Util.Log("Weekly backup failed: " + ex); done.Add(L.T("the backup didn't finish")); }
                 }
 
                 if (Settings.WeeklyApps)
@@ -228,8 +241,9 @@ namespace PCTuner
         static string Cap(string s) { return s.Length == 0 ? s : char.ToUpper(s[0]) + s.Substring(1); }
 
         // A Windows notification (a toast on Windows 10/11). Windows hides it after a few seconds, so the
-        // tray icon stays for `minutes` (or until clicked or dismissed): clicking either opens Cantos PC Tuner.
-        public static void Notify(string title, string text, int minutes)
+        // tray icon stays for `minutes` (or until clicked or dismissed): clicking either opens Cantos PC Tuner, with `args`
+        // on a certain page. Those are news rather than a warning.
+        public static void Notify(string title, string text, int minutes, string args = "")
         {
             try
             {
@@ -242,7 +256,7 @@ namespace PCTuner
                     ni.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;   // Windows' limit for tray tooltips
                     EventHandler open = (s, e) =>
                     {
-                        try { Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = true }); } catch (Exception ex) { Util.Log("Couldn't open the app: " + ex.Message); }
+                        try { Process.Start(new ProcessStartInfo(Application.ExecutablePath, args) { UseShellExecute = true }); } catch (Exception ex) { Util.Log("Couldn't open the app: " + ex.Message); }
                         Application.ExitThread();
                     };
                     menu.Items.Add(L.T("Open Cantos PC Tuner"), null, open);
@@ -253,7 +267,7 @@ namespace PCTuner
                     timer.Tick += (s, e) => Application.ExitThread();
                     ni.Visible = true;
                     timer.Start();
-                    ni.ShowBalloonTip(20000, title, text.Length > 250 ? text.Substring(0, 247) + "…" : text, ToolTipIcon.Warning);
+                    ni.ShowBalloonTip(20000, title, text.Length > 250 ? text.Substring(0, 247) + "…" : text, args.Length > 0 ? ToolTipIcon.Info : ToolTipIcon.Warning);
                     Application.Run();
                     ni.Visible = false;
                 }

@@ -23,6 +23,7 @@ namespace PCTuner
             Act(bar, "Find leftover folders", FindOrphans, true, "Looking for leftover folders…");
             Act(bar, "Remove ticked folders", RemoveOrphans, false, "Removing the folders…");
             bar.Controls.Add(Ui.Btn("Removed folders", (s, e) => HeldDialog.Open(this)));
+            bar.Controls.Add(Ui.Btn("Broken shortcuts", (s, e) => BrokenDialog.Open(this)));
             bar.Controls.Add(Ui.Btn("Open folder", (s, e) =>
             {
                 var o = Ui.Selected<OrphanFolder>(gOrph).FirstOrDefault();

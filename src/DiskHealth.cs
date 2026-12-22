@@ -13,7 +13,8 @@ namespace PCTuner
     {
         public string Name, Serial, Media, Bus, Health;
         public long Size;
-        public int? Wear, Temp, TempMax, Hours, ReadErr, WriteErr, ReadUnc, WriteUnc;
+        public int? Wear, Temp, TempMax, Hours, ReadErr, WriteErr, ReadUnc, WriteUnc, Number;
+        public int? TempNow;       // read without administrator: shown, but never saved as a check of the drive
         public bool Counters { get { return Wear.HasValue || Temp.HasValue || Hours.HasValue; } }
         public string Key { get { return (Serial ?? "").Trim().Length > 0 ? Serial.Trim() : Name + "|" + Size; } }
         public int Uncorrected { get { return (ReadUnc ?? 0) + (WriteUnc ?? 0); } }
@@ -32,9 +33,12 @@ namespace PCTuner
             // The reliability counters need administrator; without it only the basics come back.
             string script = "Get-PhysicalDisk | ForEach-Object { $d = $_; $c = $null; " +
                 (Util.IsAdmin ? "$c = $d | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue; " : "") +
-                "\"{0}`t{1}`t{2}`t{3}`t{4}`t{5}`t{6}`t{7}`t{8}`t{9}`t{10}`t{11}`t{12}`t{13}\" -f ($d.FriendlyName -replace \"`t\",' '), ([string]$d.SerialNumber).Trim(), $d.MediaType, $d.BusType, $d.Size, $d.HealthStatus, " +
-                "$c.Wear, $c.Temperature, $c.TemperatureMax, $c.PowerOnHours, $c.ReadErrorsTotal, $c.WriteErrorsTotal, $c.ReadErrorsUncorrected, $c.WriteErrorsUncorrected }";
-            return Parse(Util.PS(script, 90000).Out);
+                "\"{0}`t{1}`t{2}`t{3}`t{4}`t{5}`t{6}`t{7}`t{8}`t{9}`t{10}`t{11}`t{12}`t{13}`t{14}\" -f ($d.FriendlyName -replace \"`t\",' '), ([string]$d.SerialNumber).Trim(), $d.MediaType, $d.BusType, $d.Size, $d.HealthStatus, " +
+                "$c.Wear, $c.Temperature, $c.TemperatureMax, $c.PowerOnHours, $c.ReadErrorsTotal, $c.WriteErrorsTotal, $c.ReadErrorsUncorrected, $c.WriteErrorsUncorrected, $d.DeviceId }";
+            var list = Parse(Util.PS(script, 90000).Out);
+            foreach (var d in list)
+                if (!d.Temp.HasValue && d.Number.HasValue) { double? t = DriveHeat.Read(d.Number.Value); if (t.HasValue) d.TempNow = (int)Math.Round(t.Value); }
+            return list;
         }
 
         public static List<DiskInfo> Parse(string text)
@@ -48,7 +52,7 @@ namespace PCTuner
                 list.Add(new DiskInfo
                 {
                     Name = f[0].Trim(), Serial = f[1].Trim(), Media = f[2].Trim(), Bus = f[3].Trim(), Size = size, Health = f[5].Trim(),
-                    Wear = N(f[6]), Temp = N(f[7]), TempMax = N(f[8]), Hours = N(f[9]), ReadErr = N(f[10]), WriteErr = N(f[11]), ReadUnc = N(f[12]), WriteUnc = N(f[13])
+                    Wear = N(f[6]), Temp = N(f[7]), TempMax = N(f[8]), Hours = N(f[9]), ReadErr = N(f[10]), WriteErr = N(f[11]), ReadUnc = N(f[12]), WriteUnc = N(f[13]), Number = f.Length > 14 ? N(f[14]) : null
                 });
             }
             return list;
@@ -199,20 +203,20 @@ namespace PCTuner
                 string type = string.Join(" · ", new[] { d.Media, d.Bus }.Where(x => !string.IsNullOrEmpty(x) && x != "Unspecified"));
                 string errs = !d.Counters ? "—" : d.Uncorrected > 0 ? L.F("{0} not fixed", d.Uncorrected) : L.T("None");
                 int i = gHealth.Rows.Add(d.Name, type, new Sz(d.Size), d.Health, d.Wear.HasValue ? d.Wear.Value + "%" : "—",
-                                         d.Temp.HasValue ? d.Temp.Value + " °C" + (d.TempMax.HasValue && d.TempMax.Value > 0 ? "  (" + L.F("max {0}", d.TempMax.Value) + ")" : "") : "—",
+                                         !d.Temp.HasValue && d.TempNow.HasValue ? d.TempNow.Value + " °C" : d.Temp.HasValue ? d.Temp.Value + " °C" + (d.TempMax.HasValue && d.TempMax.Value > 0 ? "  (" + L.F("max {0}", d.TempMax.Value) + ")" : "") : "—",
                                          d.Hours.HasValue ? DiskHealth.Hours(d.Hours.Value) : "—", errs, DiskHealth.Trend(d, pts, DateTime.Today));
                 var r = gHealth.Rows[i];
                 r.Tag = d;
                 r.Cells[3].Style.ForeColor = d.Health == "Healthy" ? Theme.Good : d.Health == "Warning" ? Theme.Warn : d.Health == "Unhealthy" ? Theme.Bad : Theme.Muted;
                 if (d.Wear.HasValue) r.Cells[4].Style.ForeColor = d.Wear.Value >= 90 ? Theme.Bad : d.Wear.Value >= 70 ? Theme.Warn : Theme.Text;
-                if (d.Temp.HasValue) r.Cells[5].Style.ForeColor = d.Temp.Value >= 65 ? Theme.Warn : Theme.Text;
+                if (d.Temp.HasValue || d.TempNow.HasValue) r.Cells[5].Style.ForeColor = (d.Temp ?? d.TempNow) >= 65 ? Theme.Warn : Theme.Text;
                 if (d.Uncorrected > 0) r.Cells[7].Style.ForeColor = Theme.Warn;
                 r.Cells[0].ToolTipText = d.Serial;
             }
             if (gHealth.Rows.Count > 0) gHealth.ClearSelection();
             int bad = disks.Count(d => d.Health != "Healthy" || (d.Wear ?? 0) >= 70 || d.Uncorrected > 0);
             SetStatus((disks.Count == 0 ? L.T("No drives reported their health.") : bad == 0 ? L.F("{0}: all healthy.", Util.Plural(disks.Count, "drive", "drives")) : L.F("{0}: {1} to look at.", Util.Plural(disks.Count, "drive", "drives"), bad)) +
-                      (Util.IsAdmin ? "" : " " + L.T("Wear, temperature, hours and errors need administrator (Restart as administrator, bottom left).")));
+                      (Util.IsAdmin ? "" : " " + L.T(disks.Any(d => d.TempNow.HasValue) ? "Wear, hours and errors need administrator (Restart as administrator, bottom left)." : "Wear, temperature, hours and errors need administrator (Restart as administrator, bottom left).")));
         }
     }
 }

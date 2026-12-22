@@ -273,6 +273,7 @@ namespace PCTuner
             grid.Rows.Clear();
             SlowInput i = null;
             await Task.Run(() => i = given ?? Slow.Measure());
+            if (IsDisposed) return;
             found = Slow.Judge(i);
             foreach (var f in found)
             {

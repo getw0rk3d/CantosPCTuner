@@ -30,15 +30,15 @@ namespace PCTuner
         {
             { "overview", "scan health score check tune up summary problems escanear salud puntuacion revisar problemas" },
             { "cleaner", "junk temp temporary cache clean space recycle limpiar basura temporales cache espacio" },
-            { "programs", "uninstall remove apps software winget update install store copilot desinstalar quitar programas aplicaciones instalar actualizar" },
-            { "startup", "boot start login slow services tasks scheduled right-click context menu arranque inicio lento servicios tareas menu" },
+            { "programs", "broken shortcuts accesos directos rotos uninstall remove apps software winget update install store copilot desinstalar quitar programas aplicaciones instalar actualizar" },
+            { "startup", "new added alert nuevo aviso boot start login slow services tasks scheduled right-click context menu arranque inicio lento servicios tareas menu" },
             { "tidy", "privacy ads telemetry tweaks settings bing widgets copilot recall ai classic menu file extensions taskbar left delivery optimization extensiones barra de tareas izquierda privacidad anuncios ajustes" },
             { "drivers", "driver windows update updates bios hardware device runtime redistributable controladores actualizaciones dispositivo" },
             { "security", "antivirus defender firewall malware virus scan analisis extensions camera microphone hosts proxy seguridad extensiones camara microfono" },
             { "disk", "storage space files folders big large duplicates drive ssd health locked almacenamiento espacio archivos carpetas duplicados disco" },
-            { "repair", "fix sfc dism network internet wifi ping connection slow drops outage router dns restore point chkdsk memory backup onedrive file history reparar red internet cortes respaldo copia de seguridad historial de archivos punto de restauracion" },
+            { "repair", "move folder other drive link junction mover carpeta otra unidad enlace full lleno espacio wifi intruder intruso devices dispositivos network red router quien neighbor vecino shutdown shut down timer sleep apagar temporizador suspender reiniciar descarga download done keyboard teclado teclas keys mouse raton double click doble clic usb external drive copy copiar disco externo recuperar benchmark bench overheating overheat hot slow performance score rendimiento calienta sobrecalentamiento prueba esfuerzo velocidad fix audio bandwidth data usage consumption consumo datos stuck printing time hora sfc dism network internet wifi ping connection slow drops outage router dns restore point chkdsk memory backup onedrive file history reparar red internet cortes respaldo copia de seguridad historial de archivos punto de restauracion" },
             { "gaming", "games game mode recording gpu temperature temperatura scheduling fps hz refresh rate xmp expo memory speed mouse acceleration vrr gsync freesync steam epic battle.net xbox play juegos hercios refresco raton memoria jugar" },
-            { "settings", "options theme dark light language spanish english weekly maintenance search engine opciones tema idioma configuracion" },
+            { "settings", "options notify notification alert new startup aviso avisar notificacion inicio transfer move new pc pasar otra nueva theme dark light language spanish english weekly maintenance search engine opciones tema idioma configuracion" },
             { "history", "undo log changes backup removed folders put back deshacer historial cambios" },
         };
 

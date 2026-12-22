@@ -352,6 +352,7 @@ namespace PCTuner
         {
             now.Text = L.T("Reading your network adapters…");
             adapters = await Task.Run(() => Dns.Adapters());
+            if (IsDisposed) return;
             int? cur = Dns.Current(adapters);
             for (int i = 0; i < radios.Count; i++) radios[i].Checked = cur == i;
             string home = Dns.HomeServer(adapters);
@@ -382,6 +383,7 @@ namespace PCTuner
             var tasks = servers.Select(sv => sv == null ? Task.FromResult<int?>(null) : Task.Run(() => Dns.Speed(sv))).ToList();
             var cur = current != null && !auto && !currentIsChoice ? Task.Run(() => Dns.Speed(current)) : Task.FromResult<int?>(null);
             await Task.WhenAll(tasks.Concat(new[] { cur }));
+            if (IsDisposed) return;
             var res = tasks.Select(t => t.Result).ToList();
             var ok = res.Where(x => x.HasValue).Select(x => x.Value).ToList();
             int best = ok.Count == 0 ? -1 : ok.Min();
@@ -412,6 +414,7 @@ namespace PCTuner
             if (!Util.IsAdmin) { MessageBox.Show(this, L.T("Changing the DNS server needs administrator rights. Use \"Restart as administrator\" at the bottom left."), "Cantos PC Tuner"); return; }
             if (adapters.Count == 0) return;
             string err = await Task.Run(() => Dns.Apply(adapters, pick));
+            if (IsDisposed) return;
             if (err != null) MessageBox.Show(this, L.F("That didn't work: {0}", err), "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             await Reload();
             if (err == null) now.Text = "✓ " + L.F("Now using {0}. Undo is in History.", L.T(Dns.Choices[pick].Name)) + "\n" + now.Text;

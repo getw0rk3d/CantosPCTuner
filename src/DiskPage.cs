@@ -60,6 +60,7 @@ namespace PCTuner
             barM.Controls.Add(stop);
             barM.Controls.Add(Ui.Btn("Up one level", (s, e) => { if (current != null && current.Parent != null) Show(current.Parent); }));
             barM.Controls.Add(Ui.Btn("Show in Explorer", (s, e) => { string p = SelectedPath(); if (p != null) Util.ShowInExplorer(p); }));
+            barM.Controls.Add(Ui.Btn("Move to another drive…", (s, e) => { string p = SelectedPath(); if (p == null || File.Exists(p)) { SetStatus(L.T("Select a folder first.")); return; } MoveDialog.Open(this, p); }));
             Act(barM, "Delete (to Recycle Bin)", DeleteSelected, false, "Deleting…");
 
             where = Ui.Lbl("Pick a drive and press Scan drive. Scanning a big drive takes a minute or two.", Theme.Bold, Theme.Text);

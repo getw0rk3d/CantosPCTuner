@@ -29,6 +29,10 @@ namespace PCTuner
         public DateTime? HistoryLast;
         public string HistoryTarget;
         public string OtherDrive;                              // a second drive File History could use ("E:")
+        public DateTime? OwnLast;                              // Back up my files: the last one that finished, where, which folders
+        public string OwnTarget;
+        public List<string> OwnNames = new List<string>();
+        public int OwnFailed;
     }
 
     // Repair → Backup check: are the person's own files copied anywhere but this PC? Only reads Windows' and the sync
@@ -145,6 +149,11 @@ namespace PCTuner
                 if (Runs("GoogleDriveFS") && !i.Programs.Any(p => p.StartsWith("Google Drive"))) i.Programs.Add("Google Drive");
             });
             Try("File History", () => ReadHistory(i));
+            Try("own backup", () =>
+            {
+                i.OwnLast = MyBackup.Last; i.OwnTarget = (Settings.Get("backupTo") ?? "").TrimEnd('\\'); i.OwnFailed = Settings.Int("backupFailed", 0);
+                i.OwnNames = (Settings.Get("backupHas") ?? "").Split('\n').Where(n => n.Length > 0).ToList();
+            });
             if (i.History == "off") Try("second drive", () => i.OtherDrive = SecondDrive());
             return i;
         }
@@ -249,10 +258,19 @@ namespace PCTuner
 
             var one = own.Where(f => i.OneInstalled && i.OneLive.Any(r => Inside(f.Path, r))).ToList();
             var cloud = own.Except(one).Where(f => i.Clouds.Any(c => Inside(f.Path, c.Value))).ToList();
-            var left = own.Except(one).Except(cloud).Where(f => LooksOneDrive(f.Path)).ToList();   // OneDrive's folder, but no OneDrive behind it
-            var rest = own.Except(one).Except(cloud).Except(left).ToList();
+            // Folders in a copy made by Back up my files. After 30 days it's too old to count on.
+            var mine = i.OwnLast.HasValue ? own.Where(f => i.OwnNames.Contains(f.Name)).ToList() : new List<OwnFolder>();
+            int age = i.OwnLast.HasValue ? Math.Max(0, (int)(now - i.OwnLast.Value).TotalDays) : 0;
+            bool fresh = mine.Count > 0 && age <= 30;
+            var safe = fresh ? mine : new List<OwnFolder>();
+            var left = own.Except(one).Except(cloud).Except(safe).Where(f => LooksOneDrive(f.Path)).ToList();   // OneDrive's folder, but no OneDrive behind it
+            var rest = own.Except(one).Except(cloud).Except(mine).Except(left).ToList();   // an old copy of your own has its own line
 
             // 1. The folders
+            if (mine.Count > 0)
+                l.Add((fresh ? F(i.OwnFailed > 0 ? Sev.Info : Sev.Good, L.F("{0}: backed up to {1}", Names(mine), i.OwnTarget), L.F("Last backup: {0}.", i.OwnLast.Value.ToString("d", L.Culture)) + (i.OwnFailed > 0 ? " " + L.F("{0} couldn't be copied.", Util.Plural(i.OwnFailed, "file", "files")) : ""))
+                             : F(history || mine.All(f => cloud.Contains(f) || one.Contains(f) && i.OneRunning) ? Sev.Info : alone, L.F("Your backup on {0} is {1} days old", i.OwnTarget, age), "Connect that drive and back up again. Only what's new or changed is copied."))
+                      .WithFix("mybackup", "Back up now"));
             if (one.Count > 0)
                 l.Add(i.OneRunning ? F(Sev.Good, L.F("{0}: copied online by OneDrive", Names(one)), "To be sure, rest the mouse on the cloud icon by the clock: it should say everything is up to date.")
                                    : F(alone, L.F("{0}: OneDrive isn't running", Names(one)), "Changes aren't copied online until it runs again. Start it, then check that the cloud icon by the clock says everything is up to date.").WithFix("onedrive", "Start OneDrive"));
@@ -267,13 +285,13 @@ namespace PCTuner
                 var f2 = F(main ? alone : Sev.Info, L.F(program ? "{0}: not in a cloud folder" : "{0}: only on this PC", Names(rest)), program
                     ? L.F("{0} may include them: check its list of folders.", string.Join(", ", i.Programs))
                     : one.Count > 0 && i.OneRunning ? L.T("OneDrive can copy these too: Settings → Accounts → Windows backup, or OneDrive's own settings under Sync and backup.") : L.T("If the drive fails or the PC is stolen, they're gone. Copy them somewhere else, best by itself: OneDrive, or File History with a second drive."));
-                l.Add(one.Count > 0 && i.OneRunning ? f2.WithFix("url:ms-settings:backup", "Open settings") : f2);
+                l.Add(one.Count > 0 && i.OneRunning ? f2.WithFix("url:ms-settings:backup", "Open settings") : f2.WithFix("mybackup", "Back up now"));
             }
 
             // 2. File History
             string target = string.IsNullOrEmpty(i.HistoryTarget) ? L.T("its drive") : i.HistoryTarget;
             string last = i.HistoryLast.HasValue ? L.F("Last copy: {0}.", i.HistoryLast.Value.ToString("d", L.Culture)) + " " : "";
-            Sev trouble = own.Count > 0 && one.Count(f => i.OneRunning) + cloud.Count == own.Count ? Sev.Info : Sev.Warn;   // less urgent when a cloud has it all
+            Sev trouble = own.Count > 0 && own.All(f => one.Contains(f) && i.OneRunning || cloud.Contains(f) || safe.Contains(f)) ? Sev.Info : Sev.Warn;   // less urgent when a cloud has it all
             if (i.History == "off")
             {
                 if (own.Count > 0) l.Add(F(Sev.Info, "File History is off", i.OtherDrive != null
@@ -298,14 +316,14 @@ namespace PCTuner
 
             // The sentence on top and the Overview's line, about Desktop, Documents and Pictures.
             var main3 = own.Where(f => f.Main).ToList();
-            var bad = main3.Where(f => !history && !cloud.Contains(f) && !(one.Contains(f) && i.OneRunning)).ToList();
+            var bad = main3.Where(f => !history && !cloud.Contains(f) && !safe.Contains(f) && !(one.Contains(f) && i.OneRunning)).ToList();
             worst = l.Count == 0 ? Sev.Good : l.Max(f => f.Sev);
             if (own.Count == 0) { verdict = L.T("There are no files of your own on this PC to back up yet."); worst = Sev.Good; return l; }
             if (bad.Count == 0)
             {
                 verdict = L.T("Your files are copied somewhere else too.");
                 if (worst == Sev.Warn) worst = Sev.Info;
-                if (main3.Count > 0) overview = F(Sev.Good, "Your files are backed up", string.Join(" · ", new[] { history ? L.T("File History") : null, one.Count > 0 && i.OneRunning ? "OneDrive" : null }.Concat(cloud.Count > 0 ? i.Clouds.Select(c => c.Key).Distinct() : new string[0]).Where(x => x != null)));
+                if (main3.Count > 0) overview = F(Sev.Good, "Your files are backed up", string.Join(" · ", new[] { history ? L.T("File History") : null, fresh ? L.F("your copy on {0}", i.OwnTarget) : null, one.Count > 0 && i.OneRunning ? "OneDrive" : null }.Concat(cloud.Count > 0 ? i.Clouds.Select(c => c.Key).Distinct() : new string[0]).Where(x => x != null)));
             }
             else if (program)
             {
@@ -315,12 +333,12 @@ namespace PCTuner
             else
             {
                 worst = Sev.Warn;
-                bool allLeft = bad.All(left.Contains), stopped = bad.All(one.Contains);
+                bool allLeft = bad.All(left.Contains), stopped = bad.All(one.Contains), stale = !fresh && bad.All(mine.Contains);
                 bool broken = i.History != "off" && i.History != "policy";
-                string t = allLeft ? L.F("Not copied online any more: {0}", Names(bad)) : stopped ? L.T("OneDrive isn't running, so your files aren't copied") : broken ? L.T("File History isn't copying your files")
+                string t = stale ? L.F("Your backup is {0} days old", age) : allLeft ? L.F("Not copied online any more: {0}", Names(bad)) : stopped ? L.T("OneDrive isn't running, so your files aren't copied") : broken ? L.T("File History isn't copying your files")
                          : bad.Count < main3.Count ? L.F("Not backed up: {0}", Names(bad)) : L.T("Your files aren't backed up");
-                verdict = allLeft || bad.Count < main3.Count && !stopped && !broken ? t + "." : stopped ? L.T("OneDrive isn't running, so your files aren't being copied.") : broken ? L.T("File History isn't copying your files right now.") : L.T("Your files are only on this PC.");
-                overview = F(Sev.Warn, t, L.T(allLeft ? "They're in a OneDrive folder, but OneDrive isn't running here with an account." : "If the drive fails or the PC is stolen, they're gone.") + " " + L.T("If you copy them yourself, right-click this line and choose Ignore this."));
+                verdict = stale ? L.F("Your last backup is {0} days old: connect its drive and back up again.", age) : allLeft || bad.Count < main3.Count && !stopped && !broken ? t + "." : stopped ? L.T("OneDrive isn't running, so your files aren't being copied.") : broken ? L.T("File History isn't copying your files right now.") : L.T("Your files are only on this PC.");
+                overview = F(Sev.Warn, t, stale ? L.T("Connect that drive and back up again. Only what's new or changed is copied.") : L.T(allLeft ? "They're in a OneDrive folder, but OneDrive isn't running here with an account." : "If the drive fails or the PC is stolen, they're gone.") + " " + L.T("If you copy them yourself, right-click this line and choose Ignore this."));
             }
             if (overview != null) overview.Page = "dialog:backup";
             return l;
@@ -334,8 +352,9 @@ namespace PCTuner
             return o == null ? new List<Finding>() : new List<Finding> { o };
         }
 
-        public static void Fix(string fix)
+        public static void Fix(IWin32Window owner, string fix)
         {
+            if (fix == "mybackup") { CopyDialog.Open(owner); return; }
             if (fix == "filehistory") Util.Open("control.exe /name Microsoft.FileHistory");
             else if (fix == "onedrive")
             {
@@ -382,10 +401,12 @@ namespace PCTuner
             act.DefaultCellStyle.Font = Theme.Bold;
             act.DefaultCellStyle.ForeColor = act.DefaultCellStyle.SelectionForeColor = Theme.Accent;
             Ui.Wrap(grid, 1, 2);
-            grid.CellClick += (s, e) =>
+            grid.CellClick += async (s, e) =>
             {
                 var f = e.RowIndex >= 0 && e.ColumnIndex == 3 ? grid.Rows[e.RowIndex].Tag as Finding : null;
-                if (f != null && f.Fix != null) Backups.Fix(f.Fix);
+                if (f == null || f.Fix == null) return;
+                Backups.Fix(this, f.Fix);
+                if (f.Fix == "mybackup") await Check();
             };
             t.Controls.Add(grid);
             t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -396,6 +417,7 @@ namespace PCTuner
             var close = Ui.Btn("Close", (s, e) => Close());
             again = Ui.Btn("Check again", async (s, e) => await Check(), true);
             bar.Controls.Add(close); bar.Controls.Add(again);
+            bar.Controls.Add(Ui.Btn("Back up my files", async (s, e) => { CopyDialog.Open(this); await Check(); }));
             Controls.Add(bar);
             CancelButton = close;
             Load += async (s, e) => await Check();

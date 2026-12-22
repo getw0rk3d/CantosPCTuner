@@ -32,6 +32,7 @@ namespace PCTuner
                 if (a != null && a.Path != null && File.Exists(a.Path)) Util.ShowInExplorer(a.Path); else SetStatus("Windows doesn't show where that one's file is without administrator.");
             }));
             bar.Controls.Add(Ui.Btn("Live graphs", (s, e) => LiveDialog.Open()));
+            bar.Controls.Add(Ui.Btn("Internet use", (s, e) => NetUseDialog.Open(this)));
             runLive = Ui.Chk("Keep updating", true);
             runLive.Margin = new Padding(Ui.S(4), Ui.S(9), 0, 0);
             bar.Controls.Add(runLive);

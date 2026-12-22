@@ -89,7 +89,7 @@ namespace PCTuner
             AcceptButton = ok;
 
             int h = flow.GetPreferredSize(new Size(w, 0)).Height;
-            ClientSize = new Size(w + Padding.Horizontal + Ui.S(8), h + bar.Height + Padding.Vertical + Ui.S(8));
+            Ui.FitText(this, flow, w + Padding.Horizontal + Ui.S(8), h, bar.Height + Padding.Vertical + Ui.S(8));
         }
 
         static void Say(Control parent, string text, Font f, Color c, int top, int w)

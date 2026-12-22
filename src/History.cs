@@ -105,6 +105,7 @@ namespace PCTuner
                     case "dns": err = Dns.Restore(e.UndoData); break;
                     case "wake-device": err = Sleep.UndoDevice(e.UndoData); break;
                     case "wake-timers": err = Sleep.UndoTimers(e.UndoData); break;
+                    case "setup": err = MySetup.Undo(e.UndoData); break;
                     case "held": err = Held.Undo(e.UndoData); break;
                     case "recycle": Util.Open("shell:RecycleBinFolder"); return "OPENED";
                     default: err = "Unknown kind of change."; break;
@@ -165,6 +166,7 @@ namespace PCTuner
             using (var b = RegistryKey.OpenBaseKey((RegistryHive)int.Parse(p[0]), RegistryView.Registry64))
             using (var k = b.CreateSubKey(p[1]))
                 k.SetValue(name, cmd, RegistryValueKind.String);
+            StartWatch.PutBack(name);
             return null;
         }
 
@@ -176,6 +178,7 @@ namespace PCTuner
             string xml = data.Substring(0, bar), task = data.Substring(bar + 1);
             if (!File.Exists(xml)) return L.F("The task backup is gone: {0}", xml);
             var r = Util.Run(Util.Sys("schtasks.exe"), "/Create /TN \"" + task + "\" /XML \"" + xml + "\" /F", 30000);
+            if (r.Code == 0) StartWatch.PutBack(task);
             return r.Code == 0 ? null : (r.Err + r.Out).Trim();
         }
 

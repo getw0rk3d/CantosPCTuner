@@ -87,22 +87,25 @@ namespace PCTuner
             AddPage("settings", "", "Settings", new SettingsPage());
             AddPage("history","", "History", new HistoryPage());
 
-            Load += (s, e) => Go("overview");
+            Load += (s, e) => Go(Program.FirstPage);
             Shown += async (s, e) =>
             {
                 if (Program.Testing) return;
                 Updater.CleanupOld(); AutoClean.RefreshCopy();
-                var purge = Task.Run(() => { try { Held.Purge(DateTime.Now); } catch (Exception ex) { Util.Log("Removed folders: " + ex.Message); } });   // what has waited its 30 days
+                var purge = Task.Run(() => { try { Held.Purge(DateTime.Now); } catch (Exception ex) { Util.Log("Removed folders: " + ex.Message); } Mover.Heal(); });   // what has waited its 30 days
                 bool firstRun = !Settings.WelcomeShown;
                 if (firstRun) { Settings.WelcomeShown = true; ShowWelcome(); }
                 if (WhatsNewDialog.Due(firstRun)) ShowWhatsNew();
                 WeeklyNeeds();
+                StartupNews();
                 if (Settings.CheckUpdates) await CheckUpdate(false);
             };
             FormClosing += (s, e) =>
             {
                 if (e.CloseReason == CloseReason.UserClosing && NetWatchDialog.Running && !Program.Testing &&
                     MessageBox.Show(this, L.T("The internet watch is still running. Close everything?\n\nIts list is lost unless you save it first."), Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) { e.Cancel = true; return; }
+                if (e.CloseReason == CloseReason.UserClosing && OffDialog.Waiting && !Program.Testing &&
+                    MessageBox.Show(this, L.T("Turn off later is waiting. Close everything? Then the PC stays on."), Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) { e.Cancel = true; return; }
                 SaveWindow();
             };
         }
@@ -132,10 +135,19 @@ namespace PCTuner
                 needs.Replace("\n", "\n• ") + "\n\n" + L.T("The Overview page shows the details and the fixes."), "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
+        // What the start-up watch found, in case its notification was missed (the Start-up apps page says it by itself).
+        void StartupNews()
+        {
+            string news = StartWatch.Pending();
+            if (news == null || Program.FirstPage == "startup") return;
+            if (MessageBox.Show(this, news + "\n\n" + L.T("Look at your start-up apps now?"), "Cantos PC Tuner", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes) Go("startup");
+            else StartWatch.Seen();
+        }
+
         // Opens a new copy and closes this one (Settings → Look).
         public void Restart()
         {
-            if (pages.Values.Any(p => p.Busy) || NetWatchDialog.Running) { MessageBox.Show(this, L.T("Wait until the current task finishes, then restart."), "Cantos PC Tuner"); return; }
+            if (pages.Values.Any(p => p.Busy) || NetWatchDialog.Running || OffDialog.Waiting) { MessageBox.Show(this, L.T("Wait until the current task finishes, then restart."), "Cantos PC Tuner"); return; }
             SaveWindow();
             try { Process.Start(new ProcessStartInfo(Application.ExecutablePath, Util.IsAdmin ? "" : "--no-elevate") { UseShellExecute = true }); }
             catch (Exception ex) { MessageBox.Show(this, L.F("Couldn't restart: {0}", ex.Message), "Cantos PC Tuner"); return; }
@@ -209,7 +221,7 @@ namespace PCTuner
         async Task DoUpdate()
         {
             if (latest == null) return;
-            if (pages.Values.Any(p => p.Busy) || NetWatchDialog.Running) { MessageBox.Show(this, L.T("Wait until the current task finishes, then update."), "Cantos PC Tuner"); return; }
+            if (pages.Values.Any(p => p.Busy) || NetWatchDialog.Running || OffDialog.Waiting) { MessageBox.Show(this, L.T("Wait until the current task finishes, then update."), "Cantos PC Tuner"); return; }
             string notes = (latest.Notes ?? "").Trim();
             if (notes.Length > 900) notes = notes.Substring(0, 900) + "…";
             if (MessageBox.Show(this, L.F("Update Cantos PC Tuner from {0} to {1}?\n\n{2}\n\nIt downloads from GitHub, replaces this copy ({3}) and opens again.", Updater.CurrentText, latest.Tag, notes, Application.ExecutablePath),

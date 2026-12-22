@@ -10,13 +10,20 @@ namespace PCTuner
     class WhatsNewDialog : Form
     {
         // Rewritten for each version: { title, text }.
-        internal const string For = "2.2";
+        internal const string For = "2.6";
         internal static readonly string[][] Items =
         {
-            new[] { "Live graphs", "On Running now, This PC and Gaming: processor, memory, graphics card and its temperature, the busiest drive and the internet, every second. Leave it open while you play, then see the highest values." },
-            new[] { "Quick virus scan", "On the Security page: starts Microsoft Defender's quick scan and shows what it found and what happened to it." },
-            new[] { "Three new switches", "In Windows tidy-up: show file extensions, taskbar icons on the left, and don't send updates to other PCs. History can undo each one." },
-            new[] { "Save any list", "Right-click a list and choose Save this list, or press Ctrl+S in it. The file opens in Excel, LibreOffice or Google Sheets." }
+            new[] { "Move a folder to another drive", "On the Repair page and in the Drive map: makes room by moving a game or a folder with videos to another drive. A link stays, so everything still works." },
+            new[] { "Back up my files", "On the Repair page: copies your documents, pictures and other folders to a USB or second drive, by hand or every week. Later copies only take what's new or changed." },
+            new[] { "Who's on my network", "On the Repair page: the phones, TVs and other devices in your home network. New ones are marked, and you can give each a name." },
+            new[] { "Turn off later", "On the Repair page: turns the PC off, restarts it or puts it to sleep after some time, when a download is done or when a program closes." },
+            new[] { "Speed and stress test", "On the Repair page: how fast the processor, the memory and the drive are, next to your earlier results, and whether the PC keeps its speed when everything is busy." },
+            new[] { "New start-up apps", "In Settings: get a notification when a program adds itself to start-up, or when one you turned off is back on." },
+            new[] { "Something not working?", "On the Repair page: no sound, stuck printing, Windows Update, the Store, search, the taskbar, Bluetooth, a wrong clock. Find it in the list and press Fix." },
+            new[] { "Internet use", "On the Repair page: which programs use your internet and how much, from the last 5 minutes to the last 30 days." },
+            new[] { "Test screen, sound, mic, keyboard and mouse", "On the Repair page: finds dead pixels, a silent speaker or microphone, dead keys, and keys or mouse buttons that press themselves twice." },
+            new[] { "Copy my setup", "In Settings: takes your settings and your Windows tidy-up and Gaming switches to another PC in one small file." },
+            new[] { "Live graphs: a strip for games", "Mini view shows the numbers in one small strip above your game. The graphs also have the processor's speed, the SSD's temperature, up to 2 hours, and Save the numbers." }
         };
 
         // True when this version's notes haven't been shown on this PC yet (never on a first run: the welcome note covers that).
@@ -50,7 +57,7 @@ namespace PCTuner
             Controls.Add(flow); Controls.Add(bar);
             AcceptButton = ok; CancelButton = ok;
             int h = flow.GetPreferredSize(new Size(w, 0)).Height;
-            ClientSize = new Size(w + Padding.Horizontal + Ui.S(8), h + bar.Height + Padding.Vertical + Ui.S(8));
+            Ui.FitText(this, flow, w + Padding.Horizontal + Ui.S(8), h, bar.Height + Padding.Vertical + Ui.S(8));
         }
 
         static void Say(Control parent, string text, Font f, Color c, int top, int w)

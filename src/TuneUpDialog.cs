@@ -28,7 +28,7 @@ namespace PCTuner
             st = state;
             Text = L.T("Tune up"); BackColor = Theme.Bg; ForeColor = Theme.Text; Font = Theme.Base;
             Theme.TitleBar(this);
-            var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
+            var wa = Ui.Room(this);
             Size = new Size(Math.Min(Ui.S(780), wa.Width - 40), Math.Min(Ui.S(640), wa.Height - 40));
             StartPosition = FormStartPosition.CenterParent; MinimizeBox = false; MaximizeBox = false; ShowInTaskbar = false;
             Padding = new Padding(Ui.S(18));
@@ -65,6 +65,7 @@ namespace PCTuner
             Shown += async (s, e) =>
             {
                 tidyList = await Task.Run(() => Fixes.TidyTodo());
+                if (IsDisposed) return;
                 cTidy.Enabled = tidyList.Count > 0; cTidy.Checked = tidyList.Count > 0;
                 Remembered(cTidy);
                 cTidy.Text = L.F("Apply recommended Windows tidy-ups ({0})", tidyList.Count);

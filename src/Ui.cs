@@ -64,6 +64,7 @@ namespace PCTuner
             if (f.IsHandleCreated) ColorTitle(f);
             f.HandleCreated += (s, e) => ColorTitle(f);
             Dpi.Follow(f);
+            if (!(f is MainForm)) f.Load += (s, e) => Ui.FitScreen(f);
         }
 
         static void ColorTitle(Form f)
@@ -134,6 +135,34 @@ namespace PCTuner
         public static float Scale = 1f;
         public static int S(int v) { return (int)Math.Round(v * Scale); }
 
+        // ---- Small screens ----
+
+        // The room a window has: its screen without the taskbar. The self-test puts a small laptop's here.
+        internal static Func<Form, Rectangle> Room = f => (f.Owner != null || f.IsHandleCreated ? Screen.FromControl(f.Owner ?? (Control)f) : Screen.FromPoint(Cursor.Position)).WorkingArea;
+
+        // A window never opens bigger than the screen: its list gets shorter, so the buttons at the bottom stay in sight.
+        public static void FitScreen(Form f)
+        {
+            var room = Room(f);
+            if (f.MinimumSize.Width > room.Width || f.MinimumSize.Height > room.Height)
+                f.MinimumSize = new Size(Math.Min(f.MinimumSize.Width, room.Width), Math.Min(f.MinimumSize.Height, room.Height));
+            if (f.Width > room.Width || f.Height > room.Height) f.Size = new Size(Math.Min(f.Width, room.Width), Math.Min(f.Height, room.Height));
+            if (f.StartPosition == FormStartPosition.Manual) return;
+            var o = f.Owner != null && f.Owner.WindowState != FormWindowState.Minimized ? f.Owner.Bounds : room;
+            int x = o.X + (o.Width - f.Width) / 2, y = o.Y + (o.Height - f.Height) / 2;
+            f.StartPosition = FormStartPosition.Manual;
+            f.Location = new Point(Math.Max(room.X, Math.Min(x, room.Right - f.Width)), Math.Max(room.Y, Math.Min(y, room.Bottom - f.Height)));
+        }
+
+        // For a window whose size follows its text: as tall as the text, or as the screen allows, and then it scrolls.
+        public static void FitText(Form f, ScrollableControl text, int width, int height, int below)
+        {
+            int most = Room(f).Height - (f.Height - f.ClientSize.Height);
+            bool scroll = height + below > most;
+            if (scroll && !text.AutoScroll) { text.AutoScroll = true; DarkScroll(text); }
+            f.ClientSize = new Size(width + (scroll ? SystemInformation.VerticalScrollBarWidth : 0), Math.Min(height + below, most));
+        }
+
         public static Button Btn(string text, EventHandler click, bool primary = false)
         {
             var b = new Button
@@ -163,12 +192,26 @@ namespace PCTuner
         public static readonly Dictionary<string, string> BtnTips = new Dictionary<string, string>
         {
             { "Tune up", "The usual maintenance in one go: a restore point, junk, recommended tidy-ups, old driver versions and app updates. You pick the steps first." },
+            { "Mini view", "The numbers in one small strip above other windows, for beside a game. It works when the game runs in a window or borderless. Drag it anywhere; a double-click brings the graphs back." },
+            { "Move to another drive…", "Makes room here: the folder goes to another drive, and a link in its place keeps programs and shortcuts working." },
+            { "Free the space", "Deletes the copy that isn't used any more, for good. Only when the folder works in its new place." },
+            { "Move back", "Brings the folder home, with everything that changed since. The link goes." },
+            { "Router's page", "Opens your router's own page in the browser. It asks for the router's password, often on a sticker under it." },
             { "Why is it slow?", "A 2-second look at what slows the PC down right now, each answer with where to fix it." },
             { "What changed?", "The programs, start-up apps, services and tasks that are new, removed or switched since about a week ago." },
             { "Ignore this", "For a finding you're fine with: it moves to the bottom and stops lowering your score. It comes back if it gets worse." },
             { "Stop ignoring", "Puts the finding back in the list and in your score." },
             { "Live graphs", "Processor, memory, graphics card and its temperature, the busiest drive and the internet, every second, in a window you can keep beside a game." },
             { "Quick virus scan", "Starts Microsoft Defender's own quick scan and shows what it found. A few minutes; you can keep using the PC." },
+            { "Internet use", "Which programs use your internet, and how much: in the last 5 minutes, hour, day, week or month." },
+            { "Test screen, sound and mic", "Finds dead pixels (dots on the screen that stay dark or lit), checks the left and right speaker, and whether the microphone hears you." },
+            { "Speed and stress test", "How fast are the processor, the memory and the drive, and do they stay fast? Compares with your earlier results." },
+            { "Keyboard and mouse test", "Every key and button lights up when you press it. Finds dead keys, and keys or mouse buttons that press themselves twice." },
+            { "Back up my files", "Copies your documents, pictures and other folders to a USB or second drive. Later copies only take what's new or changed." },
+            { "Put files back…", "Finds files that are in the backup but not on this PC any more, and asks before it copies them back." },
+            { "Speed test", "Opens Cloudflare's speed test in your browser. It downloads and uploads test data, so it uses some of a limited data plan." },
+            { "Broken shortcuts", "Shortcuts on the desktop and in Start that point to something that's gone." },
+            { "Save the numbers", "Saves everything measured since this window opened, a line per second, for a spreadsheet." },
             { "Start over", "Clears the graphs and the highest values." },
             { "Scan again", "Runs every check again. Scanning changes nothing." },
             { "Save report", "Writes a one-page report of this PC to keep, print or send to whoever helps you with it." },

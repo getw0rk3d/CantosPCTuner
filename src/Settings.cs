@@ -134,6 +134,7 @@ namespace PCTuner
         public static bool WeeklyClean { get { return Bool("weeklyClean", true); } set { SetBool("weeklyClean", value); } }
         public static bool WeeklyApps { get { return Bool("weeklyApps", false); } set { SetBool("weeklyApps", value); } }
         public static bool WeeklyCheck { get { return Bool("weeklyCheck", true); } set { SetBool("weeklyCheck", value); } }
+        public static bool WeeklyBackup { get { return Bool("weeklyBackup", false); } set { SetBool("weeklyBackup", value); } }
 
         // Simple mode hides the tools that change Windows deeply (Ui.Advanced). Off unless chosen.
         public static bool Simple { get { return Bool("simple", false); } set { SetBool("simple", value); } }
@@ -143,6 +144,12 @@ namespace PCTuner
 
         // The Live graphs window: how many seconds the graphs show, and whether it stays on top.
         public static int LiveSpan { get { int v; return int.TryParse(Get("liveSpan"), out v) ? v : 60; } set { SetInt("liveSpan", value); } }
+        // Where the mini view was left. null: never moved.
+        public static System.Drawing.Point? LiveMiniAt
+        {
+            get { var f = (Get("liveMiniAt") ?? "").Split(','); int x, y; return f.Length == 2 && int.TryParse(f[0], out x) && int.TryParse(f[1], out y) ? new System.Drawing.Point(x, y) : (System.Drawing.Point?)null; }
+            set { Set("liveMiniAt", value.HasValue ? value.Value.X + "," + value.Value.Y : null); }
+        }
         public static bool LiveTop { get { return Bool("liveTop", false); } set { SetBool("liveTop", value); } }
 
         // Right-click → Search online: "google", "bing" or "duckduckgo" (Lookup.Engines).

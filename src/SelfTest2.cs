@@ -26,6 +26,384 @@ namespace PCTuner
             DefenderChecks();
             SwitchChecks();
             SaveListChecks();
+            TroubleChecks();
+            SoundOutChecks();
+            BrokenChecks();
+            HeatChecks();
+            NetUseChecks();
+            TryOutChecks();
+            MySetupChecks();
+            SpeedChecks();
+            StressChecks();
+            StartWatchChecks();
+            MyBackupChecks();
+            KeyChecks();
+            MoverChecks();
+            NetDevicesChecks();
+            MiniChecks();
+            OffLaterChecks();
+            SmallScreenChecks();
+        }
+
+        // 76. Something not working?: the real scripts, with stand-ins for the service commands and scratch folders. No service is touched.
+        const string FakeServices = @"
+$svc=@{ AudioEndpointBuilder=@{S='Running';T='Automatic';D=@('Audiosrv','ZqxwSound','ZqxwIdle')}; Audiosrv=@{S='Running';T='Automatic';D=@()}; ZqxwSound=@{S='Running';T='Automatic';D=@()}; ZqxwIdle=@{S='Stopped';T='Manual';D=@()};
+ Spooler=@{S='Running';T='Automatic';D=@()}; WSearch=@{S='Stopped';T='Disabled';D=@()}; bits=@{S='Stopped';T='Manual';D=@()}; wuauserv=@{S='Running';T='Manual';D=@()}; W32Time=@{S='Stopped';T='Manual';D=@()}; bthserv=@{S='Running';T='Manual';D=@()} }
+function Get-Service { param($Name) $x=$svc[$Name]; if (-not $x) { throw ""Cannot find $Name"" }; New-Object PSObject -Property @{ Name=$Name; Status=$x.S; StartType=$x.T; DependentServices=@($x.D | ForEach-Object { New-Object PSObject -Property @{ Name=$_; Status=$svc[$_].S } }) } }
+function Stop-Service { param($Name,[switch]$Force) ""LOG stop $Name""; $svc[$Name].S='Stopped'; foreach ($d in $svc[$Name].D) { $svc[$d].S='Stopped' } }
+function Start-Service { param($Name) if ($svc[$Name].T -eq 'Disabled' -or $Name -eq $stuck) { throw ""$Name can't start"" }; ""LOG start $Name""; $svc[$Name].S='Running' }
+function Set-Service { param($Name,$StartupType) ""LOG set $Name $StartupType""; $svc[$Name].T=$StartupType }
+function FakeTime { $global:tries++; $global:LASTEXITCODE = $(if ($global:tries -ge $syncAt) { 0 } else { 1 }) }
+$w32tm='FakeTime'; $Fast=$true; $global:tries=0; $syncAt=2; $stuck='';
+";
+        static void TroubleChecks()
+        {
+            string was = Troubles.Prelude, spool = Path.Combine(Util.AppDir, "spool"), sd = Path.Combine(Util.AppDir, "SoftwareDistribution");
+            Func<string, string> quote = p => "'" + p.Replace("'", "''") + "'";
+            int before = History.Load().Count;
+            try
+            {
+                Troubles.Prelude = FakeServices;
+                Func<string, string> calls = text => string.Join(", ", text.Split('\n').Where(l => l.StartsWith("LOG ")).Select(l => l.Trim().Substring(4)));
+                var sound = new[] { "AudioEndpointBuilder", "Audiosrv" }; var auto = new[] { "Automatic", "Automatic" };
+                string s1 = Troubles.Script(sound, auto, ""), s2 = Troubles.Script(sound, auto, "throw 'Zqxw broke'");
+                Troubles.Prelude = FakeServices + "$stuck='Audiosrv';"; string s3 = Troubles.Script(sound, auto, "");
+                Troubles.Prelude = FakeServices; string s4 = Troubles.Script(new[] { "WSearch" }, new[] { "Automatic" }, ""), s5 = Troubles.Script(new[] { "W32Time" }, new[] { "Manual" }, Troubles.ClockSync), s6 = Troubles.Script(new[] { "ZqxwNone" }, new[] { "Manual" }, "");
+                var o = new[] { s1, s2, s3, s4, s5, s6 }.Select(s => System.Threading.Tasks.Task.Run(() => Util.PS(s, 60000).Out)).ToArray();
+                System.Threading.Tasks.Task.WaitAll(o);
+                var a = o.Select((x, i) => Troubles.Read(x.Result, i < 3 ? 2 : 1)).ToList();
+                string order = calls(o[0].Result);
+                Check("fixes: sound restarts in order, and what it took down comes back: " + order, a[0].Ok && order == "stop Audiosrv, stop AudioEndpointBuilder, start AudioEndpointBuilder, start Audiosrv, start ZqxwSound");
+                Check("fixes: a step that fails in between still starts everything again", !a[1].Ok && a[1].Errors.Single() == "Zqxw broke" && a[1].NotRunning.Count == 0 && calls(o[1].Result).EndsWith("start AudioEndpointBuilder, start Audiosrv, start ZqxwSound"));
+                var stuck = Troubles.Say(a[2], "good"); var missing = Troubles.Say(a[5], "good");
+                Check("fixes: a service that doesn't come back is said, never \"fixed\"", a[2].NotRunning.SequenceEqual(new[] { "Audiosrv" }) && stuck.Sev == Sev.Bad && stuck.Text.Contains("Audiosrv") && missing.Sev != Sev.Good && Troubles.Say(Troubles.Read("", 1), "good").Sev == Sev.Warn);
+                Check("fixes: a switched-off service is switched on first", a[3].Ok && a[3].TurnedOn.SequenceEqual(new[] { "WSearch" }) && calls(o[3].Result) == "set WSearch Automatic, start WSearch" && Troubles.Say(a[3], "good").Text.Contains(L.T("It was switched off; it's on again.")));
+                Check("fixes: the clock is asked again when the first try fails", a[4].Ok && a[4].Values["sync"] == "0");
+                // Printing: the waiting documents go, anything else in the folder stays.
+                Directory.CreateDirectory(spool); foreach (var f in new[] { "00002.SPL", "00002.SHD", "00003.spl", "00003.shd", "keep.txt" }) File.WriteAllText(Path.Combine(spool, f), "x");
+                Troubles.Prelude = FakeServices + "$dir=" + quote(spool) + ";"; var print = Troubles.Print();
+                Check("fixes: printing: " + print.Text.Split('.')[0], print.Sev == Sev.Good && print.Text.Contains(Util.Plural(2, "document", "documents")) && Directory.GetFiles(spool).Select(Path.GetFileName).SequenceEqual(new[] { "keep.txt" }));
+                // Windows Update: the two folders go, also with an old .bak in the way; the rest stays.
+                foreach (var d in new[] { "DataStore", "Download", "Download.bak", "SIH" }) { Directory.CreateDirectory(Path.Combine(sd, d)); File.WriteAllText(Path.Combine(sd, d, "x.txt"), d); }
+                Troubles.Prelude = FakeServices + "$sd=" + quote(sd) + ";"; var up = Troubles.UpdateNow();
+                Check("fixes: Windows Update starts fresh, nothing else is touched", up.Sev == Sev.Good && Directory.GetDirectories(sd).Select(Path.GetFileName).SequenceEqual(new[] { "SIH" }));
+                // A file held open: nothing is lost, and the services run again.
+                Directory.CreateDirectory(Path.Combine(sd, "DataStore")); string held = Path.Combine(sd, "DataStore", "x.txt"); File.WriteAllText(held, "x");
+                TroubleResult locked; using (File.Open(held, FileMode.Open, FileAccess.Read, FileShare.None)) locked = Troubles.UpdateNow();
+                Check("fixes: Windows Update with a file in use says it didn't work and keeps the file", locked.Sev == Sev.Warn && File.Exists(held));
+            }
+            finally { Troubles.Prelude = was; try { Directory.Delete(spool, true); Directory.Delete(sd, true); } catch { } }
+            var all = Troubles.All();
+            Check("fixes: " + all.Count + " in the list, each with a way to run it, and testing wrote nothing in History", all.Count >= 9 && all.Select(x => x.Id).Distinct().Count() == all.Count && all.All(x => (x.Run == null) != (x.Dialog == null)) && History.Load().Count == before);
+            using (var d = new TroublesDialog(false))
+            {
+                var row = d.List.Rows.Cast<System.Windows.Forms.DataGridViewRow>().First(r => ((Trouble)r.Tag).Id == "sound");
+                var t = d.Fix(row); bool stopped = t.IsCompleted && !d.Working && d.Says.Contains(L.T("There's no sound"));
+                Check("fixes: without administrator the ones that need it say so and don't start", stopped && (string)row.Cells[3].Value == "Needs administrator" && History.Load().Count == before);
+            }
+        }
+
+        // The sound fix must leave the sound where it was: made-up devices that come back late, in another order, or not at all.
+        static void SoundOutChecks()
+        {
+            Func<string, int, bool, Tuple<TroubleResult, string, int>> run = (first, late, back) =>
+            {
+                int tick = 0, sets = 0; var now = new[] { first, first, "head", "mic", "mic", "mic" };
+                var d = new SoundOut { Name = id => "Zqxw " + id, Wait = ms => { tick++; if (tick == 3 && first == null) now[0] = now[1] = "monitor"; if (tick == late + 1) now[1] = "monitor"; } };
+                d.Now = () => (string[])now.Clone(); d.Active = id => back && tick >= late; d.Set = (id, role) => { sets++; now[role] = id; return true; };
+                var r = d.After(new[] { "head", "head", "head", "mic", "mic", null }, "Good.");
+                return Tuple.Create(r, now[0] + "," + now[1], sets);
+            };
+            var same = run("head", 100, true); var moved = run("monitor", 4, true); var lost = run(null, 6, true); var gone = run("monitor", 0, false);
+            Check("fixes: sound stays on the same device, also when that one comes back last", same.Item1.Sev == Sev.Good && same.Item3 == 0 && moved.Item1.Sev == Sev.Good && moved.Item2 == "head,head" && moved.Item3 == 3 && lost.Item2 == "head,head" && lost.Item1.Text == "Good. " + L.F("Sound goes to: {0}.", "Zqxw head"));
+            Check("fixes: a device that doesn't come back is named: " + gone.Item1.Text, gone.Item1.Sev == Sev.Warn && gone.Item3 == 0 && gone.Item1.Text.Contains("Zqxw monitor") && gone.Item1.Text.Contains("Zqxw head"));
+            var none = new SoundOut { Now = () => new string[6], Wait = ms => { } }.After(new string[6], "Good.");
+            var real = SoundOut.Defaults();
+            Check("fixes: no speakers at all is said; here sound goes to: " + (real[0] == null ? "nothing" : "a device with a name"), none.Sev == Sev.Warn && real.Length == 6 && (real[0] == null || SoundOut.FriendlyName(real[0]).Length > 1));
+        }
+
+        // 77. Broken shortcuts: only what's certainly gone, on made-up paths and with real shortcuts in a scratch folder; removed and put back.
+        static void BrokenChecks()
+        {
+            var there = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { @"C:\Zqxw\here.exe", @"C:\Program Files\Zqxw\app.exe" };
+            Func<string, bool> gone = t => Broken.Gone(t, r => r.StartsWith("C", StringComparison.OrdinalIgnoreCase), there.Contains, x => x == "zqxw-known.exe");
+            string desk = "C:\\" + Broken.Desktops[0].Substring(3) + "\\";
+            var yes = new[] { desk + "zqxw-unknown.exe", @"C:\Zqxw\zqxw-known.exe", @"C:\Zqxw\gone.exe", "\"c:\\Zqxw\\gone.exe\"", @"C:\Program Files (x86)\Zqxw\other.exe" };
+            var no = new[] { null, "", desk + "zqxw-known.exe", @"C:\Zqxw\here.exe", @"C:\Program Files (x86)\Zqxw\app.exe", @"E:\usb\gone.exe", @"\\server\share\gone.exe", "http://zqxw.example/x", @"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", "gone.exe", @"C:\", Path.Combine(Util.W, @"Installer\{0}\icon.exe"), @"%ZQXW_NOT_SET%\x.exe" };
+            Check("broken shortcuts: gone for certain, or not listed", yes.All(gone) && !no.Any(gone) && Broken.Findable("cmd.exe") && !Broken.Findable("zqxw-none.exe")
+                && Broken.Inside(@"C:\Start Menu", @"C:\Start Menu\Programs\Zqxw\Sub\a.lnk") == "Zqxw › Sub" && Broken.Inside(@"C:\Start Menu\", @"C:\Start Menu\Programs\a.lnk") == "" && Broken.Inside(@"C:\Desk", @"C:\Desk\a.lnk") == "");
+            string dir = Path.Combine(Util.AppDir, "links"), real = Path.Combine(dir, "real.txt"), dead = Path.Combine(dir, "Zqxw dead.lnk");
+            Directory.CreateDirectory(Path.Combine(dir, "Sub")); File.WriteAllText(real, "x");
+            Util.PS("$w=New-Object -ComObject WScript.Shell; $d='" + dir.Replace("'", "''") + "'; foreach ($x in @('Zqxw dead.lnk','C:\\Zqxw folder\\gone.exe'),@('Sub\\Zqxw good.lnk',($d+'\\real.txt'))) { $l=$w.CreateShortcut((Join-Path $d $x[0])); $l.TargetPath=$x[1]; $l.Save() }", 60000);
+            var place = new List<Broken.Place> { new Broken.Place { Dir = dir, Name = "Desktop" } };
+            var found = Broken.Find(place); bool one = found.Count == 1 && found[0].Path == dead && found[0].Target == @"C:\Zqxw folder\gone.exe";
+            var failed = one ? Broken.Remove(found) : null; bool removed = one && failed.Count == 0 && !File.Exists(dead) && Broken.Find(place).Count == 0;
+            var h = History.Load().First(); string err = removed ? History.Undo(h) : "not removed";
+            Check("broken shortcuts: one of two is found, removed, and Undo puts it back", removed && err == null && File.Exists(dead) && Broken.Find(place).Count == 1 && File.Exists(Path.Combine(dir, "Sub", "Zqxw good.lnk")));
+            try { Directory.Delete(dir, true); } catch { }
+            var sw = System.Diagnostics.Stopwatch.StartNew(); int n = Broken.Find().Count;
+            Check("broken shortcuts, real: " + n + " found in " + sw.ElapsedMilliseconds + " ms", sw.ElapsedMilliseconds < 20000);
+        }
+
+        // 78. A drive's temperature from made-up answers, then the real drives (reading only), and Live graphs' numbers as a file.
+        static void HeatChecks()
+        {
+            Func<short, short[], byte[]> answer = (warn, t) => { var o = new byte[1024]; BitConverter.GetBytes(warn).CopyTo(o, 10); BitConverter.GetBytes((ushort)t.Length).CopyTo(o, 12); for (int i = 0; i < t.Length; i++) BitConverter.GetBytes(t[i]).CopyTo(o, 24 + i * 16 + 2); return o; };
+            double w1, w2, w3; var a = DriveHeat.Hottest(answer(84, new short[] { 41, 55, short.MinValue }), out w1); var none = DriveHeat.Hottest(answer(short.MinValue, new[] { short.MinValue, (short)0 }), out w2);
+            Check("drive temperature: the hottest sensor, \"not reported\" isn't a temperature", a == 55 && w1 == 84 && none == null && w2 == 0 && DriveHeat.Hottest(null, out w3) == null && DriveHeat.Hottest(answer(0, new short[0]), out w3) == null);
+            var sw = System.Diagnostics.Stopwatch.StartNew(); var l = DriveHeat.Fast(); long find = sw.ElapsedMilliseconds; sw.Restart(); var now = l.Select(d => DriveHeat.Read(d.Number)).ToList();
+            Check("drive temperature, real, " + find + " + " + sw.ElapsedMilliseconds + " ms: " + l.Count + " NVMe drives" + (now.Count > 0 ? ", " + string.Join(", ", now.Select(t => t.HasValue ? LiveDialog.Degrees(t.Value) : "none")) : ""), now.All(t => t > 0 && t < 110) && l.All(d => d.Name.Length > 0 && d.Warn >= 50));
+            var disks = DiskHealth.Parse("Zqxw SSD\tS1\tSSD\tNVMe\t1000\tHealthy\t\t\t\t\t\t\t\t\t1\nZqxw old\tS2\tHDD\tSATA\t1000\tHealthy\t1\t30\t60\t5\t0\t0\t0\t0");
+            Check("drive temperature: a reading without administrator isn't saved as a check", disks.Count == 2 && disks[0].Number == 1 && !disks[0].Counters && disks[1].Number == null && disks[1].Temp == 30);
+            var at = new DateTime(2026, 12, 21, 18, 0, 0);
+            var data = new List<LiveNow> { new LiveNow { At = at, Mem = 50 }, new LiveNow { At = at.AddSeconds(1), Cpu = 12.4, Mem = 50, Gpu = 97, GpuUsed = 9L << 30, Temp = 71.6, Disk = 5, Drive = "C:", DriveBytes = 1572864, Ssd = 44, Down = 1250000, Up = 5e5 } };
+            Func<string, string[]> lines = s => s.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
+            var us = lines(LiveDialog.Table(data, new System.Globalization.CultureInfo("en-US", false), true, true, true)); var es = lines(LiveDialog.Table(data, new System.Globalization.CultureInfo("es-ES", false), false, false, false));
+            Check("live graphs as a file: " + us[us.Length - 1], us.Length == 3 && us[1] == "2026-12-21 18:00:00,,50,,,,,,,,," && us[2] == "2026-12-21 18:00:01,12,50,97,9216,72,C:,5,1.5,44,1.25,0.5" && us[0].Split(',').Length == 12 && es[2] == "2026-12-21 18:00:01;12;50;C:;5;1,5;1,25;0,5");
+            using (var d = new LiveDialog(data, "Zqxw 9000")) Check("live graphs: the SSD has its row", d.Visibles.Any(r => r.Head == L.T("SSD temperature") && r.Value == "44 °C") && d.Visibles.Count() == 7);
+        }
+
+        // Lets a window's own work finish: its answers come back through the message queue.
+        static bool Finish(System.Threading.Tasks.Task t, int ms = 20000)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (!t.IsCompleted && sw.ElapsedMilliseconds < ms) { System.Windows.Forms.Application.DoEvents(); System.Threading.Thread.Sleep(5); }
+            return t.Status == System.Threading.Tasks.TaskStatus.RanToCompletion;
+        }
+
+        // 79. Internet use: made-up entries like Windows gives them, then the real list (reading only; a PC without the numbers must say so).
+        static void NetUseChecks()
+        {
+            var vol = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { { @"\Device\HarddiskVolume4", "C:" }, { @"\Device\HarddiskVolume40", "D:" } };
+            Func<string, string[]> about = f => f.EndsWith("zqxw.exe") && f.Contains(@"\app-2") ? new[] { "Zqxw Browser", "Zqxw Inc." } : f.EndsWith("svchost.exe") ? new[] { "Host Process for Windows Services", "Microsoft Corporation" } : f.EndsWith("update.exe") && f.Contains("one") ? new[] { "One Updater", "One" } : new[] { "", "" };
+            Func<string, long, long, NetUse.Raw> raw = (id, d, u) => new NetUse.Raw { Id = id, Down = d, Up = u };
+            const long MB = 1048576; const string V = @"\device\harddiskvolume4\";
+            var l = NetUse.Programs(new List<NetUse.Raw> { raw(V + @"zqxw\app-2\zqxw.exe", 300 * MB, 20 * MB), raw(V + @"zqxw\app-1\zqxw.exe", 100 * MB, 0), raw("System", 50 * MB, 10 * MB), raw("", 5 * MB, 0), raw(@"System\IPv6 Control Message", 2 * MB, 0),
+                raw("Zqxw.App_8wekyb3d8bbwe", 9 * MB, 0), raw(V + @"windows\system32\svchost.exe", 30 * MB, 0), raw(V + @"game\zqxwclient-win64-shipping_eac.exe", 200 * MB, 1 * MB), raw(V + @"one\update.exe", 4 * MB, 0), raw(V + @"two\update.exe", 3 * MB, 0), raw(@"\device\harddiskvolume9\gone.exe", 2 * MB, 0), raw(V + "tiny.exe", 900, 0) },
+                vol, about, f => "The app " + f.Substring(0, 8));
+            string got = string.Join(" | ", l.Select(x => x.Name + " " + (x.Down + x.Up) / MB));
+            Check("internet use: programs by name, an old version counts with today's: " + got, got == "Zqxw Browser 420 | Zqxw 201 | " + L.T("Windows itself") + " 67 | " + L.T("Windows services (updates and more)") + " 30 | The app Zqxw.App 9 | One Updater 4 | Update 3 | Gone 2" && l[0].Path == @"C:\zqxw\app-2\zqxw.exe" && l[0].Company == "Zqxw Inc.");
+            Check("internet use: a drive's own number, not one that starts the same", NetUse.FileOf(@"\device\harddiskvolume40\a\b.exe", vol) == @"D:\a\b.exe" && NetUse.FileOf("System", vol) == null && NetUse.FileOf("", vol) == null && NetUse.FileOf(@"\device\harddiskvolume5\a.exe", vol) == null
+                && NetUse.Plain("fortniteclient-win64-shipping_eac_eos") == "Fortnite" && NetUse.Plain("discord") == "Discord" && NetUse.Plain("client") == "Client" && NetUse.Plain("OneDrive") == "OneDrive");
+            var gb = new List<NetUse.Raw> { raw("System", 2L << 30, 0) };
+            Check("internet use: a count that's too low is said, a right one isn't", NetUse.Gap(gb, 5L << 30) != null && NetUse.Gap(gb, 5L << 30).Contains((2.5).ToString("0.#", L.Culture)) && NetUse.Gap(gb, (long)(2.1 * (1L << 30))) == null && NetUse.Gap(gb, 1000) == null && NetUse.Gap(new List<NetUse.Raw>(), 5L << 30) == null);
+            Check("internet use: the summary: " + NetUse.Sum(l), NetUse.Sum(l).Contains("Zqxw Browser (57%)") && NetUse.Sum(new List<NetUser>()) == L.T("Nothing used the internet in that time.") && NetUse.Share(l.Last(), 1000 * MB) == "<1" && NetUse.Share(l[0], 0) == "0");
+            using (var d = new NetUseDialog(l))
+            {
+                var h = d.Handle; bool ok = Finish(d.Reload()) && d.List.Rows.Count == l.Count && d.Says == NetUse.Sum(l);
+                d.List.Sort(d.List.Columns[3], System.ComponentModel.ListSortDirection.Descending); string top = (string)d.List.Rows[0].Cells[0].Value;
+                ok = ok && Finish(d.Reload()) && (string)d.List.Rows[0].Cells[0].Value == top && d.List.SortedColumn.Index == 3;
+                Check("internet use: the window lists them and keeps the order you picked", ok && top == "Zqxw Browser");
+            }
+            string real; bool fine; var sw = System.Diagnostics.Stopwatch.StartNew();
+            try { var r = NetUse.For(TimeSpan.FromHours(24)); real = r.Count + " programs in " + sw.ElapsedMilliseconds + " ms"; fine = r.All(x => x.Name.Length > 0 && x.Down >= 0 && x.Up >= 0) && r.SequenceEqual(r.OrderByDescending(x => x.Total)); }
+            catch (Exception ex) { real = "Windows gives no numbers here (" + ex.GetBaseException().GetType().Name + ")"; fine = true; }
+            Check("internet use, real: " + real, fine && sw.ElapsedMilliseconds < 45000);
+        }
+
+        // 80. The screen, sound and mic test: the sounds and verdicts on made-up samples. Nothing is played or recorded.
+        // The speed test: its work, its results, and what they're called. Speeds themselves aren't judged: other PCs differ.
+        static void SpeedChecks()
+        {
+            var table = new uint[Speed.Numbers]; ulong a = Speed.Work(7, table), b = Speed.Work(7, table), other = Speed.Work(8, table);
+            Check("speed test: the same work gives the same answer, the one it's known for", a == b && a == Speed.Right && other != a);
+            string root = Path.GetPathRoot(Path.GetTempPath()); var m = new SpeedMark { When = new DateTime(2026, 12, 21, 10, 0, 0), One = 1000, All = 1000.4, Memory = 17.5, Drive = "C:", Kind = "NVMe SSD" };
+            var said = new List<string>(); string file = Speed.FileOn(root);
+            Speed.Drive(root, m, said.Add, System.Threading.CancellationToken.None, 24 << 20);
+            Check("speed test: the drive is written, read and read in small pieces, and the file is gone", m.Write > 0 && m.Read > 0 && m.Small > 0 && said.Count == 3 && !File.Exists(file) && Path.GetDirectoryName(file).Length > 3);
+            var stopped = new System.Threading.CancellationTokenSource(); stopped.Cancel(); bool threw = false;
+            try { Speed.Drive(root, new SpeedMark(), s => { }, stopped.Token, 24 << 20); } catch (OperationCanceledException) { threw = true; }
+            Check("speed test: stopping half-way leaves no file", threw && !File.Exists(file));
+            m.Read = 3200; m.Write = 2500; m.Small = 12500;
+            var back = Speed.Parse(Speed.Line(m));
+            Check("speed test: a result survives being saved, and damaged lines are skipped", Speed.Line(back) == Speed.Line(m) && back.When == m.When && back.All == 1000.4 && Speed.Parse("") == null && Speed.Parse("x\t1\t2") == null && Speed.Parse(Speed.Line(new SpeedMark { When = m.When })).One == null);
+            // Compared with the best earlier one that's like it: the same drive, and plugged in with plugged in.
+            var old = new List<SpeedMark> { new SpeedMark { When = m.When.AddDays(-9), One = 1300, All = 1010, Read = 3300, Drive = "C:", Kind = "NVMe SSD" }, new SpeedMark { When = m.When.AddDays(-5), One = 1200, Read = 9000, Drive = "D:", Kind = "NVMe SSD" }, new SpeedMark { When = m.When.AddDays(-2), One = 5000, Battery = true, Drive = "C:" } };
+            var rows = Speed.Rows(m, old);
+            Check("speed test: slower than before is noticed, a small difference isn't: " + rows[0].Means, rows[0].Sev == Sev.Warn && rows[0].Means.Contains("23%") && rows[1].Sev == Sev.Good && rows[3].Sev == Sev.Good && rows[3].Best.Contains("(") && rows[4].Best == "—" && rows.Count == 6);
+            Func<string, double, double, double, string> means = (kind, r, w, s) => string.Join(",", Speed.Rows(new SpeedMark { When = m.When, Kind = kind, Drive = "E:", Read = r, Write = w, Small = s }, old).Skip(3).Select(x => x.Sev.ToString()));
+            Check("speed test: each kind of drive is judged by its own measure", means("NVMe SSD", 500, 2000, 9000) == "Warn,Good,Good" && means("SSD", 500, 450, 9000) == "Good,Good,Good" && means("Hard disk", 150, 140, 90) == "Good,Good,Info" && means("Hard disk", 30, 20, 90) == "Warn,Warn,Info" && means("USB drive", 38, 20, 900) == "Info,Info,Info" && means("", 5, 5, 5) == "Info,Info,Info");
+            Check("drives: the kind comes from how it's connected and whether it has a moving head", DriveHeat.Kind(17, null) == "NVMe SSD" && DriveHeat.Kind(11, new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 1 }) == "Hard disk" && DriveHeat.Kind(11, new byte[9]) == "SSD" && DriveHeat.Kind(7, null) == "USB drive" && DriveHeat.Kind(14, new byte[9]) == "" && DriveHeat.Kind(11, null) == "" && DriveHeat.NumberOf(root) >= -1 && DriveHeat.KindOf("?:\\") == "");
+            // The window, with made-up measurements.
+            var was = SpeedDialog.Tester; var results = Speed.Load();
+            try
+            {
+                SpeedDialog.Tester = (r, x, say, c) => { say("Zqxw"); x.When = DateTime.Now; x.One = 777; x.Drive = "C:"; x.Kind = "SSD"; x.Read = 555; x.Others = 31; return null; };
+                using (var d = new SpeedDialog(new List<string> { "C:\\" }, new DateTime(2026, 12, 3, 14, 5, 0)))
+                {
+                    var h = d.Handle; bool warned = d.VerdictNow.Contains("Dec") || d.VerdictNow.Contains("dic");
+                    Finish(d.Test());
+                    Check("speed test window: shows, keeps and copies the result, and tells of a PC that went off", warned && d.Cells.Contains("777") && d.Cells.Contains("555 MB/s") && d.SaysNow.Contains("31%") && Speed.OthersOf(36.25, 16) == 30 && Speed.OthersOf(5, 16) == 0 && d.AsText().Contains("777") && Speed.Load().Count == results.Count + 1 && Speed.Load().Last().One == 777);
+                    SpeedDialog.Tester = (r, x, say, c) => { c.WaitHandle.WaitOne(5000); c.ThrowIfCancellationRequested(); return null; };
+                    var t = d.Test(); var second = d.Test(); Finish(t);
+                    Check("speed test window: Stop stops it and keeps the earlier result", d.Cells.Contains("777") && Speed.Load().Count == results.Count + 1);
+                }
+            }
+            finally { SpeedDialog.Tester = was; }
+        }
+
+        static void StressChecks()
+        {
+            DateTime at = new DateTime(2026, 12, 21);
+            Func<int, Func<int, double?>, List<LiveNow>> look = (secs, ghz) => Enumerable.Range(0, secs).Select(i => new LiveNow { At = at.AddSeconds(i), Ghz = ghz(i), Watts = 100 + i % 7 }).ToList();
+            Func<int, Func<int, double?>, StressRun.Verdict> judge = (secs, ghz) => StressRun.Judge(look(secs, ghz), 3.8, 0, 0, secs, false);
+            var holds = judge(300, i => 4.7); var sprint = judge(300, i => i < 40 ? 4.9 : 4.2); var hot = judge(300, i => i < 60 ? 4.7 : 2.4); var unknown = judge(300, i => null); var brief = judge(20, i => 4.7);
+            Check("stress test: keeping its speed passes, with the power: " + holds.Text, holds.Sev == Sev.Good && holds.Text.Contains(StressRun.Ghz(4.7)) && holds.Text.Contains("106\u00A0W"));
+            Check("stress test: a sprint at first is normal, dropping below the normal speed isn't", sprint.Sev == Sev.Good && sprint.Text.Contains(StressRun.Ghz(4.9)) && sprint.Text.Contains(StressRun.Ghz(4.2)) && hot.Sev == Sev.Warn && hot.Text.Contains(StressRun.Ghz(2.4)) && StressRun.Judge(look(300, i => 1.9), 3.8, 0, 0, 300, true).Text != StressRun.Judge(look(300, i => 1.9), 3.8, 0, 0, 300, false).Text);
+            Check("stress test: too short says nothing, an unknown speed is said, and one short dip doesn't count", brief.Sev == Sev.Info && unknown.Sev == Sev.Good && unknown.Text != holds.Text && judge(300, i => i % 60 == 0 ? 1.0 : 4.7).Sev == Sev.Good);
+            Check("stress test: a wrong answer fails, whatever the speed", StressRun.Judge(look(300, i => 4.7), 3.8, 2, 0, 300, false).Sev == Sev.Bad && StressRun.Judge(look(5, i => 4.7), 3.8, 0, 1, 5, false).Sev == Sev.Bad);
+            // The real work for a moment: no mistakes, and a planted one is found.
+            var run = new StressRun(); run.Start(2, 4 << 20); System.Threading.Thread.Sleep(700); run.Stop();
+            int n = 0; var bad = new StressRun(); bad.Start(2, 0, v => System.Threading.Interlocked.Increment(ref n) == 5 ? v ^ 1 : v); System.Threading.Thread.Sleep(300); bad.Stop();
+            Check("stress test: a healthy run makes no mistakes, a planted one is found", run.Pieces > 80 && run.Wrong == 0 && run.WrongMemory == 0 && bad.Wrong == 1 && StressRun.MemoryToUse() <= 2L << 30);
+            Check("stress test: only a restart right after the last sign of life counts as switching off", StressRun.WentOff(at, at.AddMinutes(1)) && !StressRun.WentOff(at, at.AddHours(3)) && !StressRun.WentOff(at, at.AddDays(-1)));
+            StressRun.Alive(); var alive = StressRun.SwitchedOff(); StressRun.Ended();
+            Check("stress test: an app that was closed isn't a PC that went off", alive == null && StressRun.SwitchedOff() == null);
+            Check("live: the processor chip's power is read from its own meter only", LiveMeter.Chip(new Dictionary<string, double> { { "_Total", 60000 }, { "RAPL_Package0_PKG", 32800 }, { "RAPL_Package0_PP0", 26000 }, { "RAPL_Package1_PKG", 1200 } }) == 34 && LiveMeter.Chip(new Dictionary<string, double> { { "_Total", 5 } }) == null);
+            var secs2 = SpeedDialog.Seconds;
+            try
+            {
+                SpeedDialog.Seconds = x => 2;
+                using (var d = new SpeedDialog(new List<string>(), null)) { var h = d.Handle; Finish(d.Stress()); Check("stress test window: runs, ends by itself and says how it went", d.VerdictNow.Length > 20 && !d.LeftNow.Contains("0:0") && StressRun.SwitchedOff() == null); }
+            }
+            finally { SpeedDialog.Seconds = secs2; }
+        }
+
+        // New start-up apps, with made-up lists. The scheduled task is only checked by Windows, never made.
+        static void StartWatchChecks()
+        {
+            Func<string, bool, string, StartupItem> item = (name, on, kind) => new StartupItem { Name = name, Enabled = on, Kind = kind, Where = "Your account", TaskPath = kind == "Task" ? "\\" + name : null };
+            string file = Path.Combine(Util.AppDir, "startup-known.txt"); byte[] kept = File.Exists(file) ? File.ReadAllBytes(file) : null; string news = Settings.Get("startupNews");
+            var reader = StartWatch.Reader; var teller = StartWatch.Teller;
+            try
+            {
+                if (kept != null) File.Delete(file);
+                Settings.Set("startupNews", null);
+                var told = new List<string>(); StartWatch.Teller = (a, b) => told.Add(b);
+                var now = new List<StartupItem> { item("Zqxw Chat", true, "Run"), item("Zqxw Old", false, "Run"), item("ZqxwUpdate140.0.7272.0", true, "Task") };
+                StartWatch.Reader = () => now;
+                Check("start-up watch: the first look only remembers", StartWatch.Run() == 0 && told.Count == 0 && StartWatch.Load().Count == 3 && StartWatch.Pending() == null);
+                now = new List<StartupItem> { item("Zqxw Chat", true, "Run"), item("Zqxw Old", false, "Run"), item("ZqxwUpdate141.0.1.9", true, "Task"), item("Cantos PC Tuner weekly maintenance", true, "Task"), item("Zqxw Quiet", false, "Run") };
+                StartWatch.Run();
+                Check("start-up watch: an update, our own task or something that's off isn't news", told.Count == 0);
+                now.Add(item("Zqxw New", true, "Run")); now[1].Enabled = true;
+                StartWatch.Run(); StartWatch.Run();
+                Check("start-up watch: a new one and one that's back on are told once: " + string.Join(" | ", told), told.Count == 1 && told[0].Contains("Zqxw New") && told[0].Contains("Zqxw Old") && !told[0].Contains("Zqxw Chat") && StartWatch.Pending() != null);
+                var page = StartWatch.Take(now);
+                Check("start-up watch: the page still shows them, once", page.Count == 2 && page.Single(n => n.Back).Name == "Zqxw Old" && StartWatch.Take(now).Count == 0 && StartWatch.Pending() == null);
+                // Turned on or put back by the user: no news. Deleted by the user and back again: news.
+                now[4].Enabled = true; StartWatch.Changed(now[4]); int none = StartWatch.Take(now).Count;
+                StartWatch.Deleted(now[0]); int again = StartWatch.Take(now).Count; StartWatch.Deleted(now[0]); StartWatch.PutBack("Zqxw Chat"); int undone = StartWatch.Take(now).Count;
+                StartWatch.Deleted(now[1]); StartWatch.Changed(new StartupItem { Kind = "Run", Name = "Zqxw Old", Enabled = true }); int toggled = StartWatch.Take(now).Count;
+                Check("start-up watch: what the user does here is no news, an app that comes back by itself is", none == 0 && again == 1 && undone == 0 && toggled == 0);
+                now = new List<StartupItem>(); int empty = StartWatch.Run();
+                Check("start-up watch: a list that can't be read forgets nothing", empty == 1 && StartWatch.Load().Count >= 5);
+                string sid = System.Security.Principal.WindowsIdentity.GetCurrent().User.Value, why = Later.Validate(StartWatch.TaskName + " selftest", StartWatch.Xml(@"C:\Zqxw & Co\CantosPCTuner.exe", sid));
+                Check("start-up watch: Windows accepts its scheduled task" + (why == null ? "" : ": " + why), why == null || !Util.IsAdmin && why.IndexOf("0x80070005", StringComparison.OrdinalIgnoreCase) >= 0);
+            }
+            finally
+            {
+                StartWatch.Reader = reader; StartWatch.Teller = teller; Settings.Set("startupNews", news);
+                if (kept != null) File.WriteAllBytes(file, kept); else if (File.Exists(file)) File.Delete(file);
+            }
+        }
+
+        static void TryOutChecks()
+        {
+            var left = Tone.Chime(true, false); var right = Tone.Chime(false, true); var both = Tone.Chime(true, true);
+            Func<short[], int, int> peak = (s, side) => s.Where((v, i) => i % 2 == side).Max(v => Math.Abs((int)v));
+            Check("sound test: left is only left, right only right, and never loud", peak(left, 0) > 3000 && peak(left, 1) == 0 && peak(right, 0) == 0 && peak(right, 1) > 3000 && peak(both, 0) == peak(both, 1) && peak(both, 0) < 5000 && left[0] == 0 && Math.Abs((int)left[left.Length - 2]) < 50);
+            var wav = Tone.Wav(both, 2); Func<int, int> at = i => BitConverter.ToInt32(wav, i);
+            Check("sound test: the sound is a proper WAV file", Encoding.ASCII.GetString(wav, 0, 4) == "RIFF" && at(4) == wav.Length - 8 && at(24) == Tone.Rate && at(28) == Tone.Rate * 4 && BitConverter.ToInt16(wav, 22) == 2 && at(40) == both.Length * 2 && wav.Length == 44 + both.Length * 2);
+            Func<double, short[]> voice = v => Enumerable.Range(0, Tone.Rate * 3).Select(i => (short)Math.Max(-32768, Math.Min(32767, Math.Sin(i / 20.0) * v * 32768))).ToArray();
+            var click = new short[Tone.Rate * 3]; click[100] = 30000;
+            Check("mic test: silence, hardly anything, good and too loud are told apart", Mic.Judge(new short[Tone.Rate * 3]).Sev == Sev.Bad && Mic.Judge(click).Sev == Sev.Bad && Mic.Judge(voice(0.0002)).Sev == Sev.Bad && Mic.Judge(voice(0.005)).Sev == Sev.Warn && Mic.Judge(voice(0.2)).Sev == Sev.Good && Mic.Judge(voice(1.6)).Sev == Sev.Warn
+                && Mic.Judge(voice(0.005)).Text != Mic.Judge(voice(1.6)).Text && Mic.Peak(new short[] { short.MinValue }) == 1 && LevelBar.Part(0) == 0 && LevelBar.Part(1) == 1 && LevelBar.Part(0.03) > 0.3 && LevelBar.Part(0.03) < 0.6);
+            Check("sound test: the device's whole name", Mic.Whole("Speakers (Zqxw Wireless Headset", new[] { "Zqxw", "Speakers (Zqxw Wireless Headset 9000)" }) == "Speakers (Zqxw Wireless Headset 9000)" && Mic.Whole("Speakers (Zqxw)", new[] { "Speakers (Zqxw) 2" }) == "Speakers (Zqxw)" && Mic.Whole("Speakers (Zqxw Wireless Headset", new string[0]).EndsWith("…"));
+            using (var s = new ScreenTest(new System.Drawing.Rectangle(-30000, -30000, 320, 200)))
+            {
+                bool closed = false; s.FormClosed += (o, e) => closed = true; var h = s.Handle;
+                for (int i = 0; i < ScreenTest.Steps.Length; i++)
+                    using (var b = new System.Drawing.Bitmap(320, 200)) { s.DrawToBitmap(b, new System.Drawing.Rectangle(0, 0, 320, 200)); if (i == 2 && b.GetPixel(5, 5).ToArgb() != System.Drawing.Color.Red.ToArgb()) closed = true; if (i < ScreenTest.Steps.Length - 1) s.Go(1); }
+                bool last = s.Step == ScreenTest.Steps.Length - 1 && !closed; s.Go(-1); bool back = s.Step == ScreenTest.Steps.Length - 2;
+                for (int i = 0; i < 20; i++) s.Go(-1);
+                Check("screen test: every picture draws, back stops at the first", last && back && s.Step == 0);
+            }
+            var play = TryOutDialog.Player; var rec = TryOutDialog.Recorder; var played = new List<byte[]>();
+            try
+            {
+                TryOutDialog.Player = w => { played.Add(w); return null; };
+                TryOutDialog.Recorder = (s, level, c) => { level(0.4); return Tuple.Create(voice(0.2), (string)null); };
+                using (var d = new TryOutDialog("Zqxw speakers", "Zqxw mic"))
+                {
+                    var h = d.Handle; bool a = Finish(d.Speak("Left")) && d.SoundSays.Length > 0 && !d.CanPlay;
+                    bool b = Finish(d.Listen()) && d.MicSays == Mic.Judge(voice(0.2)).Text; TryOutDialog.Player = w => "Zqxw broke"; bool c = Finish(d.Back()) && d.MicSays.Contains("Zqxw broke");
+                    Check("sound and mic test: the window plays left, records, and says when Windows can't play it", a && b && c && played.Count == 1 && played[0].Length == wav.Length);
+                    TryOutDialog.Recorder = (s, level, k) => Tuple.Create((short[])null, "Zqxw busy");
+                    Check("mic test: why it couldn't record is said, and there's nothing to play back", Finish(d.Listen()) && d.MicSays == "Zqxw busy" && !d.CanPlay);
+                }
+            }
+            finally { TryOutDialog.Player = play; TryOutDialog.Recorder = rec; }
+            if (!Mic.Any) { string err; Check("mic test, no microphone here: " + (Mic.Record(1, null, System.Threading.CancellationToken.None, out err) == null ? err : "recorded?"), !string.IsNullOrEmpty(err)); }
+        }
+
+        // 81. Copy my setup: what a file holds, what it can't change, and the way back. The switches are stand-ins: no Windows setting changes.
+        static void MySetupChecks()
+        {
+            var keys = new[] { "theme", "simple", "searchEngine", "cleanerChoices", "tuneUpSteps", "weeklyApps", "details", "rememberChoices", "language", "keptApps" }; var was = keys.ToDictionary(k => k, k => Settings.Get(k));
+            try
+            {
+                foreach (var k in keys) Settings.Set(k, null);
+                Settings.Set("theme", "dark"); Settings.Set("searchEngine", "bing"); Settings.Set("cleanerChoices", "Windows|Recycle Bin=1\nWindows|Thumbnail cache=1\nBrowsers|Zqxw: caché=0"); Settings.Set("weeklyNeeds", "Zqxw private");
+                var state = Tweaks.All.Where(t => !t.Hidden).ToDictionary(t => t.Id, t => (bool?)(t.Id.Length % 2 == 0)); state["hags"] = null;
+                string json = MySetup.Write(t => state[t.Id], new DateTime(2026, 12, 21));
+                var f = MySetup.Parse(json); int same;
+                Check("copy my setup: the file has switches and choices, never the Recycle Bin or anything private", f.Made == "2026-12-21" && f.Switches.Count == state.Count - 1 && !f.Switches.ContainsKey("hags") && !f.Switches.ContainsKey("trim") && f.Settings["theme"] == "dark" && json.Contains("Thumbnail") && json.Contains("Zqxw — cache=0")
+                    && !json.Contains("Recycle") && !json.Contains("private") && !json.Contains(Environment.UserName + "\\") && !json.Contains(Environment.MachineName));
+                Check("copy my setup: nothing to change on the PC it came from", MySetup.Plan(f, t => state[t.Id], true, out same).Count == 0 && same == f.Switches.Count + f.Settings.Count);
+                // Someone else's file: unknown settings, wrong values and hidden switches are left out.
+                var bad = MySetup.Parse("{\"CantosPCTunerSetup\":1,\"settings\":{\"theme\":\"pink\",\"welcomeShown\":\"0\",\"lastVersion\":\"1\",\"weeklyApps\":\"yes\",\"simple\":1,\"details\":\"0\",\"cleanerChoices\":\"Windows|Recycle Bin=1\\nWindows|Previous Windows installation=1\\nWindows|Crash dumps=0\",\"tuneUpSteps\":\"clean=1; del *\"},\"switches\":{\"trim\":false,\"zqxw-new\":true,\"Zqxw bad name\":true,\"tips\":\"yes\",\"widgets\":true}}");
+                Check("copy my setup: a file can only carry known settings with sensible values", string.Join(",", bad.Settings.Keys.OrderBy(x => x)) == "cleanerChoices,details" && bad.Settings["cleanerChoices"] == "Windows|Crash dumps=0" && string.Join(",", bad.Switches.Keys.OrderBy(x => x)) == "widgets,zqxw-new");
+                Func<string, bool> refused = t => { try { MySetup.Parse(t); return false; } catch (FormatException) { return true; } };
+                Check("copy my setup: other files are refused", new[] { "", "Zqxw", "[]", "null", "{}", "{\"CantosPCTunerSetup\":2}", "{\"CantosPCTunerSetup\":\"1\"}" }.All(refused) && !refused("{\"CantosPCTunerSetup\":1}"));
+                Check("copy my setup: a browser's cache keeps its tick in both languages", MySetup.Local("Browsers|Zqxw — cache=0\nBrowsers|Firefox — cache=1", true) == "Browsers|Zqxw: caché=0\nBrowsers|Firefox — cache=1" && MySetup.Neutral(MySetup.Local("Browsers|Zqxw — cache=0", true)) == "Browsers|Zqxw — cache=0" && MySetup.Local("Browsers|Zqxw: caché=1", false) == "Browsers|Zqxw — cache=1");
+                // A PC that's different: the plan, without and with administrator.
+                Settings.Set("theme", null); Settings.Set("searchEngine", null); Settings.Set("cleanerChoices", "Windows|Recycle Bin=1\nWindows|Crash dumps=0");
+                var other = state.ToDictionary(kv => kv.Key, kv => kv.Value.HasValue ? !kv.Value : null); other["widgets"] = null; f.Switches["widgets"] = true; f.Switches["recall"] = true; other["recall"] = false; f.Switches["hibernate"] = true; other["hibernate"] = false;
+                var user = MySetup.Plan(f, t => other[t.Id], false, out same); var admin = MySetup.Plan(f, t => other[t.Id], true, out same);
+                Func<List<MySetup.Change>, string, MySetup.Change> pick = (p, id) => p.First(c => c.Switch != null && c.Switch.Id == id);
+                Check("copy my setup: " + admin.Count + " differences; what needs administrator, isn't here or can't be undone isn't ticked", user.Where(c => c.Switch != null && c.Switch.Admin).All(c => c.Blocked && !c.Tick) && !pick(admin, "recall").Tick && !pick(admin, "recall").Blocked && !pick(admin, "hibernate").Tick
+                    && pick(admin, "tips").Tick && admin.Count(c => c.Blocked && c.Note == "Not on this PC") == 1 && admin.Count(c => c.Kind == "This program") == 3);
+                var ticks = admin.First(c => c.Keys != null && c.Keys[0] == "cleanerChoices");
+                Check("copy my setup: which ticks change is said: " + ticks.Note, ticks.Note.Contains(L.T("Thumbnail cache")) && ticks.Note.Contains("Zqxw") && !ticks.Note.Contains(L.T("Recycle Bin")));
+                int before = History.Load().Count; var set = new List<string>();
+                var failed = MySetup.Apply(f, admin.Where(c => c.Tick).ToList(), (t, on) => { set.Add(t.Id + on); return t.Id == "tips" ? "Zqxw broke" : null; });
+                var h = History.Load().First();
+                bool done = failed.Count == 1 && failed[0].EndsWith("Zqxw broke") && set.Count == admin.Count(c => c.Tick && c.Switch != null) && Settings.ThemeMode == "dark" && Settings.SearchEngine == "bing" && Settings.Get("cleanerChoices").Contains("Thumbnail cache=1") && Settings.Get("cleanerChoices").Contains("Windows|Recycle Bin=1") && History.Load().Count == before + 1;
+                string err = History.Undo(h);
+                Check("copy my setup: loaded, a failed switch is named, and Undo puts every setting back", done && err == null && Settings.Get("theme") == null && Settings.Get("searchEngine") == null && Settings.Get("cleanerChoices") == "Windows|Recycle Bin=1\nWindows|Crash dumps=0");
+                Check("copy my setup: a damaged way back changes nothing", MySetup.Undo("welcomeShown=+0") != null && MySetup.Undo("Zqxw") != null);
+                var setter = MySetupDialog.Setter; set.Clear();
+                try
+                {
+                    MySetupDialog.Setter = (t, on) => { set.Add(t.Id); other[t.Id] = on; return null; };
+                    using (var d = new MySetupDialog(f, t => other[t.Id], true, () => System.Threading.Tasks.Task.FromResult(false)))
+                    {
+                        d.StartPosition = System.Windows.Forms.FormStartPosition.Manual; d.Location = new System.Drawing.Point(-30000, -30000); d.Show(); int rows = d.List.Rows.Count;
+                        bool stopped = Finish(d.Apply()) && set.Count == 0 && !d.Changed && rows == admin.Count; d.Close();
+                        Check("copy my setup: no restore point and \"stop\" means nothing changes", stopped);
+                    }
+                    using (var d = new MySetupDialog(f, t => other[t.Id], true, () => System.Threading.Tasks.Task.FromResult(true)))
+                    {
+                        d.StartPosition = System.Windows.Forms.FormStartPosition.Manual; d.Location = new System.Drawing.Point(-30000, -30000); d.Show();
+                        bool ok = Finish(d.Apply()) && d.Changed && set.Count > 5 && d.List.Rows.Count == admin.Count(c => !c.Tick); string says = d.Says.Split('\n')[0]; d.Close();
+                        Check("copy my setup: the window changes what's ticked and lists what's left: " + says, ok && says.Length > 0 && !set.Contains("recall") && !set.Contains("hibernate"));
+                    }
+                    History.Undo(History.Load().First());
+                }
+                finally { MySetupDialog.Setter = setter; }
+            }
+            finally { foreach (var kv in was) Settings.Set(kv.Key, kv.Value); Settings.Set("weeklyNeeds", null); }
         }
 
         // 72. Live graphs: the arithmetic on made-up numbers, the rows on made-up PCs, then two real looks (reading only).

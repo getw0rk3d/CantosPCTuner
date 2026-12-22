@@ -214,7 +214,7 @@ namespace PCTuner
                     try { using (var sk = k.OpenSubKey(n)) if (sk != null) Values(sk, depth - 1, add); } catch { }
         }
 
-        static List<string> Files(string dir, bool deep, int max)
+        internal static List<string> Files(string dir, bool deep, int max)
         {
             var list = new List<string>();
             var stack = new Stack<string>();
@@ -230,6 +230,14 @@ namespace PCTuner
 
         // Each shortcut's target, arguments and working folder (read the way Explorer reads them).
         static Dictionary<string, string> Shortcuts(List<string> links)
+        {
+            return ReadLinks(links, get => "\"" + get("TargetPath") + "\" " + get("Arguments") + " \"" + get("WorkingDirectory") + "\"");
+        }
+
+        // Only where each shortcut points ("" for Store apps and other things that aren't a file).
+        internal static Dictionary<string, string> Targets(List<string> links) { return ReadLinks(links, get => get("TargetPath")); }
+
+        static Dictionary<string, string> ReadLinks(List<string> links, Func<Func<string, string>, string> pick)
         {
             var d = new Dictionary<string, string>();
             if (links.Count == 0) return d;
@@ -247,7 +255,7 @@ namespace PCTuner
                                 object sc = t.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { lnk });
                                 var st = sc.GetType();
                                 Func<string, string> get = n => st.InvokeMember(n, System.Reflection.BindingFlags.GetProperty, null, sc, null) as string ?? "";
-                                d[lnk] = "\"" + get("TargetPath") + "\" " + get("Arguments") + " \"" + get("WorkingDirectory") + "\"";
+                                d[lnk] = pick(get);
                                 Marshal.ReleaseComObject(sc);
                             }
                             catch { }
