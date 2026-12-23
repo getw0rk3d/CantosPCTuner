@@ -11,8 +11,9 @@ namespace PCTuner
 {
     class Tool
     {
+        public string Id, Icon;   // Id: how a star on the Overview remembers it (never change one)
         public string Name, Desc, File, Args, Script, Launch, Confirm, After;
-        public string Head;   // not a tool: the heading above the next ones
+        public string Head;   // not a tool: the tab the next ones are on
         public Encoding Enc;
         public bool Admin, RestorePointFirst;
         public bool Advanced;   // hidden in Simple mode
@@ -24,93 +25,107 @@ namespace PCTuner
     {
         readonly ConsoleBox console;
         readonly Panel split;
-        int wide;
+        readonly TabStrip tabs;
+        readonly Button stop, shut;
+        readonly Dictionary<string, Control> cardOf = new Dictionary<string, Control>();
         CancellationTokenSource cts;
 
         public RepairPage() : base("Repair", "Repair tools, tests and helpers, one click each.")
         {
-            var stop = Ui.Btn("Stop the running tool", (s, e) => { if (cts != null) cts.Cancel(); });
+            stop = Ui.Btn("Stop the running tool", (s, e) => { if (cts != null) cts.Cancel(); });
             Bar.Controls.Add(stop);
-            Bar.Controls.Add(Ui.Btn("Close the output", (s, e) => { console.Clear(); Output(false); }));
+            shut = Ui.Btn("Close the output", (s, e) => { console.Clear(); Output(false); }); Bar.Controls.Add(shut);
 
-            var tools = new List<Tool>
+            var host = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Bg };
+            tabs = new TabStrip(host);
+            foreach (var part in Tools().Aggregate(new List<List<Tool>>(), (l, t) => { if (t.Head != null) l.Add(new List<Tool>()); l[l.Count - 1].Add(t); return l; }))
+                tabs.Add(part[0].Head, Cards(part.Skip(1)));
+            console = new ConsoleBox(230);
+            split = new Panel { Dock = DockStyle.Bottom, Height = Ui.S(10), BackColor = Theme.Bg };
+            Ui.Layout(Body, host, console, split); Output(false);   // the room is for the cards until something runs
+        }
+
+        public override void ShowTab(int i) { tabs.Select(i); }
+        internal Control CardOf(string id) { return cardOf[id]; }
+
+        // Every tool, in the order of the tabs. The Overview's row and the All tools window read the same list.
+        internal static List<Tool> Tools()
+        {
+            return new List<Tool>
             {
                 new Tool { Head = "Fix Windows" },
-                new Tool { Name = "Something not working?", Desc = "No sound, a stuck printer, Windows Update, the Store, search, the taskbar, Bluetooth or a wrong clock: a one-click fix for each.", Dialog = TroublesDialog.Open },
-                new Tool { Name = "Create a restore point", Desc = "A snapshot of system settings you can roll back to. Always makes a new one.", Custom = () => Fixes.RestorePoint("Repair").Message, Admin = true },
-                new Tool { Name = "Turn on System Restore", Desc = "Switches on restore points for the Windows drive if they're off.", Script = "Enable-ComputerRestore -Drive \"$env:SystemDrive\\\"; 'System Restore is on for ' + $env:SystemDrive", Admin = true },
-                new Tool { Name = "Restore points", Desc = "See the restore points Windows has, delete old ones, or open System Restore to go back to one.", Dialog = RestorePointsDialog.Open, Admin = true },
-                new Tool { Name = "Check Windows files (SFC)", Desc = "Finds and repairs damaged or missing Windows system files. 5–15 minutes.", File = "sfc.exe", Args = "/scannow", Enc = Encoding.Unicode, Admin = true },
-                new Tool { Name = "Repair the Windows image (DISM)", Desc = "Repairs the store SFC fixes files from. Run it if SFC can't fix everything, then run SFC again. Needs internet; 10–20 minutes.", File = "dism.exe", Args = "/Online /Cleanup-Image /RestoreHealth", Admin = true },
-                new Tool { Advanced = true, Name = "Clean up old Windows updates", Desc = "Removes replaced update files from the component store (WinSxS). Often frees several GB.", File = "dism.exe", Args = "/Online /Cleanup-Image /StartComponentCleanup", Admin = true },
-                new Tool { Name = "Check drive C: for errors", Desc = "Scans the file system for errors while Windows runs (read-only scan).", File = "chkdsk.exe", Args = "C: /scan", Admin = true },
-                new Tool { Name = "Optimize drives", Desc = "Sends TRIM to SSDs and defragments hard drives — what Windows does weekly, now.", File = "defrag.exe", Args = "/C /O /H /U", Admin = true },
-                new Tool { Name = "Turn TRIM on for SSDs", Desc = "Only needed if the Overview says TRIM is off.", File = "fsutil.exe", Args = "behavior set DisableDeleteNotify 0", Admin = true },
-                new Tool { Name = "Crashes and freezes", Desc = "Which programs crashed or froze lately, blue screens and sudden power-offs, with what to do about each.", Dialog = CrashesDialog.Open },
-                new Tool { Name = "Reliability history", Desc = "A timeline of crashes, failed updates and hardware errors. Good for finding what's unstable.", Launch = "perfmon.exe /rel" },
-                new Tool { Name = "Windows Disk Cleanup", Desc = "Windows' own cleaner, including system files and old update packages.", Launch = "cleanmgr.exe" },
-                new Tool { Name = "Open Windows Update", Desc = "Install Windows updates and optional driver updates.", Launch = "ms-settings:windowsupdate" },
-                new Tool { Name = "Open Device Manager", Desc = "See every device and its driver.", Launch = "devmgmt.msc" },
+                new Tool { Id = "trouble", Icon = "\uE9CE", Name = "Something not working?", Desc = "No sound, a stuck printer, Windows Update, the Store, search, the taskbar, Bluetooth or a wrong clock: a one-click fix for each.", Dialog = TroublesDialog.Open },
+                new Tool { Id = "restore-point", Icon = "\uE74E", Name = "Create a restore point", Desc = "A snapshot of system settings you can roll back to. Always makes a new one.", Custom = () => Fixes.RestorePoint("Repair").Message, Admin = true },
+                new Tool { Id = "restore-on", Icon = "\uE73E", Name = "Turn on System Restore", Desc = "Switches on restore points for the Windows drive if they're off.", Script = "Enable-ComputerRestore -Drive \"$env:SystemDrive\\\"; 'System Restore is on for ' + $env:SystemDrive", Admin = true },
+                new Tool { Id = "restore-points", Icon = "\uE777", Name = "Restore points", Desc = "See the restore points Windows has, delete old ones, or open System Restore to go back to one.", Dialog = RestorePointsDialog.Open, Admin = true },
+                new Tool { Id = "sfc", Icon = "\uE9F9", Name = "Check Windows files (SFC)", Desc = "Finds and repairs damaged or missing Windows system files. 5–15 minutes.", File = "sfc.exe", Args = "/scannow", Enc = Encoding.Unicode, Admin = true },
+                new Tool { Id = "dism", Icon = "\uE90F", Name = "Repair the Windows image (DISM)", Desc = "Repairs the store SFC fixes files from. Run it if SFC can't fix everything, then run SFC again. Needs internet; 10–20 minutes.", File = "dism.exe", Args = "/Online /Cleanup-Image /RestoreHealth", Admin = true },
+                new Tool { Advanced = true, Id = "winsxs", Icon = "\uEA99", Name = "Clean up old Windows updates", Desc = "Removes replaced update files from the component store (WinSxS). Often frees several GB.", File = "dism.exe", Args = "/Online /Cleanup-Image /StartComponentCleanup", Admin = true },
+                new Tool { Id = "chkdsk", Icon = "\uEDA2", Name = "Check drive C: for errors", Desc = "Scans the file system for errors while Windows runs (read-only scan).", File = "chkdsk.exe", Args = "C: /scan", Admin = true },
+                new Tool { Id = "defrag", Icon = "\uEC4A", Name = "Optimize drives", Desc = "Sends TRIM to SSDs and defragments hard drives — what Windows does weekly, now.", File = "defrag.exe", Args = "/C /O /H /U", Admin = true },
+                new Tool { Id = "trim", Icon = "\uE945", Name = "Turn TRIM on for SSDs", Desc = "Only needed if the Overview says TRIM is off.", File = "fsutil.exe", Args = "behavior set DisableDeleteNotify 0", Admin = true },
+                new Tool { Id = "crashes", Icon = "\uE7BA", Name = "Crashes and freezes", Desc = "Which programs crashed or froze lately, blue screens and sudden power-offs, with what to do about each.", Dialog = CrashesDialog.Open },
+                new Tool { Id = "reliability", Icon = "\uE81C", Name = "Reliability history", Desc = "A timeline of crashes, failed updates and hardware errors. Good for finding what's unstable.", Launch = "perfmon.exe /rel" },
+                new Tool { Id = "cleanmgr", Icon = "\uE74D", Name = "Windows Disk Cleanup", Desc = "Windows' own cleaner, including system files and old update packages.", Launch = "cleanmgr.exe" },
+                new Tool { Id = "wu", Icon = "\uE895", Name = "Open Windows Update", Desc = "Install Windows updates and optional driver updates.", Launch = "ms-settings:windowsupdate" },
+                new Tool { Id = "devmgmt", Icon = "\uE950", Name = "Open Device Manager", Desc = "See every device and its driver.", Launch = "devmgmt.msc" },
                 new Tool { Head = "Internet and home network" },
-                new Tool { Name = "Internet check", Desc = "Slow or dropping internet? Shows in 5 seconds whether it's this PC, the Wi-Fi, the router or your provider.", Dialog = NetCheckDialog.Open },
-                new Tool { Name = "Internet speed", Desc = "How fast is your internet, down and up, and does it stay quick when it's busy? Remembers earlier results.", Dialog = WebSpeedDialog.Open },
-                new Tool { Name = "Watch my internet", Desc = "Internet that comes and goes? Leave this running for up to 3 hours: it writes down every drop, how long it lasted and where it came from.", Dialog = NetWatchDialog.Open },
-                new Tool { Name = "Who's on my network", Desc = "Lists the phones, TVs, consoles and other devices in your home network, and marks the ones that weren't there before.", Dialog = NetDevicesDialog.Open },
-                new Tool { Name = "Wi-Fi around me", Desc = "Shows every Wi-Fi network in range, how strong yours is, and which channel is the quietest for your router.", Dialog = WifiDialog.Open },
-                new Tool { Name = "Ping to game servers", Desc = "How long the places take to answer where online games run, to pick the best region in a game.", Dialog = PingDialog.Open },
-                new Tool { Name = "Internet use", Desc = "Which programs use your internet, and how much: in the last 5 minutes, hour, day, week or month.", Dialog = NetUseDialog.Open },
-                new Tool { Advanced = true, Name = "Fix network problems", Desc = "Resets DNS, the IP address, Winsock and TCP/IP. Fixes most \"connected, no internet\" problems. Restart after.", File = "cmd.exe", Args = "/c ipconfig /flushdns & netsh winsock reset & netsh int ip reset & ipconfig /release & ipconfig /renew", Admin = true, RestorePointFirst = true,
+                new Tool { Id = "net-check", Icon = "\uE774", Name = "Internet check", Desc = "Slow or dropping internet? Shows in 5 seconds whether it's this PC, the Wi-Fi, the router or your provider.", Dialog = NetCheckDialog.Open },
+                new Tool { Id = "net-speed", Icon = "\uEC4A", Name = "Internet speed", Desc = "How fast is your internet, down and up, and does it stay quick when it's busy? Remembers earlier results.", Dialog = WebSpeedDialog.Open },
+                new Tool { Id = "net-watch", Icon = "\uE916", Name = "Watch my internet", Desc = "Internet that comes and goes? Leave this running for up to 3 hours: it writes down every drop, how long it lasted and where it came from.", Dialog = NetWatchDialog.Open },
+                new Tool { Id = "net-devices", Icon = "\uE968", Name = "Who's on my network", Desc = "Lists the phones, TVs, consoles and other devices in your home network, and marks the ones that weren't there before.", Dialog = NetDevicesDialog.Open },
+                new Tool { Id = "wifi", Icon = "\uE701", Name = "Wi-Fi around me", Desc = "Shows every Wi-Fi network in range, how strong yours is, and which channel is the quietest for your router.", Dialog = WifiDialog.Open },
+                new Tool { Id = "ping", Icon = "\uEC05", Name = "Ping to game servers", Desc = "How long the places take to answer where online games run, to pick the best region in a game.", Dialog = PingDialog.Open },
+                new Tool { Id = "net-use", Icon = "\uE8AB", Name = "Internet use", Desc = "Which programs use your internet, and how much: in the last 5 minutes, hour, day, week or month.", Dialog = NetUseDialog.Open },
+                new Tool { Advanced = true, Id = "net-reset", Icon = "\uE90F", Name = "Fix network problems", Desc = "Resets DNS, the IP address, Winsock and TCP/IP. Fixes most \"connected, no internet\" problems. Restart after.", File = "cmd.exe", Args = "/c ipconfig /flushdns & netsh winsock reset & netsh int ip reset & ipconfig /release & ipconfig /renew", Admin = true, RestorePointFirst = true,
                     Confirm = "Reset the network settings?\n\nThe internet drops for a moment while the address is renewed. Wi-Fi passwords and saved networks stay.\n\nIf this PC uses a fixed (static) IP address or custom DNS servers, write them down: you'll need to set them again.\n\nRestart the PC afterwards to finish.",
                     After = "Restart the PC to finish the network reset." },
-                new Tool { Advanced = true, Name = "DNS server", Desc = "Switch to Cloudflare, Google or Quad9 when sites load slowly or fail to open, or back to automatic. History can undo it.", Dialog = DnsDialog.Open, Admin = true },
-                new Tool { Name = "Flush the DNS cache", Desc = "Fixes websites that won't load after a network or DNS change.", File = "ipconfig.exe", Args = "/flushdns" },
+                new Tool { Advanced = true, Id = "dns", Icon = "\uE9E9", Name = "DNS server", Desc = "Switch to Cloudflare, Google or Quad9 when sites load slowly or fail to open, or back to automatic. History can undo it.", Dialog = DnsDialog.Open, Admin = true },
+                new Tool { Id = "dns-flush", Icon = "\uE72C", Name = "Flush the DNS cache", Desc = "Fixes websites that won't load after a network or DNS change.", File = "ipconfig.exe", Args = "/flushdns" },
                 new Tool { Head = "Test this PC" },
-                new Tool { Name = "Test screen, sound and mic", Desc = "Finds dead pixels (dots on the screen that stay dark or lit), checks the left and right speaker, and whether the microphone hears you.", Dialog = TryOutDialog.Open },
-                new Tool { Name = "Keyboard and mouse test", Desc = "Every key and button lights up when you press it. Finds dead keys, and keys or mouse buttons that press themselves twice.", Dialog = KeysDialog.Open },
-                new Tool { Name = "Controller test", Desc = "Shows every button, trigger and stick of a game controller live, and finds stick drift.", Dialog = PadDialog.Open },
-                new Tool { Name = "Webcam test", Desc = "Shows what your camera sees, before a call. Nothing is recorded or sent.", Dialog = CamDialog.Open },
-                new Tool { Name = "Monitor motion test", Desc = "Moving pictures that show ghosting and stutter, and whether the screen really runs at its full speed.", Dialog = MotionTest.Open },
-                new Tool { Name = "Graphics card test", Desc = "How fast the graphics card is, and whether it stays cool and draws without mistakes under full load.", Dialog = GpuDialog.Open },
-                new Tool { Name = "Speed and stress test", Desc = "How fast are the processor, the memory and the drive, and do they stay fast? Compares with your earlier results.", Dialog = SpeedDialog.Open },
-                new Tool { Name = "Check memory (RAM)", Desc = "Windows Memory Diagnostic. Asks to restart and tests RAM before Windows starts.", Launch = "mdsched.exe" },
+                new Tool { Id = "try-out", Icon = "\uE767", Name = "Test screen, sound and mic", Desc = "Finds dead pixels (dots on the screen that stay dark or lit), checks the left and right speaker, and whether the microphone hears you.", Dialog = TryOutDialog.Open },
+                new Tool { Id = "keys", Icon = "\uE765", Name = "Keyboard and mouse test", Desc = "Every key and button lights up when you press it. Finds dead keys, and keys or mouse buttons that press themselves twice.", Dialog = KeysDialog.Open },
+                new Tool { Id = "pad", Icon = "\uE7FC", Name = "Controller test", Desc = "Shows every button, trigger and stick of a game controller live, and finds stick drift.", Dialog = PadDialog.Open },
+                new Tool { Id = "webcam", Icon = "\uE722", Name = "Webcam test", Desc = "Shows what your camera sees, before a call. Nothing is recorded or sent.", Dialog = CamDialog.Open },
+                new Tool { Id = "motion", Icon = "\uE7F4", Name = "Monitor motion test", Desc = "Moving pictures that show ghosting and stutter, and whether the screen really runs at its full speed.", Dialog = MotionTest.Open },
+                new Tool { Id = "gpu-test", Icon = "\uE9D9", Name = "Graphics card test", Desc = "How fast the graphics card is, and whether it stays cool and draws without mistakes under full load.", Dialog = GpuDialog.Open },
+                new Tool { Id = "speed", Icon = "\uEC4A", Name = "Speed and stress test", Desc = "How fast are the processor, the memory and the drive, and do they stay fast? Compares with your earlier results.", Dialog = SpeedDialog.Open },
+                new Tool { Id = "ram", Icon = "\uE950", Name = "Check memory (RAM)", Desc = "Windows Memory Diagnostic. Asks to restart and tests RAM before Windows starts.", Launch = "mdsched.exe" },
                 new Tool { Head = "Your files" },
-                new Tool { Name = "Back up my files", Desc = "Copies your documents, pictures and other folders to a USB or second drive. Later copies only take what's new or changed.", Dialog = CopyDialog.Open },
-                new Tool { Name = "Older versions of a file", Desc = "Saved over something? Gets an earlier version from your backup, next to the file as it is now.", Dialog = VersionsDialog.Open },
-                new Tool { Name = "Backup check", Desc = "Are your documents and pictures copied anywhere but this PC? Checks OneDrive, File History and backup programs.", Dialog = BackupDialog.Open },
-                new Tool { Name = "Move a folder to another drive", Desc = "Makes room on a full drive: copies a folder to another one, checks it, and leaves a link so everything still finds it.", Dialog = MoveDialog.Open },
-                new Tool { Name = "Similar photos", Desc = "Finds photos that look alike, such as smaller copies or five shots of the same moment, and keeps the best.", Dialog = PhotosDialog.Open },
-                new Tool { Name = "Sort my Downloads", Desc = "Puts loose files into folders by type, after you've seen the list. One click puts them back.", Dialog = SortDialog.Open },
+                new Tool { Id = "backup", Icon = "\uE74E", Name = "Back up my files", Desc = "Copies your documents, pictures and other folders to a USB or second drive. Later copies only take what's new or changed.", Dialog = CopyDialog.Open },
+                new Tool { Id = "versions", Icon = "\uE81C", Name = "Older versions of a file", Desc = "Saved over something? Gets an earlier version from your backup, next to the file as it is now.", Dialog = VersionsDialog.Open },
+                new Tool { Id = "backup-check", Icon = "\uE753", Name = "Backup check", Desc = "Are your documents and pictures copied anywhere but this PC? Checks OneDrive, File History and backup programs.", Dialog = BackupDialog.Open },
+                new Tool { Id = "move", Icon = "\uE8DE", Name = "Move a folder to another drive", Desc = "Makes room on a full drive: copies a folder to another one, checks it, and leaves a link so everything still finds it.", Dialog = MoveDialog.Open },
+                new Tool { Id = "photos", Icon = "\uE91B", Name = "Similar photos", Desc = "Finds photos that look alike, such as smaller copies or five shots of the same moment, and keeps the best.", Dialog = PhotosDialog.Open },
+                new Tool { Id = "sort", Icon = "\uE8CB", Name = "Sort my Downloads", Desc = "Puts loose files into folders by type, after you've seen the list. One click puts them back.", Dialog = SortDialog.Open },
                 new Tool { Head = "On, off and moving on" },
-                new Tool { Name = "Get this PC ready to sell", Desc = "The steps in the right order, from the backup to the reset, with a button for each.", Dialog = SellDialog.Open },
-                new Tool { Name = "Delete for good", Desc = "Files that nobody can bring back, and wiping what was deleted earlier from a drive.", Dialog = WipeDialog.Open },
-                new Tool { Name = "Turn off later", Desc = "Turns the PC off, restarts it or puts it to sleep: after some time, when a download is done or when a program closes.", Dialog = OffDialog.Open },
-                new Tool { Name = "Sleep and wake", Desc = "What woke the PC lately, which devices can wake it, and wake timers. Stop one from waking it; History can undo it.", Dialog = SleepDialog.Open }
+                new Tool { Id = "sell", Icon = "\uE8EC", Name = "Get this PC ready to sell", Desc = "The steps in the right order, from the backup to the reset, with a button for each.", Dialog = SellDialog.Open },
+                new Tool { Id = "wipe", Icon = "\uE74D", Name = "Delete for good", Desc = "Files that nobody can bring back, and wiping what was deleted earlier from a drive.", Dialog = WipeDialog.Open },
+                new Tool { Id = "off-later", Icon = "\uE7E8", Name = "Turn off later", Desc = "Turns the PC off, restarts it or puts it to sleep: after some time, when a download is done or when a program closes.", Dialog = OffDialog.Open },
+                new Tool { Id = "sleep", Icon = "\uE708", Name = "Sleep and wake", Desc = "What woke the PC lately, which devices can wake it, and wake timers. Stop one from waking it; History can undo it.", Dialog = SleepDialog.Open }
             };
 
+        }
+
+        FlowLayoutPanel Cards(IEnumerable<Tool> tools)
+        {
             var cards = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Bg, WrapContents = true, Padding = new Padding(0, 0, 0, Ui.S(6)) };
             Ui.DarkScroll(cards);
-            foreach (var t in tools)
-                if (t.Head == null) cards.Controls.Add(Card(t));
-                else
-                {
-                    var h = Ui.Lbl(t.Head, Theme.Head, Theme.Text); h.AutoSize = false; h.Height = Ui.S(30); h.TextAlign = ContentAlignment.MiddleLeft; h.Margin = new Padding(0, Ui.S(cards.Controls.Count == 0 ? 0 : 8), 0, Ui.S(4));
-                    cards.Controls.Add(h); cards.SetFlowBreak(h, true);
-                }
-            // A heading takes a whole line, and as many cards as fit share the width of the next ones.
+            foreach (var t in tools) { var c = Card(t); cardOf[t.Id] = c; cards.Controls.Add(c); }
+            // As many cards as fit share the width.
+            int wide = 0;
             cards.Resize += (s, e) =>
             {
                 int all = cards.ClientSize.Width - Ui.S(4), gap = Ui.S(10), n = Math.Max(1, (all + gap) / (Ui.S(326) + gap)), one = Math.Max(Ui.S(300), Math.Min(Ui.S(460), all / n - gap)); if (all == wide) return; wide = all;
                 cards.SuspendLayout();
-                foreach (Control c in cards.Controls) if (c is Label) c.Width = Math.Max(Ui.S(300), all); else { c.Width = one; c.Margin = new Padding(0, 0, gap, gap); foreach (Control x in c.Controls) if (x is Label && !((Label)x).AutoSize) x.Width = one - Ui.S(28); }
+                foreach (Control c in cards.Controls) { c.Width = one; c.Margin = new Padding(0, 0, gap, gap); foreach (Control x in c.Controls) if (x is Label && !((Label)x).AutoSize) x.Width = one - Ui.S(28); }
                 cards.ResumeLayout();
             };
             Ui.EvenCards(cards);
-            console = new ConsoleBox(230);
-            split = new Panel { Dock = DockStyle.Bottom, Height = Ui.S(10), BackColor = Theme.Bg };
-            Ui.Layout(Body, cards, console, split); Output(false);   // the room is for the cards until something runs
+            return cards;
         }
 
-        void Output(bool on) { console.Visible = split.Visible = on; }
+        void Output(bool on) { console.Visible = split.Visible = stop.Visible = shut.Visible = Bar.Visible = on; }
 
         Control Card(Tool t)
         {
@@ -125,6 +140,7 @@ namespace PCTuner
             if (t.Launch != null || t.Dialog != null) p.Controls.Add(b);
             if (t.Admin && !Util.IsAdmin) { var a = Ui.Lbl("needs administrator", Theme.Base, Theme.Warn); a.Location = new Point(Ui.S(110), Ui.S(99) + grow); a.Anchor = AnchorStyles.Left | AnchorStyles.Bottom; p.Controls.Add(a); }
             p.Controls.Add(name); p.Controls.Add(desc);
+            var star = MyTools.Star(t.Id, t.Name); star.Location = new Point(p.Width - star.Width - Ui.S(6), Ui.S(6)); star.Anchor = AnchorStyles.Top | AnchorStyles.Right; p.Controls.Add(star);
             Finder.Name(p, t.Name, t.Desc);
             if (t.Advanced) Ui.Advanced(p);
             return p;

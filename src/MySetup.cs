@@ -54,6 +54,7 @@ namespace PCTuner
             new Item { Name = "Weekly maintenance: update apps", Keys = new[] { "weeklyApps" }, Valid = YesNo, Default = "0", Show = OnOff },
             new Item { Name = "Weekly maintenance: check the PC's health", Keys = new[] { "weeklyCheck" }, Valid = YesNo, Default = "1", Show = OnOff },
             new Item { Name = "What's ticked on the Cleaner page", Keys = new[] { "cleanerChoices" }, Valid = Table, Default = "", Show = Count },
+            new Item { Name = "My tools on the Overview", Keys = new[] { "myTools" }, Valid = v => v.Length < 1000 && Regex.IsMatch(v, "^[a-z0-9|-]*$"), Default = string.Join("|", MyTools.First), Show = v => L.F("{0} chosen", v.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries).Length) },
             new Item { Name = "Tune up steps", Keys = new[] { "tuneUpSteps" }, Valid = Table, Default = "", Show = Count },
             new Item { Name = "Windows apps to keep", Keys = new[] { "keptApps" }, Valid = Table, Default = "", Show = v => Count(v.Length == 0 ? "x=0" : v) },
         };
@@ -164,7 +165,7 @@ namespace PCTuner
                     before.Add(k + "=" + (old == null ? "" : "+" + Uri.EscapeDataString(old)));
                     string v = f.Settings[k];
                     if (k == "cleanerChoices" && old != null) v = string.Join("\n", v.Split('\n').Concat(old.Split('\n').Where(Own)).Where(l => l.Length > 0));   // this PC's own two stay as they are
-                    Settings.Set(k, v.Length == 0 ? null : v);
+                    Settings.Set(k, v.Length == 0 && k != "myTools" ? null : v); if (k == "myTools") MyTools.Again();
                 }
                 done.Add(c.Name + ": " + c.Now + " → " + c.Want);
             }
@@ -181,7 +182,7 @@ namespace PCTuner
                 int i = line.IndexOf('='); if (i < 1) return "Bad history entry.";
                 string k = line.Substring(0, i), v = line.Substring(i + 1);
                 if (!Items.Any(x => x.Keys.Contains(k))) return "Bad history entry.";
-                Settings.Set(k, v.StartsWith("+") ? Uri.UnescapeDataString(v.Substring(1)) : null);
+                Settings.Set(k, v.StartsWith("+") ? Uri.UnescapeDataString(v.Substring(1)) : null); if (k == "myTools") MyTools.Again();
             }
             return null;
         }

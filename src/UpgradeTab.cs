@@ -71,6 +71,8 @@ namespace PCTuner
         }
 
         // One part that could be bought, also used by "Check a part I found".
+        internal const string Speed_ = "Gray is this PC now, green is what comes with the new part. A rough guess for the whole PC: the slowest part decides. Games are meant at your screen's resolution.";
+
         internal static Control Card(Offer o, int w, Action<string> act, Color back)
         {
             int inner = w - Ui.S(24);
@@ -87,6 +89,7 @@ namespace PCTuner
                 row.Controls.Add(new Label { Text = m.Item1, Font = Theme.Bold, ForeColor = m.Item2, AutoSize = true, BackColor = Color.Transparent, UseMnemonic = false, Margin = new Padding(0, 0, Ui.S(12), 0), MaximumSize = new Size(inner - Ui.S(24), 0) });
             }
             c.Controls.Add(row);
+            if (o.Speeds != null && o.Speeds.Count > 0) { Add(c, L.T("How much faster this PC gets"), Theme.Base, Theme.Muted, 6, inner); foreach (var b in SpeedBar.For(o.Speeds, Math.Min(inner, Ui.S(440)), back)) { Ui.TipOn(b, L.T(Speed_)); c.Controls.Add(b); } }
             if (!string.IsNullOrEmpty(o.Why)) Add(c, o.Why, Theme.Base, Theme.Text, 4, inner);
             if (o.Gain.Length > 0) { Add(c, L.T("What you'd notice"), Theme.Base, Theme.Muted, 8, inner); Add(c, o.Gain, Theme.Base, Theme.Text, 1, inner); }
             if (o.Check.Count > 0) { Add(c, L.T("Before you buy"), Theme.Base, Theme.Muted, 8, inner); foreach (var t in o.Check) Add(c, "•  " + t, Theme.Base, Theme.Text, 2, inner); }
@@ -138,7 +141,7 @@ namespace PCTuner
     class UpgradeTab : Panel
     {
         readonly Page page; readonly Label summary; readonly DataGridView grid; readonly UpgradePane pane; readonly ComboBox use; readonly Panel split;
-        readonly Button found, shop, mine, runs; PcFacts facts; PartList parts; List<Upgrade> list = new List<Upgrade>(); bool filling;
+        readonly Button found, shop, mine, runs, tries, versus, plan; PcFacts facts; PartList parts; List<Upgrade> list = new List<Upgrade>(); bool filling;
         internal static Action<string> Browser = u => Unelevated.Start(u, "");   // the self-test puts a stand-in here
 
         public UpgradeTab(Page page, FlowLayoutPanel bar)
@@ -150,7 +153,10 @@ namespace PCTuner
             found = Ui.Btn("Check a part I found", (s, e) => { if (facts == null) return; PartCheckDialog.Open(page, Ask(), parts); Listed(); }); shop = Ui.Btn("My shopping list", (s, e) => { if (facts == null) return; ShopDialog.Open(page, Ask(), parts); Listed(); });
             Ui.TipOn(found, L.T("Type a name from an ad: it says whether it fits this PC and what you'd notice.")); shop.Text = Shop.Title; mine = Ui.Btn("Fill in my parts", (s, e) => Do("mine:")); Ui.TipOn(mine, L.T("Type what Windows can't see or gets wrong, like your power supply. Then everything is checked again."));
             runs = Ui.Btn("Will my games run?", (s, e) => Do("games")); Ui.TipOn(runs, L.T("What each game's maker asks for, next to this PC and to a part you might buy."));
-            bar.Controls.Add(mine); bar.Controls.Add(found); bar.Controls.Add(shop); bar.Controls.Add(runs); found.Enabled = shop.Enabled = mine.Enabled = runs.Enabled = false;
+            tries = Ui.Btn("Try parts together", (s, e) => Do("try")); Ui.TipOn(tries, L.T("Pick several new parts and see how much faster this PC gets with all of them, in percent."));
+            versus = Ui.Btn("Compare parts", (s, e) => Do("compare")); Ui.TipOn(versus, L.T("Two or three graphics cards or processors next to each other: speed, power, price and whether they fit."));
+            plan = Ui.Btn("Plan a new PC", (s, e) => Do("plan")); Ui.TipOn(plan, L.T("Say what it may cost and what it's for, and get a list of parts that fit each other."));
+            bar.Controls.AddRange(new Control[] { mine, found, tries, versus, shop, runs, plan }); Ready(false);
             summary = new Label { UseMnemonic = false, Font = Theme.Bold, ForeColor = Theme.Text, Dock = DockStyle.Top, AutoSize = false, Height = Ui.S(30), TextAlign = ContentAlignment.MiddleLeft };
 
             grid = Ui.Grid(); grid.MultiSelect = false;
@@ -185,6 +191,9 @@ namespace PCTuner
         {
             if (what.StartsWith("mine:")) { string k = what.Substring(5); var t = Mine(k.Length == 0 ? null : k); return; }
             if (what.StartsWith("games")) { if (facts != null) GamesDialog.Open(page, facts, parts, what.Length > 6 ? what.Substring(6) : null); return; }
+            if (what == "try") { if (facts != null) { TryPartsDialog.Open(page, Ask(), parts); Listed(); } return; }
+            if (what == "plan") { if (facts != null) NewPcDialog.Open(page, Ask(), parts); return; }
+            if (what.StartsWith("compare")) { if (facts != null) { VersusDialog.Open(page, Ask(), parts, what.Length > 8 ? what.Substring(8) : null); Listed(); } return; }
             if (what == "tell") { var t = TellMe(); return; }
             if (what == "back up") { CopyDialog.Open(page); return; }
             if (what == "list") { shop.Text = Shop.Title; page.SetStatus(L.T("My shopping list, at the top, checks whether everything on it goes together.")); return; }
@@ -203,6 +212,7 @@ namespace PCTuner
         void Listed() { shop.Text = Shop.Title; pane.Again(); }
         internal Button FoundButton { get { return found; } }
         internal Button ShopButton { get { return shop; } }
+        void Ready(bool on) { foreach (var b in new[] { found, shop, mine, runs, tries, versus, plan }) b.Enabled = on; }
 
         public bool Loaded { get { return facts != null; } }
         public List<Upgrade> List { get { return list; } }
@@ -216,7 +226,7 @@ namespace PCTuner
             var a = Task.Run(read); var b = Task.Run(() => PartList.Newest(online, out asked));
             facts = await a; parts = await b;
             if (IsDisposed) return;
-            found.Enabled = shop.Enabled = mine.Enabled = runs.Enabled = true;
+            Ready(true);
             Fill();
             Ui.Empty(grid, "Windows didn't answer. Press Check again.", false);
             string day = parts.Date.ToString("D", L.Culture);

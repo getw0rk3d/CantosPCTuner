@@ -11,7 +11,7 @@ namespace PCTuner
     class Found
     {
         public string Key, Name, Text;
-        public Card Card; public Chip Chip; public BoardKind Board;
+        public Card Card; public Chip Chip; public BoardKind Board; public Psu Psu;
         public string Ddr, Kind = "";      // Kind, of a drive: nvme, sata, m2sata, ssd (not said which), hdd, usb, server; of a Wi-Fi card: usb, m2, card
         public bool Laptop, Desktop, Server, Soldered, Flat;   // Flat: a small power supply (SFX), or a drive of 2.5 inches
         public int Sticks, Gb, Pcie, Mbs, Watts, Gen, Mm, W, H, Hz; public string[] Sockets = new string[0];
@@ -35,7 +35,7 @@ namespace PCTuner
         {
             var l = new List<Found>(); if (string.IsNullOrWhiteSpace(text)) return l;
             if (text.Length > Most) text = text.Substring(0, Most);
-            text = Regex.Replace(NoMoney(text), @"\((?:R|TM|C)\)|[®™©]", " ", I).Replace('×', 'x').Replace('–', '-').Replace('—', '-').Replace('\u201D', '"').Replace('\u2033', '"').Replace('\r', '\n').Replace('\t', ' ');
+            text = Regex.Replace(Kits(NoMoney(text)), @"\((?:R|TM|C)\)|[®™©]", " ", I).Replace('×', 'x').Replace('–', '-').Replace('—', '-').Replace('\u201D', '"').Replace('\u2033', '"').Replace('\r', '\n').Replace('\t', ' ');
             string all = " " + text + " ";
             // What it goes with or needs isn't for sale: "works with B450 and B550", "needs a 650W power supply", "up to 128GB DDR4".
             string s = Regex.Replace(all, @"\b(?:works? with|compatible with|fits|suitable for|for use with|better than|faster than|like an?|similar to|upgraded from|replaced by|compatible con|funciona con|sirve para|mejor que|m[aá]s r[aá]pid[oa] que)\b[^.;\n()|]*", m => new string(' ', m.Length), I);
@@ -45,11 +45,11 @@ namespace PCTuner
             var board = Motherboard(s, p, cpu != null || gpu != null);
             var ram = Memory(s, gpu); if (board != null && ram != null && ram.Gb == 0) ram = null;   // the kind the board takes
             var drives = Drives(s, p, board != null || gpu != null || cpu != null || ram != null);
-            var power = Power(s, gpu != null || cpu != null);
+            var power = Power(s, gpu != null || cpu != null || board != null, p);
             foreach (var x in new[] { gpu, cpu, board, ram }.Concat(drives).Concat(new[] { power })) if (x != null) l.Add(x);
             if (board == null) { var w = Wifi(s, p); if (w != null && !Whole(all, l)) l.Add(w); }
-            if (l.Count == 0) { var x = Cooler(all) ?? Screen(s) ?? Battery(s); if (x != null) l.Add(x); }
-            else if (gpu != null || l.All(x => x.Key == "drives" || x.Key == "memory")) { var x = Whole(all, l) ? null : Cooler(all); if (x != null && gpu == null && !Has(all, @"heat ?sink|disipador|heatspreader")) l.Add(x); }
+            if (l.Count == 0) { var x = Cooler(all, p) ?? Screen(s) ?? Battery(s); if (x != null) l.Add(x); }
+            else if (gpu != null || l.All(x => x.Key == "drives" || x.Key == "memory")) { var x = Whole(all, l) ? null : Cooler(all, p); if (x != null && gpu == null && !Has(all, @"heat ?sink|disipador|heatspreader")) l.Add(x); }
             return l;
         }
 
@@ -280,7 +280,15 @@ namespace PCTuner
 
         // ---- Power supply ----
 
-        static Found Power(string s, bool more)
+        // One that's known by its brand and model, or any other with its watts.
+        static Found Power(string s, bool more, PartList p)
+        {
+            var x = PowerIn(s, more); var k = Psu.Of(s, p, !more && x != null); if (k.Model == null || k.Watts < 200 || k.WrongWatts || Has(s, @"charger|\badapter\b|cargador|\bUPS\b")) return x;
+            if (x == null && k.Brand != null && Model.Brand(Model.Words(s), new[] { k.Brand }) == null && k.Model.Find.All(f => f.Sum(w => w.Replace("{0}", "").Length) < 8) && !Has(s, @"\b(?:RM|CX|HX|TX|SF|CV)\d{3,4}")) return null;   // a few letters and a number can be anything
+            string name = k.Model.At(k.Watts); return new Found { Key = "power", Watts = k.Watts, Flat = k.Sfx, Psu = k, Name = name, Text = name + " power supply" };
+        }
+
+        static Found PowerIn(string s, bool more)
         {
             if (Has(s, @"charger|\badapter\b|cargador|\bUPS\b|solar|inverter|speaker|amplifier|power ?bank")) return null;
             bool said = Has(s, @"\bPSU\b|power supply|fuente(?: de (?:poder|alimentaci[oó]n))?\b|80\s?(?:\+|plus)"), maker = Has(s, @"seasonic|supernova|thermaltake|toughpower|be quiet|super ?flower|corsair (?:RM|CX|HX|TX|SF|CV)|\bRM\d{3,4}|\bfully modular");
@@ -304,16 +312,18 @@ namespace PCTuner
             return x;
         }
 
-        static Found Cooler(string s)
+        static Found Cooler(string s, PartList p)
         {
             string t = Regex.Replace(s, "cooler ?master", " ", I);
-            if (!Has(t, @"\bcoolers?\b|heat ?sink|\bAIO\b|water ?cool|liquid cool|disipador|enfriador|refrigeraci[oó]n|\bNH-[A-Z]\d+|Hyper ?212|Peerless Assassin|Phantom Spirit|\bAK\d{3}\b") || Has(t, @"laptop cool|cooling pad|\bcase fan|SSD (?:cooler|heat)")) return null;
+            var model = p.CoolerIn(s, false);
+            if (model == null && !Has(t, @"\bcoolers?\b|heat ?sink|\bAIO\b|water ?cool|liquid cool|disipador|enfriador|refrigeraci[oó]n|\bNH-[A-Z]\d+|Hyper ?212|Peerless Assassin|Phantom Spirit|\bAK\d{3}\b") || Has(t, @"laptop cool|cooling pad|\bcase fan|SSD (?:cooler|heat)")) return null;
             var x = new Found { Key = "cooler", Name = L.T("Processor cooler") };
             x.Sockets = Regex.Matches(t, @"\b(?:LGA\s?-?)?(115[0156x]|1200|1700|1851|1366|775|2011|2066|1[12]xx)\b|\b(AM[2345])\b", I).Cast<Match>().Select(m => (m.Groups[1].Value + m.Groups[2].Value).ToUpperInvariant()).Distinct().ToArray();
             var h = Regex.Match(t, @"(\d{2,3})\s*mm\s*(?:tall|high|height|de alto|alto)|(?:height|altura|alto)\D{0,4}(\d{2,3})\s*mm", I); x.Mm = h.Success ? N(h.Groups[1].Value + h.Groups[2].Value) : 0;
             bool water = Has(t, @"\bAIO\b|water|liquid|l[ií]quida|\b(?:240|280|360|420)\s*mm"); x.Kind = water ? "water" : "air";
-            var name = Regex.Match(t, @"\bNH-[A-Z]\d+\w*(?: SE-AM4| chromax)?|Hyper ?212|Peerless Assassin(?: \d+)?(?: SE)?|Phantom Spirit(?: \d+)?(?: SE| EVO)?|\bAK\d{3}\b", I); if (name.Success) x.Name += " " + name.Value;
-            x.Text = (name.Success ? name.Value + " " : "") + "CPU cooler" + (water ? " AIO liquid" : "") + string.Concat(x.Sockets.Select(k => " " + (k.StartsWith("AM") ? k : "LGA" + k))) + (x.Mm > 0 ? " height " + x.Mm + " mm" : "");
+            if (model != null) { if (x.Mm == 0) x.Mm = model.Mm; if (model.Kind == "water") { water = true; x.Kind = "water"; } }
+            var name = Regex.Match(t, @"\bNH-[A-Z]\d+\w*(?: SE-AM4| chromax)?|Hyper ?212|Peerless Assassin(?: \d+)?(?: SE)?|Phantom Spirit(?: \d+)?(?: SE| EVO)?|\bAK\d{3}\b", I); string named = model != null ? model.Name : name.Success ? name.Value : null; if (named != null) x.Name += " " + named;
+            x.Text = (named != null ? named + " " : "") + "CPU cooler" + (water ? " AIO liquid" : "") + string.Concat(x.Sockets.Select(k => " " + (k.StartsWith("AM") ? k : "LGA" + k))) + (x.Mm > 0 ? " height " + x.Mm + " mm" : "");
             return x;
         }
 

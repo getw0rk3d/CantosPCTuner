@@ -297,6 +297,9 @@ namespace PCTuner
             if (item != null) p.Reveal(item);
         }
 
+        // Opens a page and points out one thing on it, without pressing it.
+        public void Point(string key, int tab, Control c) { finder.Open(new Finder.Spot { Key = key, Tab = tab, Target = c }); }
+
         public T Get<T>(string key) where T : Page { return (T)pages[key]; }
         public Page PageOf(string key) { return pages[key]; }
 
@@ -320,6 +323,7 @@ namespace PCTuner
         public void SimpleChanged()
         {
             Ui.ApplySimple();
+            MyTools.Again();
             finder.Reset();
         }
 

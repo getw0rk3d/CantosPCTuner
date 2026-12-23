@@ -364,8 +364,10 @@ namespace PCTuner
                 add("Motherboard", Join(Clean(f.BoardMaker), Clean(f.Board)), f.Filled.Contains("board") ? L.T("filled in by you") :
                     string.IsNullOrEmpty(f.Bios) ? "" : f.BiosDate.HasValue ? L.F("BIOS {0} from {1}", f.Bios.Trim(), f.BiosDate.Value.ToString("d", L.Culture)) : L.F("BIOS {0}", f.Bios.Trim()));
 
-            if (f.Mine != null && f.Mine["power"].Length > 0) { int w = f.Mine.Watts; string t = f.Mine["power"]; bool bare = Regex.IsMatch(t, @"^\d+\s*(?:w|watts?)?$", RegexOptions.IgnoreCase); add("Power supply", bare && w > 0 ? L.F("{0} watts", w) : t, join("power", bare || w == 0 ? new List<string>() : new List<string> { L.F("{0} watts", w) })); }
-            if (f.Mine != null && f.Mine["cooler"].Length > 0) add("Processor cooler", L.T(MyParts.CoolerName(f.Mine["cooler"])), L.T("filled in by you"));
+            if (f.Mine != null && f.Mine["power"].Length > 0) { int w = f.Mine.Watts; var ps = f.Mine.Supply; string t = f.Mine["power"]; bool bare = ps != null && ps.Bare; var d2 = bare || w == 0 ? new List<string>() : new List<string> { L.F("{0} watts", w) }; if (ps != null) d2.AddRange(ps.FactList); add("Power supply", bare && w > 0 ? L.F("{0} watts", w) : ps != null ? ps.Name : t, join("power", d2)); }
+            if (f.Mine != null && f.Mine["coolerName"].Length > 0) add("Processor cooler", f.Mine.Cooler != null ? f.Mine.Cooler.Name : f.Mine["coolerName"], (f.Mine.Cooler != null && f.Mine.Cooler.Mm > 0 ? L.F("{0} mm tall", f.Mine.Cooler.Mm) + ", " : "") + L.T("filled in by you"));
+            else if (f.Mine != null && f.Mine["cooler"].Length > 0) add("Processor cooler", L.T(MyParts.CoolerName(f.Mine["cooler"])), L.T("filled in by you"));
+            if (f.Mine != null && f.Mine["case"].Length > 0) add("Case", f.Mine.Case != null ? f.Mine.Case.Name : f.Mine["case"], (f.Mine.Case != null ? L.F("room for a graphics card of {0} mm", f.Mine.Case.Card) + ", " : "") + L.T("filled in by you"));
 
             foreach (var dr in f.Drives)
             {

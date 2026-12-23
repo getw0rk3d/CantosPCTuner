@@ -47,6 +47,7 @@ namespace PCTuner
             ignoreBtn.Enabled = false;
             Bar.Controls.Add(ignoreBtn);
 
+            var mine = new ToolRow(() => Main);
             var tiles = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, BackColor = Theme.Bg, Padding = new Padding(0, Ui.S(4), 0, Ui.S(2)) };
             ring = new ScoreRing((s, e) => ScoreHistoryDialog.Open(this));
             tJunk = new Tile("junk you can clean", (s, e) => Main.Go("cleaner"));
@@ -56,12 +57,19 @@ namespace PCTuner
             tiles.Controls.Add(ring);
             foreach (var t in new[] { tJunk, tUpd, tDrv, tStart }) tiles.Controls.Add(t);
             // Keep all five boxes on one row on smaller screens: the four number boxes shrink a little.
-            tiles.Resize += (s, e) =>
+            int shown = 4;
+            Action fit = () =>
             {
-                int avail = tiles.ClientSize.Width - tiles.Padding.Horizontal;
+                int avail = tiles.ClientSize.Width - tiles.Padding.Horizontal; bool low = Body.Height < Ui.S(520);
                 int w = Math.Max(Ui.S(130), Math.Min(Ui.S(186), (avail - ring.Width - Ui.S(12) * 5) / 4));
-                foreach (var t in new[] { tJunk, tUpd, tDrv, tStart }) if (t.Width != w) t.Width = w;
+                // In a low window only one row of boxes, so the list keeps its room: what the other boxes say is in the list too.
+                int n = low ? Math.Max(1, (avail - ring.Width - Ui.S(12)) / (w + Ui.S(12))) : 4, i = 0;
+                foreach (var t in new[] { tJunk, tUpd, tDrv, tStart }) { if (t.Width != w) t.Width = w; t.Visible = i++ < n; }
+                mine.Low = low;
+                if (n != shown && IsHandleCreated) BeginInvoke((Action)(() => { if (!IsDisposed) { tiles.PerformLayout(); Body.PerformLayout(); } }));   // the row is lower now
+                shown = n;
             };
+            tiles.Resize += (s, e) => fit(); Body.Resize += (s, e) => fit();
 
             grid = Ui.Grid();
             grid.MultiSelect = false;
@@ -126,7 +134,7 @@ namespace PCTuner
                 hint.ForeColor = full ? Theme.Text : Theme.Muted;
                 Body.PerformLayout();
             };
-            Ui.Layout(Body, grid, tiles, hint);
+            Ui.Layout(Body, grid, tiles, mine, hint);
         }
 
         protected override void OnFirstShow()

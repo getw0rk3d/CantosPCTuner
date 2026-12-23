@@ -92,17 +92,37 @@ namespace PCTuner
         internal static readonly string[] Coolers = { "box", "tower", "water" };
         internal static string CoolerName(string k) { return k == "box" ? "A small one, like those in the processor's box" : k == "tower" ? "A big one with metal fins and a fan" : "Water cooling"; }
 
+        // What's on the label of a power supply that isn't in the list: its 80 PLUS badge.
+        internal static readonly string[] Badges = { "none", "White", "Bronze", "Silver", "Gold", "Platinum", "Titanium" };
+        internal static string BadgeName(string k) { return k == "none" ? "No badge" : k == "White" ? "80 PLUS, without a metal" : "80 PLUS " + k; }
+
         internal static readonly string[] Ages = { "new", "mid", "old" };
         internal static string AgeName(string k) { return k == "new" ? "Less than 5 years" : k == "mid" ? "5 to 10 years" : "More than 10 years"; }
 
         // ---- Numbers ----
 
-        public int Watts { get { return WattsIn(this["power"]); } }
+        public int Watts { get { return supply != null ? supply.Watts : WattsIn(this["power"]); } }
         public bool OldPower { get { return this["powerAge"] == "old"; } }
-        public bool BigCooler { get { return this["cooler"] == "tower" || this["cooler"] == "water"; } }
-        public bool SmallCooler { get { return this["cooler"] == "box"; } }
-        public int CardRoom { get { return Mm(this["cardRoom"], 100, 600); } }
-        public int CoolerRoom { get { return Mm(this["coolerRoom"], 30, 250); } }
+        string CoolerKind { get { return cooler != null ? cooler.Kind : this["cooler"]; } }
+        public bool BigCooler { get { return CoolerKind == "tower" || CoolerKind == "water"; } }
+        public bool SmallCooler { get { return CoolerKind == "box"; } }
+        public int CardRoom { get { int n = Mm(this["cardRoom"], 100, 600); return n > 0 ? n : box != null ? box.Card : 0; } }
+        public int CoolerRoom { get { int n = Mm(this["coolerRoom"], 30, 250); return n > 0 ? n : box != null ? box.Cooler : 0; } }
+
+        // The power supply, the cooler and the case by brand and model, once Look has read them. Null: not filled in, or not known.
+        Psu supply; CoolerModel cooler; CaseModel box;
+        public Psu Supply { get { return supply; } }
+        public CoolerModel Cooler { get { return cooler; } }
+        public CaseModel Case { get { return box; } }
+
+        // Finds them in the parts list. What somebody read on the label counts where the list says nothing.
+        internal MyParts Look(PartList p)
+        {
+            cooler = p.CoolerIn(this["coolerName"]); box = p.CaseIn(this["case"]); supply = null; if (this["power"].Length == 0) return this;
+            supply = Psu.Of(this["power"], p); string badge = this["powerBadge"], plug = this["powerPlug"];
+            if (supply.Eff == null && badge.Length > 0) supply.Eff = badge; if (supply.Plug == null && plug.Length > 0) supply.Plug = plug == "1";
+            return this;
+        }
         public bool? M2 { get { string s = this["m2"]; return s == "1" ? true : s == "0" ? false : (bool?)null; } }
 
         static int Mm(string s, int least, int most)
@@ -132,7 +152,7 @@ namespace PCTuner
 
         internal static PcFacts With(PcFacts raw, MyParts m, PartList p)
         {
-            var f = raw.Copy(); f.Raw = raw; f.Mine = m; bool own = ThisPc.Brand(raw) == null;
+            var f = raw.Copy(); f.Raw = raw; f.Mine = m.Look(p); bool own = ThisPc.Brand(raw) == null;
             foreach (var k in Seen)
             {
                 string s = m[k]; if (s.Length == 0 || m.Stale(raw, k)) continue; bool used = true;
@@ -155,7 +175,7 @@ namespace PCTuner
                 }
                 if (used) f.Filled.Add(k);
             }
-            foreach (var k in new[] { "power", "cooler" }) if (m[k].Length > 0) f.Filled.Add(k);
+            foreach (var k in new[] { "power", "cooler", "coolerName", "case" }) if (m[k].Length > 0) f.Filled.Add(k);
             return f;
         }
 
@@ -177,18 +197,22 @@ namespace PCTuner
             return true;
         }
 
+        static string Agrees(string name, Found windows) { return windows != null && windows.Name == name ? ". " + L.T("Windows says the same.") : ""; }
+
         // How something that was typed is understood: the line under its box. "" for an empty box.
         internal static string Understood(string k, string s, PcFacts raw, PartList p, out Sev sev)
         {
             sev = Sev.Good; s = (s ?? "").Trim(); if (s.Length == 0) { sev = Sev.Info; return ""; }
             switch (k)
             {
-                case "power": { int w = WattsIn(s); if (w > 0) return L.F("{0} watts", w); sev = Sev.Warn; return L.T("How many watts? Type the number with a W on its label."); }
+                case "power": return Psu.Of(s, p).Say(out sev);
+                case "coolerName": { var c = p.CoolerIn(s); if (c != null) return c.Name + (c.Mm > 0 ? ": " + L.F("{0} mm tall", c.Mm) : c.Kind == "water" ? ": " + L.T("water cooling") : ""); sev = Sev.Info; return L.T("This model isn't in the list. Pick its kind below."); }
+                case "case": { var c = p.CaseIn(s); if (c != null) return c.Name + ": " + L.F("room for a graphics card of {0} mm", c.Card) + (c.Cooler > 0 ? " " + L.F("and a cooler of {0} mm", c.Cooler) : ""); sev = Sev.Info; return L.T("This case isn't in the list. Its maker's page says how much room it has: type that below."); }
                 case "cardRoom": { int n = Mm(s, 100, 600); if (n > 0) return n + " mm"; sev = Sev.Warn; return L.T("Type a number of millimeters, like 300."); }
                 case "coolerRoom": { int n = Mm(s, 30, 250); if (n > 0) return n + " mm"; sev = Sev.Warn; return L.T("Type a number of millimeters, like 160."); }
-                case "processor": { var x = Cpu(s, p); if (x != null && x.Chip != null && x.Chip.Core > 0) return x.Name + " (" + Util.Plural(x.Chip.Cores, "core", "cores") + ")"; sev = Sev.Warn; return L.T("Not recognized. Type the whole name with its number, like i5-12400 or Ryzen 5 5600."); }
+                case "processor": { var x = Cpu(s, p); if (x != null && x.Chip != null && x.Chip.Core > 0) return x.Name + " (" + Util.Plural(x.Chip.Cores, "core", "cores") + (x.Chip.Socket != null && x.Chip.Socket.Length > 2 ? ", " + L.F("socket {0}", x.Chip.Socket.Replace("-2", "")) : "") + (x.Chip.W > 0 ? ", " + L.F("{0} watts", x.Chip.W) : "") + ")" + Agrees(x.Name, Cpu(raw.Cpu, p)); sev = Sev.Warn; return L.T("Not recognized. Type the whole name with its number, like i5-12400 or Ryzen 5 5600."); }
                 case "board": { var b = p.BoardIn(s); if (b != null) return L.F("{0}, socket {1}", b.Name, b.Socket.Replace("-2", "")); sev = Sev.Warn; return L.T("Not recognized. Look for a letter with three numbers in its name, like B550 or Z790."); }
-                case "graphics": { var x = Gpu(s, p); if (x != null && x.Card != null) { if (x.TwoKinds == null) return x.Name; sev = Sev.Info; return x.Name + ". " + L.F("It's sold with different amounts of memory ({0}): type which one it is.", x.TwoKinds); } sev = Sev.Warn; return L.T("Not in the parts list, so it can't be compared. Type the nearest one you know, like GTX 1060."); }
+                case "graphics": { var x = Gpu(s, p); if (x != null && x.Card != null) { if (x.TwoKinds == null) return x.Name + (x.Card.Slot ? "" : " (" + L.F("takes about {0} watts, its maker asks for a power supply of {1}", x.Card.W, x.Card.Psu) + ")") + Agrees(x.Name, raw.Gpus.Select(g => Gpu(g.Name + (g.Vram >= 1L << 30 ? " " + Math.Round(g.Vram / 1073741824.0) + " GB" : ""), p)).FirstOrDefault(q => q != null && q.Name == x.Name)); sev = Sev.Info; return x.Name + ". " + L.F("It's sold with different amounts of memory ({0}): type which one it is.", x.TwoKinds); } sev = Sev.Warn; return L.T("Not in the parts list, so it can't be compared. Type the nearest one you know, like GTX 1060."); }
                 case "memory":
                 {
                     var f = raw.Copy(); if (Ram(s, f, p)) return Said(f, "memory"); sev = Sev.Warn; return L.T("Type how many sticks, how big and which kind, like 2x8 GB DDR4.");
@@ -207,14 +231,18 @@ namespace PCTuner
         // raw: what Windows says. first: the box to start in. True: something was saved.
         public static bool Open(IWin32Window owner, PcFacts raw, PartList p, string first) { using (var d = new MyPartsDialog(raw, p, first)) { d.ShowDialog(owner); return d.Saved; } }
 
-        internal MyPartsDialog(PcFacts raw, PartList p, string first = null) : base("My parts", 760, null, p)
+        internal MyPartsDialog(PcFacts raw, PartList p, string first = null) : base("My parts", 780, null, p)
         {
             this.raw = raw; this.first = first; old = MyParts.Load();
             var top = Part("What Windows can't see", "These parts don't tell Windows anything. Fill in what you know and leave the rest empty. Then everything is checked again with it. It stays on this PC.");
-            Text_(top, "power", "Power supply", "The number with a W on its label, or its name: 650, or Corsair CX650.", true);
+            Text_(top, "power", "Power supply", "Brand, model and watts, from its label: {0}. Only the watts help too.", true, "Corsair RM750e  ·  EVGA 750 GQ");
+            Pick(top, "powerBadge", "80 PLUS badge on its label", MyParts.Badges.Select(a => Tuple.Create(a, MyParts.BadgeName(a))), true);
+            Pick(top, "powerPlug", "Cable for new graphics cards", new[] { Tuple.Create("1", "Yes, one flat plug with 12 + 4 small pins"), Tuple.Create("0", "No, only plugs with 6 or 8 pins") }, true);
             Pick(top, "powerAge", "How old is the power supply?", MyParts.Ages.Select(a => Tuple.Create(a, MyParts.AgeName(a))), true);
-            Pick(top, "cooler", "Processor cooler", MyParts.Coolers.Select(a => Tuple.Create(a, MyParts.CoolerName(a))), true);
+            Text_(top, "coolerName", "Processor cooler", "Brand and model, for example: {0}", true, "Peerless Assassin 120 SE  ·  NH-U12S");
+            Pick(top, "cooler", "Kind of cooler", MyParts.Coolers.Select(a => Tuple.Create(a, MyParts.CoolerName(a))), true);
             Pick(top, "m2", "Free M.2 slot for an SSD", new[] { Tuple.Create("1", "Yes, at least one"), Tuple.Create("0", "No") }, false);
+            Text_(top, "case", "Case", "Brand and model, for example: {0}", true, "Corsair 4000D  ·  NZXT H5 Flow");
             Text_(top, "cardRoom", "Room for a graphics card (mm)", "From the back of the case to the first thing in the way.", true);
             Text_(top, "coolerRoom", "Room for a cooler (mm)", "From the board to the side panel.", true);
 
@@ -245,9 +273,16 @@ namespace PCTuner
             if (seen) row.Controls.Add(Line(L.F("Windows says: {0}", was.Length > 0 ? was : L.T("nothing")), Theme.Base, Theme.Muted, 0, 3, w), 1, at++);
             if (hint != null) row.Controls.Add(Line(hint, Theme.Base, Theme.Muted, 0, 3, w), 1, at++);
             if (seen && old.Stale(raw, k)) row.Controls.Add(Line(L.F("You filled in “{0}” before. Windows says something else now, so that isn't used any more.", Shows(k, old[k])), Theme.Base, Theme.Info, 0, 3, w), 1, at++);
-            var n = Line("", Theme.Base, Theme.Good, 0, 3, w); n.Visible = false; notes[k] = n; row.Controls.Add(n, 1, at);
-            to.Controls.Add(row); boxes[k] = c; if (box) inside.Add(row);
+            var n = Line("", Theme.Base, Theme.Good, 0, 3, w); n.Visible = false; notes[k] = n; row.Controls.Add(n, 1, at++);
+            if (Lookable.Contains(k)) { var find = UpgradePane.Small(L.T("Look it up online"), l.Text, () => Do("search:" + Words(k)), w); find.Margin = new Padding(0, Ui.S(5), 0, 0); find.Visible = false; looks[k] = find; row.Controls.Add(find, 1, at); }
+            to.Controls.Add(row); boxes[k] = c; rows[k] = row; if (box) inside.Add(row);
         }
+
+        static readonly string[] Lookable = { "power", "coolerName", "case" };
+        readonly Dictionary<string, Button> looks = new Dictionary<string, Button>(); readonly Dictionary<string, Control> rows = new Dictionary<string, Control>();
+        string Words(string k) { return Value(k).Trim() + (k == "power" ? " power supply specifications" : k == "case" ? " PC case specifications" : " CPU cooler specifications"); }
+        internal bool Shown_(string k) { Control c; Button b; return k.StartsWith("find:") ? looks.TryGetValue(k.Substring(5), out b) && Showing(b) : rows.TryGetValue(k, out c) && Showing(c); }
+        static bool Showing(Control c) { return (bool)typeof(Control).GetMethod("GetState", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(c, new object[] { 2 }); }
 
         static string Shows(string k, string v) { return k == "kind" ? L.T(MyParts.KindName(v)) : k == "wifi" ? "Wi-Fi " + v : v; }
         string Now(string k) { return old.Stale(raw, k) ? "" : old[k]; }
@@ -280,6 +315,13 @@ namespace PCTuner
             // A laptop, an all-in-one and a mini PC have none of the parts that only a case of its own has.
             var m = Typed(); foreach (var q in MyParts.Seen) if (m[q].Length > 0) m.Mark(raw, q);
             var a = new Adviser(MyParts.With(raw, m, p), p, null); foreach (var c in inside) c.Visible = !a.Fixed;
+            // What the list already knows isn't asked again.
+            if (!a.Fixed)
+            {
+                m.Look(p); bool power = m["power"].Trim().Length > 0; var bare = power ? Psu.Of(m["power"], p) : null;
+                rows["powerBadge"].Visible = power && bare.Eff == null; rows["powerPlug"].Visible = power && bare.Plug == null; rows["cooler"].Visible = m.Cooler == null;
+                looks["power"].Visible = power && bare.Model == null && !bare.Bare; looks["coolerName"].Visible = m["coolerName"].Trim().Length > 0 && m.Cooler == null; looks["case"].Visible = m["case"].Trim().Length > 0 && m.Case == null;
+            }
             // The two that have to go together.
             var b = p.BoardIn(m["board"]); bool clash = b != null && a.Cpu.Socket != null && a.Cpu.Socket != b.Socket;
             Tell(says, Sev.Warn, clash ? L.F("The {0} doesn't go into a {1} board, so one of the two can't be right. The processor counts.", Adviser.Short(a.Cpu.Name), b.Name) : "");

@@ -52,6 +52,10 @@ namespace PCTuner
             together = a.Together(on); return lines;
         }
 
+        // How much faster the PC gets with all the ticked parts.
+        internal static List<Gain> Speeds(List<Line> lines, Adviser a) { return a.Gains(lines.Where(x => x.Item.On && x.Part != null && (x.Fit.FitSev != Sev.Bad || x.Part.Key == "power" || x.Part.Key == "cooler")).Select(x => x.Part)); }
+        internal static string SpeedText(List<Line> lines, Adviser a) { string s = Pace.Line(Speeds(lines, a)); return s.Length == 0 ? "" : L.F("With everything on the list, this PC gets about this much faster: {0}.", s); }
+
         // What the ticked parts cost together, new. Null: no price known for any of them.
         internal static string Total(List<Line> lines, PartList p)
         {
@@ -65,7 +69,7 @@ namespace PCTuner
         static string H(string s) { return WebUtility.HtmlEncode(s ?? ""); }
         static string Tag(Sev s) { return s == Sev.Bad ? "bad" : s == Sev.Warn ? "warn" : s == Sev.Info ? "info" : "good"; }
 
-        internal static string Html(List<Line> lines, List<Finding> together, string pc, string total = null)
+        internal static string Html(List<Line> lines, List<Finding> together, string pc, string total = null, string speed = null)
         {
             var on = lines.Where(x => x.Item.On).ToList(); Sev worst; string say = Adviser.Verdict(on.Select(x => x.Fit.FitSev).Concat(together.Select(x => x.Sev)), on.Count, out worst);
             var sb = new StringBuilder(HtmlReport.Head(L.T("My shopping list")).Replace("</style>", ".box{display:inline-block;width:14px;height:14px;border:2px solid #5c6270;border-radius:3px}button{font:600 14px 'Segoe UI',sans-serif;padding:8px 18px;border:0;border-radius:8px;background:#0b5bb5;color:#fff;cursor:pointer;margin-top:14px}ul{margin:4px 0 0;padding-left:18px}@media print{button{display:none}}</style>"));
@@ -73,7 +77,7 @@ namespace PCTuner
             sb.Append("<p><span class=\"tag " + Tag(worst) + "\">" + H(say) + "</span></p><table><tr><th></th><th>" + H(L.T("Part")) + "</th><th>" + H(L.T("Does it fit?")) + "</th><th>" + H(L.T("Before you buy")) + "</th></tr>");
             foreach (var x in on)
                 sb.Append("<tr><td><span class=\"box\"></span></td><td><b>" + H(x.Fit.Title) + "</b>" + (x.Part != null && Differs(x) ? "<br><span class=\"sub\">" + H(x.Item.Text) + "</span>" : "") + (x.Fit.Price != null ? "<br><span class=\"sub\">" + H(x.Fit.Price) + "</span>" : "") + "</td><td><span class=\"tag " + Tag(x.Fit.FitSev) + "\">" + H(x.Fit.Fit) + "</span><br>" + H(x.Fit.Why) + "</td><td>" + (x.Fit.Check.Count == 0 ? "" : "<ul>" + string.Concat(x.Fit.Check.Select(c => "<li>" + H(c) + "</li>")) + "</ul>") + "</td></tr>");
-            sb.Append("</table>"); if (total != null) sb.Append("<p><b>" + H(total) + "</b></p>");
+            sb.Append("</table>"); if (!string.IsNullOrEmpty(speed)) sb.Append("<p><b>" + H(speed) + "</b></p>"); if (total != null) sb.Append("<p><b>" + H(total) + "</b></p>");
             if (together.Count > 0) { sb.Append("<h2>" + H(L.T("Do they go together?")) + "</h2><table>"); foreach (var t in together) sb.Append("<tr><td><span class=\"tag " + Tag(t.Sev) + "\">" + H(t.Title) + "</span></td><td>" + H(t.Detail) + "</td></tr>"); sb.Append("</table>"); }
             return sb.Append("<p class=\"sub\">" + H(L.T(Adviser.Small_)) + "</p></main></body></html>").ToString();
         }
@@ -81,10 +85,10 @@ namespace PCTuner
         // The user's own words are shown too when they say more than the name does.
         internal static bool Differs(Line x) { return x.Part != null && !Same(x.Item.Text, x.Part.Text) && !Same(x.Item.Text, x.Fit.Title) && !x.Fit.Title.EndsWith(x.Item.Text, StringComparison.OrdinalIgnoreCase); }
 
-        internal static string AsText(List<Line> lines, List<Finding> together, string total = null)
+        internal static string AsText(List<Line> lines, List<Finding> together, string total = null, string speed = null)
         {
             var sb = new StringBuilder(); sb.AppendLine(L.T("My shopping list")); foreach (var x in lines.Where(x => x.Item.On)) sb.AppendLine("- " + (Differs(x) ? x.Item.Text : x.Fit.Title) + ": " + x.Fit.Fit + (x.Fit.Price == null ? "" : ". " + x.Fit.Price));
-            if (total != null) sb.AppendLine(total);
+            if (!string.IsNullOrEmpty(speed)) sb.AppendLine(speed); if (total != null) sb.AppendLine(total);
             if (together.Count > 0) { sb.AppendLine(); foreach (var t in together) sb.AppendLine(t.Title + (t.Title.EndsWith("?") ? " " : ". ") + t.Detail); }
             return sb.ToString();
         }
@@ -98,13 +102,15 @@ namespace PCTuner
         protected virtual void Do(string what) { if (what.StartsWith("search:")) UpgradeTab.Browser(Lookup.Url(what.Substring(7))); }
         protected static Panel Mark(Sev s) { var c = Theme.For(s); var q = new Panel { Size = new Size(Ui.S(22), Ui.S(20)), BackColor = Theme.Panel, Margin = new Padding(0, Ui.S(3), 0, 0) }; q.Controls.Add(new Label { Text = Theme.Glyph(c), Font = Theme.IconSmall, ForeColor = c, AutoSize = true, UseMnemonic = false, BackColor = Theme.Panel, AccessibleRole = AccessibleRole.Graphic }); return q; }
         protected static Label Line(string s, Font f, Color c, int left, int top, int w) { return new Label { UseMnemonic = false, Text = s, Font = f, ForeColor = c, AutoSize = true, MaximumSize = new Size(w, 0), BackColor = Theme.Panel, Margin = new Padding(Ui.S(left), Ui.S(top), 0, 0) }; }
+        // The bars for what gets faster, with a line above them. Gone when there's nothing to say.
+        protected static void Bars(FlowLayoutPanel to, string title, List<Gain> l, int width) { to.SuspendLayout(); Empty(to); bool any = l.Any(x => x.Pct != 0); if (any) { to.Controls.Add(Line(L.T(title), Theme.Base, Theme.Muted, 0, 0, width)); foreach (var b in SpeedBar.For(l, width, Theme.Panel)) { Ui.TipOn(b, L.T(UpgradePane.Speed_)); to.Controls.Add(b); } } to.Visible = any; to.ResumeLayout(true); }
         protected static void Empty(Control c) { var old = c.Controls.Cast<Control>().ToList(); c.Controls.Clear(); foreach (var x in old) x.Dispose(); }
     }
 
     // "Check a part I found": what somebody typed or pasted from an ad, whether it fits this PC and what it would change.
     class PartCheckDialog : PartsDialog
     {
-        readonly TextBox box; readonly FlowLayoutPanel head; readonly Label says, deal; readonly List<Control> cards = new List<Control>(); readonly Button list; internal List<Offer> Answers = new List<Offer>();
+        readonly TextBox box; readonly FlowLayoutPanel head, fast; readonly Label says, deal; readonly List<Control> cards = new List<Control>(); readonly Button list; internal List<Offer> Answers = new List<Offer>();
 
         public static void Open(IWin32Window owner, Adviser a, PartList p) { using (var d = new PartCheckDialog(a, p)) d.ShowDialog(owner); }
 
@@ -115,6 +121,7 @@ namespace PCTuner
             head.Controls.Add(box);
             var ex = Line(L.F("For example: {0}", "RTX 3070 8GB  ·  Ryzen 7 5800X3D  ·  2x16GB DDR4 3200  ·  Samsung 990 PRO 2TB  ·  B550 + 750W PSU"), Theme.Base, Theme.Muted, 0, 6, Inside); head.Controls.Add(ex);
             var go = Ui.Btn("Check it", (s, e) => Check(), true); var clear = Ui.Btn("Clear", (s, e) => { box.Text = ""; Check(); box.Focus(); }); Row(head, go, clear); AcceptButton = go; says = Says(head); deal = Says(head);
+            fast = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Theme.Panel, Margin = new Padding(0, Ui.S(8), 0, 0), Visible = false }; head.Controls.Add(fast);
             list = Ui.Btn("My shopping list", (s, e) => { ShopDialog.Open(this, a, p); Again(); }); foot.Controls.Add(list); list.Text = Shop.Title;
             Shown += (s, e) => box.Focus(); Ready();
         }
@@ -138,6 +145,7 @@ namespace PCTuner
                     var c = UpgradePane.Card(o, Ui.S(720 - 32), Do, Theme.Panel); c.Margin = new Padding(0, 0, 0, Ui.S(10)); table.Controls.Add(c); cards.Add(c);
                 }
             }
+            Bars(fast, "How much faster this PC gets with all of it", found.Count > 1 ? a.Gains(found.Where((x, i) => Answers[i].FitSev != Sev.Bad)) : new List<Gain>(), Ui.S(500));
             Sev fair; string money = a.Deal(found, text, out fair); Tell(deal, fair, money ?? "");
             table.ResumeLayout(true);
         }
@@ -149,16 +157,16 @@ namespace PCTuner
     // "My shopping list": the parts, whether each fits, and whether they go together.
     class ShopDialog : PartsDialog
     {
-        readonly FlowLayoutPanel parts, both; readonly Label says, total; readonly Button print, copy; readonly string pc;
+        readonly FlowLayoutPanel parts, both, fast; readonly Label says, total; readonly Button print, copy; readonly string pc;
         internal List<Shop.Line> Lines = new List<Shop.Line>(); internal List<Finding> Together = new List<Finding>();
 
         public static void Open(IWin32Window owner, Adviser a, PartList p) { using (var d = new ShopDialog(a, p)) d.ShowDialog(owner); }
 
         internal ShopDialog(Adviser a, PartList p) : base("My shopping list", 780, a, p)
         {
-            pc = a.Named; var head = Part("Does it all go together?", "Tick what you want to buy. The ticked parts are checked together: the board with the processor and the memory, and the power supply with everything. The list stays on this PC."); says = Says(head); total = Says(head);
+            pc = a.Named; var head = Part("Does it all go together?", "Tick what you want to buy. The ticked parts are checked together: the board with the processor and the memory, and the power supply with everything. The list stays on this PC."); says = Says(head); total = Says(head); fast = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Theme.Panel, Margin = new Padding(0, Ui.S(8), 0, 0), Visible = false }; head.Controls.Add(fast);
             both = Part(null, null); parts = Part(null, null);
-            print = Ui.Btn("Print or save", (s, e) => Print(), true); copy = Ui.Btn("Copy as text", (s, e) => { Lookup.Copy(Shop.AsText(Lines, Together, Shop.Total(Lines, p))); Tell(says, Sev.Good, L.T("Copied. Paste it into a message or a note.")); });
+            print = Ui.Btn("Print or save", (s, e) => Print(), true); copy = Ui.Btn("Copy as text", (s, e) => { Lookup.Copy(Shop.AsText(Lines, Together, Shop.Total(Lines, p), Shop.SpeedText(Lines, a))); Tell(says, Sev.Good, L.T("Copied. Paste it into a message or a note.")); });
             foot.Controls.Add(print); foot.Controls.Add(copy); foot.Controls.Add(Ui.Btn("Add a part…", (s, e) => { PartCheckDialog.Open(this, a, p); Build(); }));
             Build(); Ready();
         }
@@ -176,6 +184,7 @@ namespace PCTuner
                 if (Shop.Differs(x)) row.Controls.Add(Line("“" + x.Item.Text + "”", Theme.Base, Theme.Muted, 24, 1, w));
                 if (x.Fit.Price != null) row.Controls.Add(Line(x.Fit.Price, Theme.Base, Theme.Muted, 24, 1, w));
                 var fit = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, BackColor = Theme.Panel, Margin = new Padding(Ui.S(24), Ui.S(2), 0, 0) }; fit.Controls.Add(Mark(x.Fit.FitSev)); fit.Controls.Add(Line(x.Fit.Fit, Theme.Bold, Theme.For(x.Fit.FitSev), 0, 2, w)); row.Controls.Add(fit);
+                string quick = Pace.Line(x.Fit.Speeds); if (quick.Length > 0) row.Controls.Add(Line(L.F("This PC gets about this much faster: {0}.", quick), Theme.Base, Theme.Good, 24, 1, w));
                 if (!string.IsNullOrEmpty(x.Fit.Why)) row.Controls.Add(Line(x.Fit.Why, Theme.Base, Theme.Text, 24, 1, w));
                 foreach (var c in x.Fit.Check.Take(6)) row.Controls.Add(Line("•  " + c, Theme.Base, Theme.Text, 24, 1, w));
                 var b = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Theme.Panel, Margin = new Padding(Ui.S(24), Ui.S(6), 0, 0) };
@@ -189,13 +198,13 @@ namespace PCTuner
                 both.Controls.Add(Line(g.Detail, Theme.Base, Theme.Text, 22, 1, w));
             }
             var on = Lines.Where(x => x.Item.On).ToList(); Sev worst; string say = Adviser.Verdict(on.Select(x => x.Fit.FitSev).Concat(Together.Select(x => x.Sev)), on.Count, out worst);
-            Tell(says, worst, on.Count == 0 ? "" : say); Tell(total, Sev.Info, Shop.Total(Lines, p) ?? ""); print.Enabled = copy.Enabled = on.Count > 0;
+            Bars(fast, "How much faster this PC gets with all of it", Shop.Speeds(Lines, a), Ui.S(500)); Tell(says, worst, on.Count == 0 ? "" : say); Tell(total, Sev.Info, Shop.Total(Lines, p) ?? ""); print.Enabled = copy.Enabled = on.Count > 0;
             both.ResumeLayout(true); parts.ResumeLayout(true); table.ResumeLayout(true);
         }
 
         internal string Print()
         {
-            string path = HtmlReport.Keep(Shop.Html(Lines, Together, pc, Shop.Total(Lines, p)), L.T("Shopping list") + " " + DateTime.Now.ToString("yyyy-MM-dd HHmm") + ".html");
+            string path = HtmlReport.Keep(Shop.Html(Lines, Together, pc, Shop.Total(Lines, p), Shop.SpeedText(Lines, a)), L.T("Shopping list") + " " + DateTime.Now.ToString("yyyy-MM-dd HHmm") + ".html");
             Tell(says, Sev.Good, L.F("Saved, and open in your browser: {0}", path)); if (Power.Armed) Util.Open(path); return path;
         }
     }

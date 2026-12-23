@@ -33,7 +33,7 @@ namespace PCTuner
         static Offer Say(Found x, Sev sev, string fit, string why) { return new Offer { Title = x.Name, Query = x.Text, Buy = new[] { x.Text }, Fit = L.T(fit), FitSev = sev, Why = why, Gain = "" }; }
         static Offer No(Found x, string why) { return Say(x, Sev.Bad, "Doesn't fit this PC", why); }
 
-        internal Offer For(Found x, Plan n, string words = null) { var o = ForPart(x, n); if (o.FitSev != Sev.Bad) { var c = p.Price(x, words ?? x.Text); if (c != null) o.Price = Cost.Big(c.Range) + " (" + L.F("new, {0}", p.PriceDay) + ")"; } return o; }
+        internal Offer For(Found x, Plan n, string words = null) { var o = ForPart(x, n); o.Speeds = Shown(o, new[] { x }); if (o.FitSev != Sev.Bad) { var c = p.Price(x, words ?? x.Text); if (c != null) o.Price = Cost.Big(c.Range) + " (" + L.F("new, {0}", p.PriceDay) + ")"; } return o; }
 
         Offer ForPart(Found x, Plan n)
         {
@@ -84,7 +84,7 @@ namespace PCTuner
         }
 
         // Does this processor go into this board? "" yes, "*" after a BIOS update, "?" not known, null no.
-        static string Goes(Chip c, BoardKind b) { return c.Gen != null && b.Fits.Contains(c.Gen) ? "" : c.Gen != null && b.Fits.Contains(c.Gen + "*") ? "*" : null; }
+        internal static string Goes(Chip c, BoardKind b) { return c.Gen != null && b.Fits.Contains(c.Gen) ? "" : c.Gen != null && b.Fits.Contains(c.Gen + "*") ? "*" : null; }
 
         Offer ForChip(Found x, Plan n)
         {
@@ -149,6 +149,14 @@ namespace PCTuner
             return o;
         }
 
+        // How much memory the PC has with this kit in it: beside what's there when there's room and they go together, otherwise in its place.
+        internal int GbWith(Found x, bool fresh, out bool beside)
+        {
+            int have = (int)Math.Round((f.Ram.Sum(r => r.Bytes) > 0 ? f.Ram.Sum(r => r.Bytes) : f.RamVisible) / GiB), count = f.Ram.Count, free = Math.Max(f.Slots, count) - count, k = Math.Max(1, x.Sticks), pack = k * x.Gb;
+            bool keep = !fresh && count > 0 && free >= k, same = keep && f.Ram.All(r => Math.Abs(r.Bytes / GiB - x.Gb) < 0.6); beside = keep && (k == 1 || same || pack <= have) && !(x.Ddr == "DDR5" && count + k > 2 && pack > have);
+            return beside ? have + pack : pack;
+        }
+
         Offer ForMemory(Found x, Plan n)
         {
             if (x.Soldered) return No(x, L.T("LPDDR memory is soldered to a board and isn't sold as a stick, so the ad is for a whole PC or it's wrong."));
@@ -166,7 +174,7 @@ namespace PCTuner
             if (x.Gb == 0) { var q = Say(x, Sev.Info, "How much is it?", L.F("The kind is right ({0}), but the ad doesn't say how many GB it is.", x.Ddr)); return q; }
             if (x.Gb > most) return No(x, L.F("One stick has {0} GB, and this board takes up to {1} GB in each slot.", x.Gb, most));
             if (slots > 0 && k > slots) return No(x, L.F("It's {0} sticks, and this PC has {1} slots.", k, slots));
-            int pack = k * x.Gb; bool keep = !fresh && count > 0 && free >= k, same = keep && f.Ram.All(r => Math.Abs(r.Bytes / GiB - x.Gb) < 0.6), beside = keep && (k == 1 || same || pack <= have) && !(x.Ddr == "DDR5" && count + k > 2 && pack > have); int all = beside ? have + pack : pack;
+            bool beside; int all = GbWith(x, fresh, out beside);
             var o = Say(x, Fixed ? Sev.Info : Sev.Good, Fixed ? "Look up your model first" : fresh ? "Fits the new board" : "Fits", beside ? L.F("It goes into the free slots beside what's there now: {0} GB in all.", all) : fresh || count == 0 ? L.F("It gives {0} GB.", all) : L.F("It goes in place of what's there now: {0} GB instead of {1}.", all, have));
             if (all <= have) { o.Gain = all == have ? L.T("As much as you have now, so you wouldn't notice it.") : L.T("Less than you have now."); if (o.FitSev == Sev.Good) { o.Fit = L.T("Fits, but it isn't more"); o.FitSev = Sev.Info; } }
             else
@@ -241,6 +249,12 @@ namespace PCTuner
             else if (x.Watts >= need) o = Say(x, Sev.Good, "Strong enough", card != null ? L.F("With the {0} it should be about {1} watts or more, so this is enough.", card, need) : L.F("This PC needs about {0} watts, so this is enough.", need));
             else o = Say(x, Sev.Bad, "Too weak", card != null ? L.F("With the {0} it should be about {1} watts or more. This one has {2}.", card, need, x.Watts) : L.F("This PC needs about {0} watts. This one has {1}.", need, x.Watts));
             o.Gain = L.T("A new one doesn't make the PC faster. Change it when a new graphics card needs more, when it's more than about ten years old, or when the PC turns off by itself under load.");
+            if (x.Psu != null && x.Psu.Model != null)
+            {
+                string facts = x.Psu.Facts; if (facts.Length > 0) o.Why += " " + L.F("What it is: {0}.", facts);
+                if (x.Psu.Warn != null) { o.Why = x.Psu.Warn + " " + o.Why; if (o.FitSev != Sev.Bad) { o.Fit = L.T("Look up its serial number"); o.FitSev = Sev.Warn; } } else if (x.Psu.Level.Length > 0) o.Why += " " + x.Psu.Level;
+                if (n.Card != null && n.Card.Pin16 && x.Psu.Plug == true) o.Why += " " + L.F("It has the cable the {0} needs.", n.Card.Name);
+            }
             if (Own > 0 && x.Watts <= Own) { o.Why += " " + L.F("But it isn't stronger than the one you have ({0} watts).", Own); if (o.FitSev == Sev.Good && !f.Mine.OldPower) { o.Fit = L.T("Fits, but it isn't stronger"); o.FitSev = Sev.Info; } }
             var top = p.Cards.Where(c => c.Use != null && !c.Slot && c.Psu <= x.Watts).OrderByDescending(c => c.I).FirstOrDefault(); if (top != null && (n.Card == null || top.I > n.CardI * 1.1)) o.Gain += " " + L.F("It's enough for a card up to the {0}.", top.Name);
             if (Brand != null || Small) { if (o.FitSev == Sev.Good) { o.Fit = L.T("Look up your model first"); o.FitSev = Sev.Info; } o.Check.Add(L.T("Many Dell, HP and Lenovo PCs have a power supply in a size and with plugs of their own. A normal one doesn't fit those.")); }

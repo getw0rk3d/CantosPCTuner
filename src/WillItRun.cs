@@ -70,16 +70,18 @@ namespace PCTuner
         // This PC for a game, or with these parts in it.
         internal GamePower PowerFor(List<Found> with)
         {
-            var n = With(with ?? new List<Found>()); double now = f.Ram.Sum(r => r.Bytes) / GiB; if (now <= 0) now = f.RamVisible / GiB;
-            var w = new GamePower { Chip = n.Cpu.Core > 0 ? n.Cpu.Game : 0, Cores = n.Cpu.Core > 0 ? n.Cpu.Cores : 0, ChipName = Short(n.Cpu.Name ?? ""), CardI = n.CardI, Ram = now };
+            var n = With(with ?? new List<Found>());
+            var w = new GamePower { Chip = n.Cpu.Core > 0 ? n.Cpu.Game : 0, Cores = n.Cpu.Core > 0 ? n.Cpu.Cores : 0, ChipName = Short(n.Cpu.Name ?? ""), CardI = n.CardI, Ram = RamWith(n) };
             if (n.NewCard != null) { w.CardName = n.Card.Name; w.CardGb = n.Card.Gb; } else { w.CardName = CardName; w.CardGb = ownCard && Card != null ? Vram() : 0; w.CardKnown = CardName != null && !unknownCard; }
             string c = w.CardName ?? ""; w.Arc = Regex.IsMatch(c, @"\bArc\b"); w.Rays = w.Arc || Regex.IsMatch(c, @"RTX|RX [679]\d{3}|Radeon 8\d0M|Radeon 7\d0M");
-            if (n.NewMemory != null && n.NewMemory.Gb > 0)
-            {
-                int more = n.NewMemory.Gb * Math.Max(1, n.NewMemory.Sticks), used = f.Ram.Count(r => r.Bytes > 0);
-                bool beside = n.NewBoard == null && n.NewMemory.Ddr == Ddr && f.Slots - used >= Math.Max(1, n.NewMemory.Sticks); w.Ram = beside ? now + more : more;
-            }
             var s = f.Screens.OrderByDescending(x => (long)x.W * x.H).FirstOrDefault(); if (s != null && s.W > 0 && s.H > 0) w.Screen = Math.Max(0.5, s.W * (double)s.H / (1920 * 1080)); return w;
+        }
+
+        // How much memory there is then, in GB.
+        double RamWith(Plan n)
+        {
+            if (n.NewMemory != null && n.NewMemory.Gb > 0) { bool beside; return GbWith(n.NewMemory, n.NewBoard != null || n.NewMemory.Ddr != Ddr, out beside); }
+            double now = f.Ram.Sum(r => r.Bytes) / GiB; return now > 0 ? now : f.RamVisible / GiB;
         }
 
         int Vram() { long v = f.Gpus.Where(g => p.CardIn(g.Name, g.Vram) == Card).Select(g => g.Vram).DefaultIfEmpty(0).Max(); return v > 0 ? (int)Math.Round(v / GiB) : Card.Gb; }

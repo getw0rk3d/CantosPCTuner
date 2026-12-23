@@ -41,12 +41,12 @@ $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 
 if (-not $Notes) {
     $Notes = @"
 **What's new in $ver**
-- New "Fill in my parts" on the This PC page: type what Windows can't see, like your power supply, or correct what it gets wrong. Everything is checked again with it, so a graphics card that needs a stronger power supply says so
-- Prices: "What can I upgrade?" and the shopping list show about what each part costs in US shops, and what the whole list costs together
-- "Check a part I found" says whether the price in an ad is fair: next to a new one, and next to what others ask for a used graphics card
-- New "Will my games run?": compares what each game's maker asks for with your PC, and with a part you might buy. About 150 games are in the list, and it can ask Steam about others
-- New alert, off until you turn it on: tells you when a new part fits your PC and is worth it, or when a part on your shopping list got cheaper
-- "Check a part I found" knows many more old graphics cards
+- The Overview is yours: put a star on the tools you use most and they stand there, one click away. "All tools" shows everything in one list, and Repair now has tabs
+- It knows your parts by brand and model: type "Corsair RM850x" and it says which badge, cables and warranty that power supply has and whether it's a good one. It knows many coolers and cases too, and whether a new part has room
+- How much faster, in percent: every part under "What can I upgrade?" shows what it does for the whole PC, in games, heavy work and everyday use
+- New "Try parts together": pick several parts, see how much faster the PC gets with all of them, and add what's still missing
+- New "Compare parts": two or three graphics cards or processors side by side
+- New "Plan a new PC": say what it may cost and get a list of parts that fit each other
 - Everything new is in Spanish too
 
 **Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit. If you have 1.1.0 or newer, the Update button at the bottom left installs this one.

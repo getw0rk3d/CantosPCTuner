@@ -91,6 +91,7 @@ namespace PCTuner
                 if (cool != null) { p.Cooler = Say(cool, "n"); p.CoolerMm = Num(cool, "mm", 0, 400); p.CoolerUsd = Usd(Of(cool, "usd")); }
                 foreach (var o in Rows(d, "kits")) { var k = new Kit { Ddr = Say(o, "ddr"), Form = Say(o, "form"), Gb = Num(o, "gb", 0, 4096), Usd = Usd(Of(o, "usd")) }; if (k.Ddr != null && k.Form != null && k.Gb > 0 && k.Usd != null) p.Kits.Add(k); }
                 foreach (var o in Rows(d, "screens")) { var s = new ScreenCost { H = Num(o, "h", 0, 9000), Hz = Num(o, "hz", 0, 2000), Usd = Usd(Of(o, "usd")) }; if (s.H > 0 && s.Hz > 0 && s.Usd != null) p.ScreenCosts.Add(s); }
+                p.ReadModels(d); p.ReadNew(d);
                 return p.Boards.Count == 0 || p.Cpus.Count == 0 || p.Cards.Count(c => c.Use != null) == 0 || p.Memory.Count == 0 || p.Ssds.Count == 0 ? null : p;
             }
             catch (Exception ex) { Util.Log("Parts list: can't be read: " + ex.Message); return null; }
@@ -205,7 +206,7 @@ namespace PCTuner
         {
             string s = " " + Regex.Replace(ThisPc.Clean(name), @"\s+", " ") + " ";
             var c = new Chip { Name = ThisPc.Clean(name), P = Math.Max(1, cores), T = Math.Max(cores, threads) };
-            var known = Cpus.Where(x => s.IndexOf(" " + x.Name + " ", StringComparison.OrdinalIgnoreCase) >= 0).OrderByDescending(x => x.Name.Length).FirstOrDefault();
+            var known = Everyone.Where(x => s.IndexOf(" " + x.Name + " ", StringComparison.OrdinalIgnoreCase) >= 0).OrderByDescending(x => x.Name.Length).FirstOrDefault();
             if (known != null) { c.Socket = known.Socket; c.Gen = known.Gen; c.P = known.P; c.E = known.E; c.T = known.T; c.W = known.W; c.Core = known.Core; c.X3d = known.X3d; c.Win11 = known.Socket == "LGA1155" || known.Socket == "LGA1150" || known.Socket == "LGA1151" ? false : true; return c; }
 
             Match m;

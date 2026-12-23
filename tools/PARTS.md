@@ -5,7 +5,7 @@
 ## Change it
 
 1. Edit `assets/parts.json` and set `date` to today (`2026-12-22`). A list older than the one built into the program isn't used.
-2. Run the self-test (see [TESTING.md](../TESTING.md)). Checks 113 to 125 and 135 to 137 read the whole file, look for a line that was left out or a part that fits nothing, go through the advice for a thousand made-up PCs, and make sure that **Check a part I found** reads every name in it.
+2. Run the self-test (see [TESTING.md](../TESTING.md)). Checks 113 to 125, 135 to 137 and 148 to 158 read the whole file, look for a line that was left out or a part that fits nothing, go through the advice for a thousand made-up PCs, and make sure that **Check a part I found** reads every name in it.
 3. Push it to `main`.
 
 A mistake can't break the program: a line it doesn't understand is left out, and a file that isn't a whole list is refused, so people keep the last good one.
@@ -30,6 +30,16 @@ Texts are at most 60 characters, on one line, without web addresses. Dates are `
 | `usd` | What it costs new in US shops, in whole dollars: `[from]` or `[from, to]`. In `ssds`, `hdds` and `psus` one for each size, like `{ "1000": [120, 150] }`. Leave it out when you don't know. |
 | `used` | In `gpus`: what a used one goes for, `[from, to]`. |
 | `kits`, `screens` | Prices of memory (`ddr`, `form`, `gb` in all) and of screens (`h` lines, `hz`). |
+| `supplies` | Power supplies people have, so **Fill in my parts** knows them: `n` (`{0}` is the number of watts), `by` brand, `find`, `w` the sizes it was sold in, `eff` the 80 PLUS badge (`none` without one), `atx`, `plug` it has the cable for new graphics cards (12V-2x6), `mod` cables that come off (`full`, `semi`, `no`), `years` of warranty, `sfx` small size, `newer` a later edition of the same name can do more, `warn` a recall, in English and Spanish. |
+| `makers` | More brands of power supplies, only so the name is understood. |
+| `coolers` | Processor coolers: `n`, `find`, `kind` (`box`, `tower` or `water`), height in `mm`. One with `usd` is also offered. |
+| `cases` | Cases: `n`, `find`, `card` the longest graphics card and `cooler` the tallest cooler in mm. One with `usd` is also used in **Plan a new PC**. |
+| `chips`, `mains` | More processors and motherboards that are sold, for **Try parts together**, **Compare parts** and **Plan a new PC**. `chips` is like `cpus`; `mains` has `n`, `chip` (a name from `boards`), `ddr` and `usd`. They're apart because older versions would offer them everywhere. |
+| `windows` | What a Windows license costs. |
+
+**`find`** says which words belong to a part. Patterns are joined with ` / `, and all words of one of them have to be there: `RM{0}x` finds "Corsair RM850x" and "rm 850x". The longest pattern that fits wins, so give a special edition a longer one than the normal one. A pattern that starts with `=` only counts where nothing but that kind of part is typed.
+
+A new kind of line goes into a table of its own, because older versions read this file too and leave out tables they don't know.
 
 **The speed numbers are rough ones of our own**, only good enough to say "about twice as fast". For `gpus`, an RTX 3060 is 100. For `cpus`, `core` is 100 for a Core i5-8500 or a Ryzen 5 3600. Compare a new part with one that's already in the list, using a few independent reviews, and round. Don't copy anyone's table.
 

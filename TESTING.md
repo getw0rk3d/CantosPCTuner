@@ -147,7 +147,22 @@ Everything here is read-only or works on throwaway data, so it's safe to run on 
   140. what makers write on Steam, read by the program, and a damaged list;
   141. its window, with stand-ins for this PC's games and for Steam: it asks only when told to, and says so when there's no answer;
   142. the heads-up for a better part: told once, not for a PC that's better already, and a price that falls;
-  143. it's off until turned on, once a day, and later again when there's no internet. No notification is shown and no task is made.
+  143. it's off until turned on, once a day, and later again when there's no internet. No notification is shown and no task is made;
+  144. All tools: every tool has a name, a picture and an id of its own that never changes;
+  145. the stars: on, off, moved, a full row, Simple mode, and a tool of a later version that isn't known here;
+  146. the All tools window and the row on the Overview, also in a low window;
+  147. every tool on the Repair page has its card in one of the tabs;
+  148. parts by name: every power supply in the list is known by its name, with its watts;
+  149. two power supplies with the same watts aren't the same one, and a number alone asks for the brand and the model;
+  150. coolers, cases and the part numbers of memory;
+  151. Fill in my parts asks only for what the list doesn't know;
+  152. how much faster: a better part never makes a PC slower, and the slowest part decides;
+  153. every offer for the made-up PCs has a number that makes sense, and one that doesn't fit has none;
+  154. Try parts together: several at once, and what's still missing is added;
+  155. with what's added, every new processor works in the made-up PCs;
+  156. Compare parts, for every made-up PC;
+  157. Plan a new PC: every plan fits together, stays within the money, and more money never gives a slower PC;
+  158. its window, what it prints, and what it says when the money isn't enough.
 
   The registry parts use `HKCU\Software\CantosPCTuner-SelfTest`, which is deleted afterwards. GitHub Actions runs the self-test on every build.
 - `CantosPCTuner.exe --report <file>` runs the full scan and writes it to a text file.

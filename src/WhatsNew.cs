@@ -10,13 +10,13 @@ namespace PCTuner
     class WhatsNewDialog : Form
     {
         // Rewritten for each version: { title, text }.
-        internal const string For = "2.9";
+        internal const string For = "3.0";
         internal static readonly string[][] Items =
         {
-            new[] { "Fill in your parts", "This PC → Fill in my parts: type what Windows can't see, like your power supply, or fix what it gets wrong. Everything is checked again with it, so a card that needs a stronger power supply says so." },
-            new[] { "See what it costs", "“What can I upgrade?” and the shopping list show what each part costs in US shops, and what it all costs together. Paste an ad, and it says whether the asking price is fair." },
-            new[] { "Will your games run?", "Compares what each game's maker asks for with this PC, and with the part you're thinking of. The list has about 150 games, and Steam knows the rest." },
-            new[] { "Hear about something better", "Settings → Alerts can tell you when a new part fits this PC and is worth it, or when one on your list got cheaper. It's off until you turn it on." }
+            new[] { "The Overview is yours", "Put a star on the tools you use most, and they stand on the Overview, one click away. “All tools” shows everything Cantos PC Tuner can do in one list, and Repair now has tabs." },
+            new[] { "It knows your power supply", "Type the brand and model under This PC → Fill in my parts, and it says what it is: its badge, its cables, how long the warranty is and whether that's a good one. It knows coolers and cases too, so it can tell whether a new part has room." },
+            new[] { "How much faster, in percent", "Every part under “What can I upgrade?” shows how much faster the whole PC gets with it. “Try parts together” does that for several at once, and adds what's still missing." },
+            new[] { "Compare, or plan a new PC", "Put two or three graphics cards or processors side by side. Or say what a new PC may cost, and get a list of parts that fit each other." }
         };
 
         // True when this version's notes haven't been shown on this PC yet (never on a first run: the welcome note covers that).

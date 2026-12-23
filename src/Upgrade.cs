@@ -18,6 +18,7 @@ namespace PCTuner
         public string[] Buy;    // for the shopping list: English names that the reader of ads (Found.cs) understands again
         public List<string> Check = new List<string>();
         public bool New, Pick, Value;   // Value: the most speed for the money
+        public List<Gain> Speeds;   // how much faster the PC gets with it
         public string Price; public int[] Sizes;   // Sizes: a drive that's offered in more than one size, in GB
     }
 
@@ -80,14 +81,16 @@ namespace PCTuner
             get
             {
                 long ram = f.Ram.Sum(r => r.Bytes);
-                return string.Join(", ", new[] { Brand != null ? Nice(Brand) : null, Short(f.Cpu ?? ""), Board != null ? Board.Name : null, CardName, ram > 0 ? ThisPc.Gb(ram) + (Ddr != null ? " " + Ddr : "") : null, Own > 0 ? Own + " W" : null }.Where(x => !string.IsNullOrEmpty(x)));
+                return string.Join(", ", new[] { Brand != null ? Nice(Brand) : null, Short(f.Cpu ?? ""), Board != null ? Board.Name : null, CardName, ram > 0 ? ThisPc.Gb(ram) + (Ddr != null ? " " + Ddr : "") : null, Own > 0 ? (Supply != null && Supply.Model != null ? Supply.Name : Own + " W") : null }.Where(x => !string.IsNullOrEmpty(x)));
             }
         }
 
         // What the user filled in: the watts of the power supply (0: not known), and whether there's a free M.2 slot (null: not known).
         internal int Own { get { return Fixed || f.Mine == null ? 0 : f.Mine.Watts; } }
+        internal Psu Supply { get { return Fixed || f.Mine == null ? null : f.Mine.Supply; } }   // the same by brand and model, when that's known
         bool? Slot2 { get { return Fixed || f.Mine == null ? null : f.Mine.M2; } }
         int CardRoom { get { return f.Mine == null ? 0 : f.Mine.CardRoom; } }
+        internal int Roomy { get { return CoolerRoom; } }
         int CoolerRoom { get { return f.Mine == null ? 0 : f.Mine.CoolerRoom; } }
 
         // Whether the cooler the list names goes into this case.
@@ -149,7 +152,7 @@ namespace PCTuner
                 bool blank = u.Key == "memory" && !stickKnown && !(Ddr ?? "").StartsWith("LP") || u.Key == "graphics" && (CardName == null || unknownCard) || u.Key == "processor" && Cpu.Core <= 0 || u.Key == "board" && Board == null && !Fixed && Brand == null;
                 if (blank && u.Do == null) { u.Do = "mine:" + u.Key; u.DoText = "Fill it in yourself"; }
             }
-            PutPrices(l);
+            PutPrices(l); PutSpeeds(l);
             var best = l.Where(u => u.Worth == Worth.Good).OrderByDescending(u => u.Score).FirstOrDefault();
             if (best != null) best.Worth = Worth.Best;
             return l.Select((u, i) => new { u, i }).OrderBy(x => x.u.Worth).ThenByDescending(x => x.u.Worth == Worth.Good ? x.u.Score : 0).ThenBy(x => x.i).Select(x => x.u).ToList();
@@ -282,7 +285,7 @@ namespace PCTuner
 
         // ---- Drives ----
 
-        static string Tb(int gb) { return gb >= 1000 ? (gb / 1000) + " TB" : gb + " GB"; }
+        internal static string Tb(int gb) { return gb >= 1000 ? (gb / 1000) + " TB" : gb + " GB"; }
 
         Upgrade Drives()
         {
@@ -351,8 +354,8 @@ namespace PCTuner
 
         static string Times(double r, string name)
         {
-            return r >= 5 ? L.F("Many times faster in games than the {0}.", name) : r >= 3.4 ? L.F("More than 3 times as fast in games as the {0}.", name) : r >= 2.6 ? L.F("About 3 times as fast in games as the {0}.", name)
-                 : r >= 1.8 ? L.F("About twice as fast in games as the {0}.", name) : L.F("About {0}% faster in games than the {1}.", (int)Math.Round((r - 1) * 10) * 10, name);
+            return r >= 5 ? L.F("The card alone is many times faster than the {0}.", name) : r >= 3.4 ? L.F("The card alone is more than 3 times as fast as the {0}.", name) : r >= 2.6 ? L.F("The card alone is about 3 times as fast as the {0}.", name)
+                 : r >= 1.8 ? L.F("The card alone is about twice as fast as the {0}.", name) : L.F("The card alone is about {0}% faster than the {1}.", (int)Math.Round((r - 1) * 10) * 10, name);
         }
 
         Upgrade Graphics()
@@ -416,8 +419,8 @@ namespace PCTuner
         internal static string Maker(Card c) { return c.Name.StartsWith("Arc") ? "Intel " : c.Name.StartsWith("RTX") || c.Name.StartsWith("G") ? "NVIDIA GeForce " : "AMD Radeon "; }
 
         // Makers ask for a lot, to be safe with a bad power supply, and one asks for more than the other for the same card. What the parts
-        // take at most, with 50 watts to spare, is enough for a good one. An old one has to have what the maker asks for.
-        internal int Enough(Card c, Chip cpu) { int asks = Watts(c, cpu); return f.Mine != null && f.Mine.OldPower ? asks : Math.Min(asks, Draw(c, cpu) + 50); }
+        // take at most, with 50 watts to spare, is enough for a good one. An old or a simple one has to have what the maker asks for.
+        internal int Enough(Card c, Chip cpu) { int asks = Watts(c, cpu); return f.Mine != null && f.Mine.OldPower || Supply != null && Supply.Simple ? asks : Math.Min(asks, Draw(c, cpu) + 50); }
 
         // One graphics card for this PC. cpu: the processor it will have. psu: watts of a new power supply bought with it (0: it keeps the present one).
         Offer CardOffer(Card c, Chip cpu, int psu)
@@ -431,12 +434,13 @@ namespace PCTuner
             if (Card != null && c.Gb > Card.Gb) o.Gain += " " + L.F("It has {0} GB of memory of its own; yours has {1}.", c.Gb, Card.Gb);
             if (c.Slot) o.Check.Add(L.T("It takes all its power from the board, so any power supply is enough."));
             else if (psu > 0) o.Check.Add(L.F(power ? "The new power supply ({0} watts) is enough for it." : "It needs about {1} watts, and the new power supply has {0}.", psu, need));
-            else if (own > 0) o.Check.Add(weak ? L.F("It needs about {0} watts, and your power supply has {1}. Count a new one in.", need, own) : own < need ? L.F("Its maker asks for about {0} watts. Yours has {1}, which is enough for this PC when it's a good one, not when it's old or cheap.", need, own) : L.F("Your power supply ({0} watts) is enough for it. Check that it has the plugs the card needs.", own));
+            else if (own > 0) o.Check.Add(weak ? L.F("It needs about {0} watts, and your power supply has {1}. Count a new one in.", need, own) : own < need && Supply != null && Supply.Years >= 7 ? L.F("Its maker asks for about {0} watts. Yours has {1}, and it's a good one ({2}), so that's enough for this PC.", need, own, Supply.Name) : own < need ? L.F("Its maker asks for about {0} watts. Yours has {1}, which is enough for this PC when it's a good one, not when it's old or cheap.", need, own) : L.F("Your power supply ({0} watts) is enough for it. Check that it has the plugs the card needs.", own));
             else o.Check.Add(power && c.Psu > have ? L.F("It takes about as much power as the {0}, so your power supply is enough.", CardName) : power ? L.F("It needs a power supply of about {0} watts. Yours should have that, because the {1} needs about {2}.", c.Psu, CardName, have) : L.F("It needs a power supply of about {0} watts or more. Read the label on yours first (see Power supply in the list).", c.Psu));
             if (Small && c.Slot) o.Check.Add(L.T("Get the low version (called low profile), with the short metal plate in the box: a normal one doesn't fit in this small case."));
             else if (CardRoom > 0) o.Check.Add(L.F("Your case has room for {0} mm. The maker's page gives the card's length: take one that's shorter.", CardRoom));
             else o.Check.Add(L.T("Measure the room in the case: from the back to the first thing in the way. The maker's page gives the card's length."));
-            if (c.Pin16) o.Check.Add(L.T("It uses a newer, small power plug. An adapter is in the box: push it in until nothing of the plug shows."));
+            bool? plug = psu > 0 || Supply == null ? null : Supply.Plug;
+            if (c.Pin16) o.Check.Add(L.T(plug == true ? "It uses a newer, small power plug, and your power supply has the cable for it: use that one instead of the adapter. Push it in until nothing of the plug shows." : plug == false ? "It uses a newer, small power plug, and your power supply has no cable for it. The adapter in the box works: push it in until nothing of the plug shows." : "It uses a newer, small power plug. An adapter is in the box: push it in until nothing of the plug shows."));
             if (c.I > cap) o.Check.Add(L.F("Your processor ({0}) can't keep up with it in every game, so you'd get less than the card can do.", Short(cpu.Name)));
             if (c.Gb <= 8) o.Check.Add(L.F("{0} GB of its own memory is tight for the newest games at high settings.", c.Gb));
             if (c.X8 && c.Gb <= 8 && Pcie <= 3) o.Check.Add(L.T("The slot in this PC is an older version, which costs this card a few percent."));
@@ -541,7 +545,7 @@ namespace PCTuner
             return o;
         }
 
-        static bool NoPicture(Chip c) { return c.Name.EndsWith("F") || c.Socket == "AM4" && !c.Apu; }
+        internal static bool NoPicture(Chip c) { return c.Name.EndsWith("F") || c.Socket == "AM4" && !c.Apu; }
 
         void Support(Upgrade u)
         {
@@ -615,14 +619,18 @@ namespace PCTuner
             var u = new Upgrade { Key = "power", Part = "Power supply", Worth = Worth.Look, Have = L.T("Windows can't see it"), Short = L.T("Read its label before you buy a graphics card") };
             if (own > 0)
             {
-                string typed = f.Mine["power"]; Card c = ownCard ? Card : null; int asks = Watts(c, Cpu); bool old = f.Mine.OldPower, known = !unknownCard && Cpu.Core > 0;
-                u.Have = (Regex.IsMatch(typed, @"^\d+\s*(?:w|watts?)?$", RegexOptions.IgnoreCase) ? L.F("{0} watts", own) : typed + " (" + L.F("{0} watts", own) + ")") + ", " + L.T("filled in by you");
+                Card c = ownCard ? Card : null; int asks = Watts(c, Cpu); bool old = f.Mine.OldPower, known = !unknownCard && Cpu.Core > 0;
+                var ps = Supply; u.Have = (ps.Bare ? L.F("{0} watts", own) : ps.Name + " (" + L.F("{0} watts", own) + ")") + ", " + L.T("filled in by you");
                 string what = c != null ? L.F("With the {0} and the {1} it should be about {2} watts.", Short(Cpu.Name), CardName, asks) : L.F("This PC needs about {0} watts.", asks);
                 if (!known) { u.Short = L.T("Compare it with what your parts need"); u.Why = L.T("One of the parts in this PC isn't in the parts list, so what they need together can't be worked out. The maker's page of the graphics card says how many watts it needs."); }
                 else if (own < Enough(c, Cpu)) { u.Worth = Worth.Good; u.Score = 85; u.Short = L.T("Too weak for the parts in this PC"); u.Why = what + " " + L.F("Yours has {0}. The PC can turn off by itself in games, and the power supply wears out faster.", own); }
                 else if (old) { u.Worth = Worth.Maybe; u.Short = L.T("Strong enough, but old"); u.Why = what + " " + L.F("Yours has {0}, which is enough.", own) + " " + L.T("But after about ten years a power supply gets weaker, and when it fails it can take other parts with it. Plan a new one, at the latest with the next graphics card."); }
                 else if (pickCard != null && !Runs(pickCard)) { u.Worth = Worth.Maybe; u.Short = L.F("Enough now, not for a {0}", pickCard.Name); u.Why = what + " " + L.F("Yours has {0}, which is enough.", own) + " " + L.F("The {0} suggested under Graphics card needs about {1}.", pickCard.Name, Watts(pickCard, Cpu)); }
                 else { u.Worth = Worth.Fine; u.Short = L.T("Strong enough"); u.Why = what + " " + L.F("Yours has {0}, which is enough.", own) + " " + L.T("A new one doesn't make the PC faster."); }
+                // What's known about this very model.
+                if (ps.Warn != null) { if (u.Worth == Worth.Fine || u.Worth == Worth.Maybe) { u.Worth = ps.Model.Years > 0 ? Worth.Good : Worth.Look; u.Score = 70; u.Short = L.T("Look up its serial number"); } u.Why = ps.Warn + " " + u.Why; }
+                if (ps.Facts.Length > 0) u.Why += " " + L.F("What it is: {0}.", ps.Facts);
+                if (ps.Warn == null) { if (ps.Level.Length > 0) u.Why += " " + ps.Level; if (ps.Bare) { u.Do = "mine:power"; u.DoText = "Add its brand and model"; u.Why += " " + L.T("Two power supplies with the same number can be very different: with the brand and the model it says more."); } }
                 need = Math.Max(asks, u.Worth == Worth.Fine || u.Worth == Worth.Maybe && !old ? Math.Max(own + 1, pickCard != null ? Watts(pickCard, Cpu) : 0) : asks);
             }
             else
@@ -638,6 +646,7 @@ namespace PCTuner
                 if (w < Math.Max(need, 550) || shown >= 3) { last = w; continue; }
                 var cards = p.Cards.Where(c => c.Use != null && !c.Slot && c.Psu <= w && c.Psu > last).OrderByDescending(c => c.I).Select(c => c.Name).Distinct().Take(3).ToList();
                 var o = new Offer { Title = L.F("{0} watts", w), Names = p.Psus.Where(x => x.W.Contains(w)).Select(x => x.At(w)).ToArray(), Buy = new[] { "Power supply " + w + " W" }, Fit = L.T(Brand != null || Small ? "Look up your model first" : "Fits"), FitSev = Brand != null || Small ? Sev.Info : Sev.Good };
+                o.Why = string.Join("\n", p.Psus.Where(x => x.W.Contains(w)).Select(x => Psu.Of(x.At(w), p)).Where(x => x.Model != null && x.Facts.Length > 0).Select(x => x.Name + ": " + x.Facts));
                 o.Gain = cards.Count > 0 ? L.F("Enough for a card like the {0}.", string.Join(", ", cards)) : L.T("Room for a stronger card later.");
                 o.Check.Add(L.T("Use only the cables that come with it. Loose cables of the old one can look the same and still burn your parts."));
                 if (Brand != null) o.Check.Add(L.T("Many Dell, HP and Lenovo PCs have a power supply in a size and with plugs of their own. A normal one doesn't fit those."));
@@ -738,7 +747,7 @@ namespace PCTuner
             foreach (var u in l)
             {
                 sb.AppendLine(); sb.AppendLine(L.T(u.Part) + ": " + L.T(WorthName(u.Worth)) + ". " + u.Short); if (u.Have.Length > 0) sb.AppendLine("  " + L.F("Now: {0}", u.Have));
-                foreach (var o in u.Offers) sb.AppendLine("  - " + o.Title + (o.Names != null && o.Names.Length > 0 && !o.Title.Contains(o.Names[0]) ? " (" + string.Join(", ", o.Names) + ")" : "") + ": " + o.Fit + ". " + o.Gain + (o.Price == null ? "" : " " + o.Price + "."));
+                foreach (var o in u.Offers) sb.AppendLine("  - " + o.Title + (o.Names != null && o.Names.Length > 0 && !o.Title.Contains(o.Names[0]) ? " (" + string.Join(", ", o.Names) + ")" : "") + ": " + o.Fit + ". " + (Pace.Line(o.Speeds).Length > 0 ? L.F("This PC gets about this much faster: {0}.", Pace.Line(o.Speeds)) + " " : "") + o.Gain + (o.Price == null ? "" : " " + o.Price + "."));
             }
             sb.AppendLine(); sb.AppendLine(L.T(Small_));
             return sb.ToString();

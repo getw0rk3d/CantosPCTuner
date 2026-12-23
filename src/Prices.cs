@@ -63,9 +63,9 @@ namespace PCTuner
                 case "graphics": return x.Card == null || x.OtherGb || x.Laptop ? null : x.Card.Usd;
                 case "processor":
                     if (x.Chip == null) return null; string n = x.Chip.Name ?? "";
-                    var c = Cpus.FirstOrDefault(q => q.Name.Equals(n, StringComparison.OrdinalIgnoreCase)); if (c != null) return c.Usd;
-                    c = Cpus.FirstOrDefault(q => q.Name.Equals(n + "F", StringComparison.OrdinalIgnoreCase)); return c == null || c.Usd == null ? null : Cost.Of(c.Usd.Lo, c.Usd.Lo);   // with graphics of its own it costs a little more
-                case "board": var b = Bundles.FirstOrDefault(q => text != null && text.IndexOf(q.Board, StringComparison.OrdinalIgnoreCase) >= 0); return b == null ? null : b.Usd;
+                    var c = Everyone.FirstOrDefault(q => q.Name.Equals(n, StringComparison.OrdinalIgnoreCase)); if (c != null) return c.Usd;
+                    c = Everyone.FirstOrDefault(q => q.Name.Equals(n + "F", StringComparison.OrdinalIgnoreCase)); return c == null || c.Usd == null ? null : Cost.Of(c.Usd.Lo, c.Usd.Lo);   // with graphics of its own it costs a little more
+                case "board": var b = Mains.Where(q => text != null && text.IndexOf(q.Name, StringComparison.OrdinalIgnoreCase) >= 0).OrderByDescending(q => q.Name.Length).FirstOrDefault(); return b == null ? null : b.Usd;
                 case "memory":
                     if (x.Ddr == null || x.Gb == 0 || x.Server) return null; int all = x.Gb * Math.Max(1, x.Sticks); string form = x.Laptop ? "laptop" : "desktop";
                     var k = Kits.FirstOrDefault(q => q.Ddr == x.Ddr && q.Form == form && q.Gb == all); return k == null ? null : k.Usd;
@@ -74,9 +74,10 @@ namespace PCTuner
                     if (s != null) return At(s.Usd, x.Gb);
                     if (x.Kind == "hdd") return Span(HddUsd.Values.Select(d => At(d, x.Gb)));
                     return x.Kind == "nvme" ? Span(Ssds.Where(q => q.Kind == "nvme" && q.Pcie == 4).Select(q => At(q.Usd, x.Gb))) : x.Kind == "sata" ? Span(Ssds.Where(q => q.Kind == "sata").Select(q => At(q.Usd, x.Gb))) : null;
-                case "power": return Span(Psus.Select(q => At(q.Usd, x.Watts)));
+                case "power": if (x.Psu != null) { var own = Psus.FirstOrDefault(q => q.Usd != null && q.Usd.ContainsKey(x.Watts) && Psu.Of(q.At(x.Watts), this).Model == x.Psu.Model); if (own != null) return own.Usd[x.Watts]; } return Span(Psus.Select(q => At(q.Usd, x.Watts)));
                 case "wifi": var w = Wifi.FirstOrDefault(q => text != null && text.IndexOf(q.Name.Split(' ').Last(), StringComparison.OrdinalIgnoreCase) >= 0); return w == null ? null : w.Usd;
-                case "cooler": return Cooler != null && text != null && Regex.IsMatch(text, Regex.Escape(Regex.Replace(Cooler, @"^\S+ ", "")), RegexOptions.IgnoreCase) ? CoolerUsd : null;
+                case "case": var box = text == null ? null : CaseIn(text); return box == null ? null : box.Usd;
+                case "cooler": var air = text == null ? null : CoolerIn(text); if (air != null && air.Usd != null) return air.Usd; return Cooler != null && text != null && Regex.IsMatch(text, Regex.Escape(Regex.Replace(Cooler, @"^\S+ ", "")), RegexOptions.IgnoreCase) ? CoolerUsd : null;
                 case "screen": var m = ScreenCosts.FirstOrDefault(q => q.H == x.H && x.Hz >= q.Hz && x.Hz < q.Hz * 1.4); return m == null ? null : m.Usd;
                 default: return null;
             }
@@ -85,7 +86,7 @@ namespace PCTuner
         public Cost Price(string buy)
         {
             Cost c; lock (known) if (known.TryGetValue(buy, out c)) return c;
-            c = Price(Ad.Read(buy, this).FirstOrDefault(), buy); lock (known) known[buy] = c; return c;
+            c = Price(Part(buy), buy); lock (known) known[buy] = c; return c;
         }
         readonly Dictionary<string, Cost> known = new Dictionary<string, Cost>(StringComparer.Ordinal);
 
@@ -105,7 +106,7 @@ namespace PCTuner
         {
             if (!p.Priced) return;
             foreach (var u in l) foreach (var o in u.Offers) o.Price = PriceLine(o);
-            var cards = l.Where(u => u.Key == "graphics").SelectMany(u => u.Offers).Select(o => new { o, c = Ad.Read(o.Buy[0], p).FirstOrDefault() }).Where(x => x.c != null && x.c.Card != null && x.c.Card.Usd != null).ToList();
+            var cards = l.Where(u => u.Key == "graphics").SelectMany(u => u.Offers).Select(o => new { o, c = p.Part(o.Buy[0]) }).Where(x => x.c != null && x.c.Card != null && x.c.Card.Usd != null).ToList();
             if (cards.Count >= 3) cards.OrderByDescending(x => x.c.Card.I / (double)x.c.Card.Usd.Lo).First().o.Value = true;
         }
 
@@ -122,7 +123,7 @@ namespace PCTuner
             string say = Cost.Big(o.Buy.Length > 1 ? L.F("together {0}", sum.Range) : sum.Range) + " (" + p.PriceDay + ")";
             return missing.Count == 0 ? say : say + ". " + L.F("No price known for: {0}.", string.Join(", ", missing.Select(PartName)));
         }
-        string PartName(string buy) { var x = Ad.Read(buy, p).FirstOrDefault(); return x == null ? buy : x.Name; }
+        string PartName(string buy) { var x = p.Part(buy); return x == null ? buy : x.Name; }
 
         // Is what somebody asks for it a fair price? text: the whole ad.
         internal string Deal(List<Found> found, string text, out Sev sev)

@@ -191,7 +191,7 @@ namespace PCTuner
             Check("upgrades: 1,000 PCs by chance" + (wrong.Count > 0 ? " NOT: " + string.Join("; ", wrong) : " in " + (Environment.TickCount - t0) + " ms"), wrong.Count == 0);
 
             UpgradePageChecks(raw, date);
-            FoundChecks(); NewestChecks();   // SelfTest9.cs
+            FoundChecks(); NewestChecks(); ThirdChecks();   // SelfTest9.cs to SelfTest11.cs
         }
 
         // 120. The page: the list, the explanation beside it, the use you choose, the searches and the text to copy.
