@@ -60,7 +60,7 @@ namespace PCTuner
 
         public static GameInput Read()
         {
-            var facts = ThisPc.Read(); bool asked;
+            var facts = MyParts.With(ThisPc.Read()); bool asked;
             var i = new GameInput { Screens = facts.Screens, Ram = facts.Ram, Slots = facts.Slots };
             i.Laptop = Battery.Present();
             i.OnBattery = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline;
@@ -205,6 +205,7 @@ namespace PCTuner
             bar1.Controls.Add(Ui.Btn("Play", (s, e) => Play(), true));
             bar1.Controls.Add(Ui.Btn("Open folder", (s, e) => { var g = Ui.Selected<Game>(gGames).FirstOrDefault(); if (g == null) SetStatus("Select a game first."); else if (Directory.Exists(g.Folder ?? "")) Util.ShowInExplorer(g.Folder); else SetStatus("Its folder isn't known."); }));
             bar1.Controls.Add(Ui.Btn("Uninstall in its launcher", (s, e) => Uninstall()));
+            var runs = Ui.Btn("Will my games run?", async (s, e) => await Runs()); bar1.Controls.Add(runs); Guard(runs);
             Act(bar1, "Refresh", LoadGames, false, "Looking for games…");
             gGames = Ui.Grid();
             gGames.MultiSelect = false;
@@ -298,6 +299,14 @@ namespace PCTuner
             SetStatus(games.Count == 0 ? L.T("No games were found on this PC.")
                 : L.F("{0}, {1}.", Util.Plural(games.Count, "game", "games"), Util.Size(games.Sum(g => Math.Max(0, g.Bytes)))) +
                   (old.Count > 0 ? " " + L.F("{0} not played in 6 months: {1}.", old.Count, Util.Size(old.Sum(g => Math.Max(0, g.Bytes)))) : ""));
+        }
+
+        // The same window as in This PC → What can I upgrade?
+        async Task Runs()
+        {
+            if (Busy) return; PcFacts f = null; PartList p = null; bool asked = false;
+            await Run("Checking…", async () => { var a = Task.Run(() => MyParts.With(ThisPc.Read())); var b = Task.Run(() => PartList.Newest(false, out asked)); f = await a; p = await b; SetStatus(""); });
+            if (f != null && p != null && !IsDisposed) GamesDialog.Open(this, f, p);
         }
 
         void Play()

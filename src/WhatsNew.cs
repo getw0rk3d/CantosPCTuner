@@ -10,16 +10,13 @@ namespace PCTuner
     class WhatsNewDialog : Form
     {
         // Rewritten for each version: { title, text }.
-        internal const string For = "2.8";
+        internal const string For = "2.9";
         internal static readonly string[][] Items =
         {
-            new[] { "What can I upgrade?", "On the This PC page: goes through your PC part by part (memory, drives, graphics card, processor, motherboard and more), says which one is worth changing and shows what fits." },
-            new[] { "What you'd notice", "Every suggestion says what would change for you, what to check before you buy and how it's done. Tell it what you use the PC for: everyday things, games or heavy work." },
-            new[] { "Check a part you found", "Type a name from an ad, or paste the whole ad: it says whether the part fits this PC, how much faster it is than yours and what to look at before you pay." },
-            new[] { "My shopping list", "Put parts on a list and it checks whether they go together: the board with the processor and the memory, and whether the power supply is strong enough. Then print it or save it." },
-            new[] { "It shows you the way", "“Why is it slow?” and the Gaming check-up now tell you when a part is the reason, and open what fits." },
-            new[] { "Free speed first", "When memory runs slower than it could, a screen shows fewer pictures than it can or a cable holds the internet back, it says so. Fixing that costs nothing or very little." },
-            new[] { "Always the newest parts", "The list of parts is updated online: each time you check, the newest one is used. Nothing about your PC is sent." }
+            new[] { "Fill in your parts", "This PC → Fill in my parts: type what Windows can't see, like your power supply, or fix what it gets wrong. Everything is checked again with it, so a card that needs a stronger power supply says so." },
+            new[] { "See what it costs", "“What can I upgrade?” and the shopping list show what each part costs in US shops, and what it all costs together. Paste an ad, and it says whether the asking price is fair." },
+            new[] { "Will your games run?", "Compares what each game's maker asks for with this PC, and with the part you're thinking of. The list has about 150 games, and Steam knows the rest." },
+            new[] { "Hear about something better", "Settings → Alerts can tell you when a new part fits this PC and is worth it, or when one on your list got cheaper. It's off until you turn it on." }
         };
 
         // True when this version's notes haven't been shown on this PC yet (never on a first run: the welcome note covers that).

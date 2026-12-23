@@ -37,7 +37,7 @@ namespace PCTuner
         public static string Title { get { int n = Load().Count; return n == 0 ? L.T("My shopping list") : L.T("My shopping list") + " (" + n + ")"; } }
 
         // One item with what it means. An item that isn't understood stays on the list, with a note.
-        internal class Line { public ShopItem Item; public Found Part; public Offer Fit; }
+        internal class Line { public ShopItem Item; public Found Part; public Offer Fit; public Cost Usd; }
 
         // Everything on the list, judged together, and what has to be right between the ticked ones.
         internal static List<Line> Judge(List<ShopItem> l, Adviser a, PartList p, out List<Finding> together)
@@ -46,9 +46,18 @@ namespace PCTuner
             foreach (var x in lines)
             {
                 // One that isn't ticked is judged as if it came with the ticked ones.
-                x.Fit = x.Part == null ? new Offer { Title = x.Item.Text, Query = x.Item.Text, Fit = L.T("Not recognized"), FitSev = Sev.Info, Gain = "", Why = L.T("Cantos PC Tuner doesn't know what this is, so it can't check it.") } : a.For(x.Part, x.Item.On ? plan : a.With(new[] { x.Part }.Concat(on.Where(q => q.Key != x.Part.Key))));
+                x.Fit = x.Part == null ? new Offer { Title = x.Item.Text, Query = x.Item.Text, Fit = L.T("Not recognized"), FitSev = Sev.Info, Gain = "", Why = L.T("Cantos PC Tuner doesn't know what this is, so it can't check it.") } : a.For(x.Part, x.Item.On ? plan : a.With(new[] { x.Part }.Concat(on.Where(q => q.Key != x.Part.Key))), x.Item.Text);
+                x.Usd = p.Price(x.Part, x.Item.Text);
             }
             together = a.Together(on); return lines;
+        }
+
+        // What the ticked parts cost together, new. Null: no price known for any of them.
+        internal static string Total(List<Line> lines, PartList p)
+        {
+            var on = lines.Where(x => x.Item.On).ToList(); var known = on.Where(x => x.Usd != null).ToList(); if (known.Count == 0) return null; int without = on.Count - known.Count;
+            string s = L.F(on.Count == 1 ? "Price new: {0} ({1})." : "All together, new: {0} ({1}).", Cost.Of(known.Sum(x => x.Usd.Lo), known.Sum(x => x.Usd.Hi)).Range, p.PriceDay);
+            return without == 0 ? s : s + " " + L.F(without == 1 ? "1 part has no price in the list and isn't counted." : "{0} parts have no price in the list and aren't counted.", without);
         }
 
         // ---- To print, to save or to paste ----
@@ -56,15 +65,15 @@ namespace PCTuner
         static string H(string s) { return WebUtility.HtmlEncode(s ?? ""); }
         static string Tag(Sev s) { return s == Sev.Bad ? "bad" : s == Sev.Warn ? "warn" : s == Sev.Info ? "info" : "good"; }
 
-        internal static string Html(List<Line> lines, List<Finding> together, string pc)
+        internal static string Html(List<Line> lines, List<Finding> together, string pc, string total = null)
         {
             var on = lines.Where(x => x.Item.On).ToList(); Sev worst; string say = Adviser.Verdict(on.Select(x => x.Fit.FitSev).Concat(together.Select(x => x.Sev)), on.Count, out worst);
             var sb = new StringBuilder(HtmlReport.Head(L.T("My shopping list")).Replace("</style>", ".box{display:inline-block;width:14px;height:14px;border:2px solid #5c6270;border-radius:3px}button{font:600 14px 'Segoe UI',sans-serif;padding:8px 18px;border:0;border-radius:8px;background:#0b5bb5;color:#fff;cursor:pointer;margin-top:14px}ul{margin:4px 0 0;padding-left:18px}@media print{button{display:none}}</style>"));
             sb.Append("<h1>" + H(L.T("My shopping list")) + "</h1><div class=\"sub\">" + H(L.F("Made by Cantos PC Tuner {0} on {1}", Updater.CurrentText, DateTime.Now.ToString("f", L.Culture))) + (pc.Length > 0 ? "<br>" + H(L.F("For this PC: {0}", pc)) : "") + "</div><button onclick=\"print()\">" + H(L.T("Print")) + "</button>");
             sb.Append("<p><span class=\"tag " + Tag(worst) + "\">" + H(say) + "</span></p><table><tr><th></th><th>" + H(L.T("Part")) + "</th><th>" + H(L.T("Does it fit?")) + "</th><th>" + H(L.T("Before you buy")) + "</th></tr>");
             foreach (var x in on)
-                sb.Append("<tr><td><span class=\"box\"></span></td><td><b>" + H(x.Fit.Title) + "</b>" + (x.Part != null && Differs(x) ? "<br><span class=\"sub\">" + H(x.Item.Text) + "</span>" : "") + "</td><td><span class=\"tag " + Tag(x.Fit.FitSev) + "\">" + H(x.Fit.Fit) + "</span><br>" + H(x.Fit.Why) + "</td><td>" + (x.Fit.Check.Count == 0 ? "" : "<ul>" + string.Concat(x.Fit.Check.Select(c => "<li>" + H(c) + "</li>")) + "</ul>") + "</td></tr>");
-            sb.Append("</table>");
+                sb.Append("<tr><td><span class=\"box\"></span></td><td><b>" + H(x.Fit.Title) + "</b>" + (x.Part != null && Differs(x) ? "<br><span class=\"sub\">" + H(x.Item.Text) + "</span>" : "") + (x.Fit.Price != null ? "<br><span class=\"sub\">" + H(x.Fit.Price) + "</span>" : "") + "</td><td><span class=\"tag " + Tag(x.Fit.FitSev) + "\">" + H(x.Fit.Fit) + "</span><br>" + H(x.Fit.Why) + "</td><td>" + (x.Fit.Check.Count == 0 ? "" : "<ul>" + string.Concat(x.Fit.Check.Select(c => "<li>" + H(c) + "</li>")) + "</ul>") + "</td></tr>");
+            sb.Append("</table>"); if (total != null) sb.Append("<p><b>" + H(total) + "</b></p>");
             if (together.Count > 0) { sb.Append("<h2>" + H(L.T("Do they go together?")) + "</h2><table>"); foreach (var t in together) sb.Append("<tr><td><span class=\"tag " + Tag(t.Sev) + "\">" + H(t.Title) + "</span></td><td>" + H(t.Detail) + "</td></tr>"); sb.Append("</table>"); }
             return sb.Append("<p class=\"sub\">" + H(L.T(Adviser.Small_)) + "</p></main></body></html>").ToString();
         }
@@ -72,9 +81,10 @@ namespace PCTuner
         // The user's own words are shown too when they say more than the name does.
         internal static bool Differs(Line x) { return x.Part != null && !Same(x.Item.Text, x.Part.Text) && !Same(x.Item.Text, x.Fit.Title) && !x.Fit.Title.EndsWith(x.Item.Text, StringComparison.OrdinalIgnoreCase); }
 
-        internal static string AsText(List<Line> lines, List<Finding> together)
+        internal static string AsText(List<Line> lines, List<Finding> together, string total = null)
         {
-            var sb = new StringBuilder(); sb.AppendLine(L.T("My shopping list")); foreach (var x in lines.Where(x => x.Item.On)) sb.AppendLine("- " + (Differs(x) ? x.Item.Text : x.Fit.Title) + ": " + x.Fit.Fit);
+            var sb = new StringBuilder(); sb.AppendLine(L.T("My shopping list")); foreach (var x in lines.Where(x => x.Item.On)) sb.AppendLine("- " + (Differs(x) ? x.Item.Text : x.Fit.Title) + ": " + x.Fit.Fit + (x.Fit.Price == null ? "" : ". " + x.Fit.Price));
+            if (total != null) sb.AppendLine(total);
             if (together.Count > 0) { sb.AppendLine(); foreach (var t in together) sb.AppendLine(t.Title + (t.Title.EndsWith("?") ? " " : ". ") + t.Detail); }
             return sb.ToString();
         }
@@ -94,17 +104,17 @@ namespace PCTuner
     // "Check a part I found": what somebody typed or pasted from an ad, whether it fits this PC and what it would change.
     class PartCheckDialog : PartsDialog
     {
-        readonly TextBox box; readonly FlowLayoutPanel head; readonly Label says; readonly List<Control> cards = new List<Control>(); readonly Button list; internal List<Offer> Answers = new List<Offer>();
+        readonly TextBox box; readonly FlowLayoutPanel head; readonly Label says, deal; readonly List<Control> cards = new List<Control>(); readonly Button list; internal List<Offer> Answers = new List<Offer>();
 
         public static void Open(IWin32Window owner, Adviser a, PartList p) { using (var d = new PartCheckDialog(a, p)) d.ShowDialog(owner); }
 
         internal PartCheckDialog(Adviser a, PartList p) : base("Check a part I found", 720, a, p)
         {
-            head = Part("What does the ad say?", "Type or paste the name, or the whole ad. It says whether the part fits this PC, what you'd notice and what to look at before you pay. Nothing is sent anywhere.");
+            head = Part("What does the ad say?", "Type or paste the name, or the whole ad. It says whether the part fits this PC, what you'd notice, and whether the price is fair when the ad has one in dollars. Nothing is sent anywhere.");
             box = new TextBox { Multiline = true, AcceptsReturn = false, ScrollBars = ScrollBars.Vertical, MaxLength = Ad.Most, BorderStyle = BorderStyle.FixedSingle, BackColor = Theme.Panel2, ForeColor = Theme.Text, Font = Theme.Sub, Size = new Size(Inside, Ui.S(74)), Margin = new Padding(0, Ui.S(10), 0, 0), AccessibleName = L.T("What does the ad say?") }; Ui.DarkScroll(box);
             head.Controls.Add(box);
             var ex = Line(L.F("For example: {0}", "RTX 3070 8GB  ·  Ryzen 7 5800X3D  ·  2x16GB DDR4 3200  ·  Samsung 990 PRO 2TB  ·  B550 + 750W PSU"), Theme.Base, Theme.Muted, 0, 6, Inside); head.Controls.Add(ex);
-            var go = Ui.Btn("Check it", (s, e) => Check(), true); var clear = Ui.Btn("Clear", (s, e) => { box.Text = ""; Check(); box.Focus(); }); Row(head, go, clear); AcceptButton = go; says = Says(head);
+            var go = Ui.Btn("Check it", (s, e) => Check(), true); var clear = Ui.Btn("Clear", (s, e) => { box.Text = ""; Check(); box.Focus(); }); Row(head, go, clear); AcceptButton = go; says = Says(head); deal = Says(head);
             list = Ui.Btn("My shopping list", (s, e) => { ShopDialog.Open(this, a, p); Again(); }); foot.Controls.Add(list); list.Text = Shop.Title;
             Shown += (s, e) => box.Focus(); Ready();
         }
@@ -121,15 +131,17 @@ namespace PCTuner
             else
             {
                 var plan = a.With(found); bool whole = Ad.Whole(text, found);
-                Answers = found.Select(x => a.For(x, plan)).ToList(); if (found.Count == 1 && Answers[0].Buy != null) { string own = System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim(); if (own.Length <= 90) { var back = Ad.Read(own, p); if (back.Count == 1 && back[0].Name == found[0].Name) Answers[0].Buy = new[] { own }; } }   // the maker's name stays
+                Answers = found.Select(x => a.For(x, plan, text)).ToList(); if (found.Count == 1 && Answers[0].Buy != null) { string own = System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim(); if (own.Length <= 90) { var back = Ad.Read(own, p); if (back.Count == 1 && back[0].Name == found[0].Name) Answers[0].Buy = new[] { own }; } }   // the maker's name stays
                 Tell(says, Sev.Info, whole ? L.T("This looks like a whole PC. Here is each part, as if you'd put it in yours. Whether the parts of a ready-made PC can move over isn't certain.") : found.Count > 1 ? L.F("{0} parts found. They're checked as if you buy them together.", found.Count) : "");
                 foreach (var o in Answers)
                 {
                     var c = UpgradePane.Card(o, Ui.S(720 - 32), Do, Theme.Panel); c.Margin = new Padding(0, 0, 0, Ui.S(10)); table.Controls.Add(c); cards.Add(c);
                 }
             }
+            Sev fair; string money = a.Deal(found, text, out fair); Tell(deal, fair, money ?? "");
             table.ResumeLayout(true);
         }
+        internal string Price { get { return deal.Text; } }
 
         protected override void Do(string what) { if (what == "list") list.Text = Shop.Title; else base.Do(what); }
     }
@@ -137,16 +149,16 @@ namespace PCTuner
     // "My shopping list": the parts, whether each fits, and whether they go together.
     class ShopDialog : PartsDialog
     {
-        readonly FlowLayoutPanel parts, both; readonly Label says; readonly Button print, copy; readonly string pc;
+        readonly FlowLayoutPanel parts, both; readonly Label says, total; readonly Button print, copy; readonly string pc;
         internal List<Shop.Line> Lines = new List<Shop.Line>(); internal List<Finding> Together = new List<Finding>();
 
         public static void Open(IWin32Window owner, Adviser a, PartList p) { using (var d = new ShopDialog(a, p)) d.ShowDialog(owner); }
 
         internal ShopDialog(Adviser a, PartList p) : base("My shopping list", 780, a, p)
         {
-            pc = a.Named; var head = Part("Does it all go together?", "Tick what you want to buy. The ticked parts are checked together: the board with the processor and the memory, and the power supply with everything. The list stays on this PC."); says = Says(head);
+            pc = a.Named; var head = Part("Does it all go together?", "Tick what you want to buy. The ticked parts are checked together: the board with the processor and the memory, and the power supply with everything. The list stays on this PC."); says = Says(head); total = Says(head);
             both = Part(null, null); parts = Part(null, null);
-            print = Ui.Btn("Print or save", (s, e) => Print(), true); copy = Ui.Btn("Copy as text", (s, e) => { Lookup.Copy(Shop.AsText(Lines, Together)); Tell(says, Sev.Good, L.T("Copied. Paste it into a message or a note.")); });
+            print = Ui.Btn("Print or save", (s, e) => Print(), true); copy = Ui.Btn("Copy as text", (s, e) => { Lookup.Copy(Shop.AsText(Lines, Together, Shop.Total(Lines, p))); Tell(says, Sev.Good, L.T("Copied. Paste it into a message or a note.")); });
             foot.Controls.Add(print); foot.Controls.Add(copy); foot.Controls.Add(Ui.Btn("Add a part…", (s, e) => { PartCheckDialog.Open(this, a, p); Build(); }));
             Build(); Ready();
         }
@@ -162,6 +174,7 @@ namespace PCTuner
                 var t = Tick("", x.Item.On); t.Text = x.Fit.Title; t.Font = Theme.Bold; t.Margin = Padding.Empty; t.MaximumSize = new Size(Inside, 0); row.Controls.Add(t);
                 t.CheckedChanged += (s, e) => { line.Item.On = t.Checked; Shop.Save(Lines.Select(q => q.Item).ToList()); BeginInvoke((Action)(() => { if (!IsDisposed) Build(); })); };
                 if (Shop.Differs(x)) row.Controls.Add(Line("“" + x.Item.Text + "”", Theme.Base, Theme.Muted, 24, 1, w));
+                if (x.Fit.Price != null) row.Controls.Add(Line(x.Fit.Price, Theme.Base, Theme.Muted, 24, 1, w));
                 var fit = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, BackColor = Theme.Panel, Margin = new Padding(Ui.S(24), Ui.S(2), 0, 0) }; fit.Controls.Add(Mark(x.Fit.FitSev)); fit.Controls.Add(Line(x.Fit.Fit, Theme.Bold, Theme.For(x.Fit.FitSev), 0, 2, w)); row.Controls.Add(fit);
                 if (!string.IsNullOrEmpty(x.Fit.Why)) row.Controls.Add(Line(x.Fit.Why, Theme.Base, Theme.Text, 24, 1, w));
                 foreach (var c in x.Fit.Check.Take(6)) row.Controls.Add(Line("•  " + c, Theme.Base, Theme.Text, 24, 1, w));
@@ -176,13 +189,13 @@ namespace PCTuner
                 both.Controls.Add(Line(g.Detail, Theme.Base, Theme.Text, 22, 1, w));
             }
             var on = Lines.Where(x => x.Item.On).ToList(); Sev worst; string say = Adviser.Verdict(on.Select(x => x.Fit.FitSev).Concat(Together.Select(x => x.Sev)), on.Count, out worst);
-            Tell(says, worst, on.Count == 0 ? "" : say); print.Enabled = copy.Enabled = on.Count > 0;
+            Tell(says, worst, on.Count == 0 ? "" : say); Tell(total, Sev.Info, Shop.Total(Lines, p) ?? ""); print.Enabled = copy.Enabled = on.Count > 0;
             both.ResumeLayout(true); parts.ResumeLayout(true); table.ResumeLayout(true);
         }
 
         internal string Print()
         {
-            string path = HtmlReport.Keep(Shop.Html(Lines, Together, pc), L.T("Shopping list") + " " + DateTime.Now.ToString("yyyy-MM-dd HHmm") + ".html");
+            string path = HtmlReport.Keep(Shop.Html(Lines, Together, pc, Shop.Total(Lines, p)), L.T("Shopping list") + " " + DateTime.Now.ToString("yyyy-MM-dd HHmm") + ".html");
             Tell(says, Sev.Good, L.F("Saved, and open in your browser: {0}", path)); if (Power.Armed) Util.Open(path); return path;
         }
     }

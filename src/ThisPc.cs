@@ -44,6 +44,16 @@ namespace PCTuner
         public int RamUsedPct;         // right now
         public string WifiCard;        // a Wi-Fi card that is there, connected or not
         public bool HasBattery;
+
+        // What the user filled in under "My parts" (MyParts.cs). Raw: this PC as Windows said it. Filled: the parts that count as filled in.
+        public MyParts Mine; public PcFacts Raw; public List<string> Filled = new List<string>();
+
+        public PcFacts Copy()
+        {
+            var f = (PcFacts)MemberwiseClone();
+            f.Gpus = Gpus.ToList(); f.Ram = Ram.ToList(); f.Drives = Drives.ToList(); f.Screens = Screens.ToList(); f.Nets = Nets.ToList(); f.Batteries = Batteries.ToList(); f.Filled = new List<string>();
+            return f;
+        }
     }
 
     static class ThisPc
@@ -308,7 +318,7 @@ namespace PCTuner
 
         public static List<PcPart> Build(PcFacts f)
         {
-            var parts = new List<PcPart>();
+            var parts = new List<PcPart>(); Func<string, List<string>, string> join = (k, d) => string.Join("; ", f.Filled.Contains(k) ? d.Concat(new[] { L.T("filled in by you") }) : d);
             Action<string, string, string> add = (pt, nm, dt) => { if (!string.IsNullOrWhiteSpace(nm)) parts.Add(new PcPart { Part = pt, Name = nm.Trim(), Detail = (dt ?? "").Trim() }); };
 
             // A brand PC or laptop (Dell XPS 15…); a self-built PC only repeats its motherboard here.
@@ -319,7 +329,7 @@ namespace PCTuner
                 var d = new List<string>();
                 if (f.Cores > 0) d.Add(Util.Plural(f.Cores, "core", "cores") + (f.Threads > f.Cores ? ", " + Util.Plural(f.Threads, "thread", "threads") : ""));
                 if (f.MHz > 0) d.Add(L.F("base speed {0} GHz", (Math.Round(f.MHz / 100.0) / 10).ToString("0.0", L.Culture)));   // 3792 MHz is a 3.8 GHz chip
-                add("Processor", Clean(f.Cpu), string.Join("; ", d));
+                add("Processor", Clean(f.Cpu), join("processor", d));
             }
 
             foreach (var g in f.Gpus)
@@ -327,7 +337,7 @@ namespace PCTuner
                 var d = new List<string>();
                 if (g.Vram > 0) d.Add(L.F("{0} of video memory", Gb(g.Vram)));
                 if (!string.IsNullOrEmpty(g.Driver)) d.Add(g.DriverDate.HasValue ? L.F("driver {0} from {1}", g.Driver, g.DriverDate.Value.ToString("d", L.Culture)) : L.F("driver {0}", g.Driver));
-                add("Graphics", Clean(g.Name), string.Join("; ", d));
+                add("Graphics", Clean(g.Name), g == f.Gpus[0] ? join("graphics", d) : string.Join("; ", d));
             }
 
             long installed = f.Ram.Sum(r => r.Bytes);
@@ -347,12 +357,15 @@ namespace PCTuner
                 }
                 if (installed > 0 && f.RamVisible > 0 && installed - f.RamVisible > 1024L * 1024 * 1024)
                     d.Add(L.F("{0} usable (the rest is kept for the graphics chip or the system)", Gb(f.RamVisible)));
-                add("Memory", Gb(installed > 0 ? installed : f.RamVisible), string.Join("; ", d));
+                add("Memory", Gb(installed > 0 ? installed : f.RamVisible), join("memory", d));
             }
 
             if (!string.IsNullOrWhiteSpace(f.Board))
-                add("Motherboard", Join(Clean(f.BoardMaker), Clean(f.Board)),
+                add("Motherboard", Join(Clean(f.BoardMaker), Clean(f.Board)), f.Filled.Contains("board") ? L.T("filled in by you") :
                     string.IsNullOrEmpty(f.Bios) ? "" : f.BiosDate.HasValue ? L.F("BIOS {0} from {1}", f.Bios.Trim(), f.BiosDate.Value.ToString("d", L.Culture)) : L.F("BIOS {0}", f.Bios.Trim()));
+
+            if (f.Mine != null && f.Mine["power"].Length > 0) { int w = f.Mine.Watts; string t = f.Mine["power"]; bool bare = Regex.IsMatch(t, @"^\d+\s*(?:w|watts?)?$", RegexOptions.IgnoreCase); add("Power supply", bare && w > 0 ? L.F("{0} watts", w) : t, join("power", bare || w == 0 ? new List<string>() : new List<string> { L.F("{0} watts", w) })); }
+            if (f.Mine != null && f.Mine["cooler"].Length > 0) add("Processor cooler", L.T(MyParts.CoolerName(f.Mine["cooler"])), L.T("filled in by you"));
 
             foreach (var dr in f.Drives)
             {
@@ -500,6 +513,7 @@ namespace PCTuner
             };
             bar.Controls.Add(copy);
             Act(bar, "Refresh", ReadPc, false, "Reading this PC…");
+            bar.Controls.Add(Ui.Btn("Fill in my parts", async (s, e) => await FillIn(null)));
             bar.Controls.Add(Ui.Btn("Live graphs", (s, e) => LiveDialog.Open()));
             bar.Controls.Add(Ui.Btn("Speed and stress test", (s, e) => SpeedDialog.Open(this)));
             bar.Controls.Add(Ui.Btn("Test screen, sound and mic", (s, e) => TryOutDialog.Open(this)));
@@ -522,7 +536,7 @@ namespace PCTuner
                     e.Handled = true;
                 }
             };
-            var hint = Ui.Hint("Right-click a row to search for it online, or select rows and press Ctrl+C. Serial numbers, network addresses and the PC's name are never shown or copied.");
+            var hint = Ui.Hint("Is a part missing or wrong? Press “Fill in my parts”. Right-click a row to search for it online, or select rows and press Ctrl+C. Serial numbers, network addresses and the PC's name are never shown or copied.");
             Ui.Layout(p0, grid, bar, hint);
 
             // ---- What can I upgrade? ----
@@ -531,7 +545,7 @@ namespace PCTuner
             var copy1 = Ui.Btn("Copy as text", null);
             copy1.Click += (s, e) => { string t = guide.AsText(); if (t == null) return; Lookup.Copy(t); SetStatus(L.T("Copied. Paste it into a message, a forum post or a note.")); };
             bar1.Controls.Add(copy1);
-            guide = new UpgradeTab(this, bar1);
+            guide = new UpgradeTab(this, bar1); guide.Mine = FillIn; guide.TellMe = TellMe;
 
             tabs = new TabStrip(Body);
             tabs.Add("What's inside", p0);
@@ -547,7 +561,25 @@ namespace PCTuner
         protected override void OnShowAgain() { if (tabs.Index == 1 && !Busy && Settings.CheckUpdates && (DateTime.Now - lookedAt).TotalHours >= 1) { var t = Run("Reading this PC and looking for the newest parts…", () => guide.Check(ReadFacts, true)); } }
         DateTime lookedAt = DateTime.MinValue;
 
-        PcFacts ReadFacts() { lookedAt = DateTime.Now; return sample ?? ThisPc.Read(); }
+        PcFacts ReadFacts() { lookedAt = DateTime.Now; return MyParts.With(sample ?? ThisPc.Read()); }
+
+        // "My parts": what the user knows better than Windows. After saving, both lists are worked out again.
+        // The heads-up for new parts (Better.cs), from the button under the advice.
+        async Task TellMe()
+        {
+            if (Busy || !Ask("Look for something better once a day?\n\nWindows then starts Cantos PC Tuner for a moment once an hour, and once a day it reads the newest parts list on GitHub. You get a notification when a new part fits this PC and is worth it, or when a part on your shopping list got at least a tenth cheaper. Nothing about this PC is sent.\n\nYou can turn it off in Settings.")) return;
+            await Run("Saving…", async () => { string err = await Task.Run(() => Watch.Set("parts", true)); if (err != null) Tell(L.F("Couldn't change the alert:\n\n{0}", err)); else SetStatus("Saved. The alert is on."); });
+            guide.Pane.Again();
+        }
+
+        internal async Task FillIn(string first)
+        {
+            if (Busy) return;
+            PcFacts raw = guide.Facts; if (raw == null) await Run("Reading this PC…", async () => { raw = await Task.Run(() => ReadFacts()); });
+            if (raw == null || IsDisposed) return; raw = raw.Raw ?? raw; bool asked; var list = guide.Parts ?? PartList.Newest(false, out asked);
+            if (!MyPartsDialog.Open(this, raw, list, first)) return;
+            await Run("Checking again with what you filled in…", async () => { var f = await Task.Run(() => ReadFacts()); Show(f); if (guide.Loaded || tabs.Index == 1) await guide.Check(() => f, false); SetStatus(L.T("Checked again with what you filled in.")); });
+        }
 
         protected override void OnFirstShow()
         {
@@ -558,7 +590,11 @@ namespace PCTuner
         {
             Ui.Empty(grid, null);
             var s = sample;
-            var facts = s ?? await Task.Run(() => ThisPc.Read());
+            Show(await Task.Run(() => MyParts.With(s ?? ThisPc.Read())));
+        }
+
+        void Show(PcFacts facts)
+        {
             parts = ThisPc.Build(facts);
             Fill();
             Ui.Empty(grid, "Windows didn't answer. Press Refresh to try again.", false);

@@ -21,7 +21,7 @@ namespace PCTuner
 
     // Reads what somebody typed or pasted: "rtx3070ti 8gb", "i7 12700k", a whole ad. It only looks for names and numbers;
     // nothing is looked up online. One ad can hold several parts (a board with a processor and memory).
-    static class Ad
+    static partial class Ad
     {
         const RegexOptions I = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
         public const int Most = 1500;
@@ -35,7 +35,7 @@ namespace PCTuner
         {
             var l = new List<Found>(); if (string.IsNullOrWhiteSpace(text)) return l;
             if (text.Length > Most) text = text.Substring(0, Most);
-            text = Regex.Replace(text, @"\((?:R|TM|C)\)|[®™©]", " ", I).Replace('×', 'x').Replace('–', '-').Replace('—', '-').Replace('\u201D', '"').Replace('\u2033', '"').Replace('\r', '\n').Replace('\t', ' ');
+            text = Regex.Replace(NoMoney(text), @"\((?:R|TM|C)\)|[®™©]", " ", I).Replace('×', 'x').Replace('–', '-').Replace('—', '-').Replace('\u201D', '"').Replace('\u2033', '"').Replace('\r', '\n').Replace('\t', ' ');
             string all = " " + text + " ";
             // What it goes with or needs isn't for sale: "works with B450 and B550", "needs a 650W power supply", "up to 128GB DDR4".
             string s = Regex.Replace(all, @"\b(?:works? with|compatible with|fits|suitable for|for use with|better than|faster than|like an?|similar to|upgraded from|replaced by|compatible con|funciona con|sirve para|mejor que|m[aá]s r[aá]pid[oa] que)\b[^.;\n()|]*", m => new string(' ', m.Length), I);
@@ -165,8 +165,8 @@ namespace PCTuner
 
         static Found Graphics(ref string s, PartList p)
         {
-            bool about = Has(s, @"geforce|nvidia|radeon|graphics|\bgpu\b|video ?card|tarjeta (?:gr[aá]fica|de v[ií]deo)");
-            foreach (Match m in Regex.Matches(s, @"(?<!Radeon )\b(?:U?HD|Iris(?: Xe)?)\s*(?:Graphics\s*)?\d{3,4}\b", I)) s = Blank(s, m);   // the graphics inside a processor
+            bool amd = Has(s, @"\bradeon\b|\bamd\b") && !Has(s, @"geforce|nvidia"), nv = Has(s, @"geforce|nvidia"), about = Has(s, @"geforce|nvidia|radeon|graphics|\bgpu\b|video ?card|tarjeta (?:gr[aá]fica|de v[ií]deo)");
+            foreach (Match m in Regex.Matches(s, @"(?<!Radeon )\b(?:UHD|Iris(?: Xe)?|HD(?=\s*(?:Graphics\s*)?(?:[2-5]000|2500|4[246]00|[5-7]\d\d)\b))\s*(?:Graphics\s*)?\d{3,4}\b", I)) s = Blank(s, m);   // the graphics inside a processor
             Found best = null; int at = int.MaxValue; Match hit = null;
             foreach (Match m in Regex.Matches(s, Before + @"(?:(RTX|GTX|GT|RX|R9|R7|R5|Arc|Quadro|Radeon HD|HD)\s*-?\s*)?(Vega\s*(?:56|64)|[ABKMPT]\d{3,4}|\d{3,4})(\s*-?\s*(?:Ti\s*SUPER|TiS|Ti|SUPER|XTX|XT|GRE)|S)?" + After, I))
             {
@@ -176,7 +176,7 @@ namespace PCTuner
                 tail = tail == "S" ? "SUPER" : tail == "TIS" || tail == "TISUPER" || tail == "TI SUPER" ? "Ti SUPER" : tail == "TI" ? "Ti" : tail;
                 if (pre.Length == 0 && Regex.IsMatch(no, "^[KMPT]")) continue;
                 if (pre.Length == 0 && (tail.Length == 0 && !about && !no.StartsWith("Vega") || Regex.IsMatch(s.Substring(m.Index + m.Length), @"^\s?(?:W|watts?|GB|TB|MB|MHz|MT|Hz|rpm|mm|p)\b", I) && tail.Length == 0)) continue;
-                var pres = pre == "ARC" ? new[] { "Arc" } : pre.Length > 0 ? new[] { pre } : no[0] == 'A' || no[0] == 'B' ? new[] { "Arc" } : new[] { "RTX", "GTX", "RX", "GT" };
+                var pres = pre == "ARC" ? new[] { "Arc" } : pre.Length > 0 ? new[] { pre } : no[0] == 'A' || no[0] == 'B' ? new[] { "Arc" } : amd || !nv && Regex.IsMatch(no, "^[45][6-9]0$") ? new[] { "RX", "RTX", "GTX", "GT" } : new[] { "RTX", "GTX", "RX", "GT" };
                 string name = null; foreach (var t in tail.Length > 0 ? new[] { " " + tail, "" } : new[] { "" }) { foreach (var q in pres) if (name == null && p.Cards.Any(c => c.Name.Equals(q + " " + no + t, StringComparison.OrdinalIgnoreCase))) name = q + " " + no + t; if (pre.Length == 0) break; }
                 if (name == null && (pre.Length == 0 || pre == "HD" || pre.StartsWith("R") && pre.Length == 2 && pre != "RX")) { if (pre.Length != 2 || !about) continue; }
                 at = m.Index; hit = m; var x = best = new Found { Key = "graphics" };

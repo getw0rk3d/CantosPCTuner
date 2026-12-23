@@ -9,8 +9,9 @@ using System.Text;
 
 namespace PCTuner
 {
-    // Two things worth a notification while the program is closed: somebody new in the home network, and a drive that's almost
-    // full. A scheduled task looks once an hour and closes again; nothing keeps running. Both are off unless chosen in Settings.
+    // Three things worth a notification while the program is closed: somebody new in the home network, a drive that's almost full,
+    // and a better part for this PC (Better.cs). A scheduled task looks once an hour and closes again; nothing keeps running.
+    // All of them are off unless chosen.
     static class Watch
     {
         public const string TaskName = "Cantos PC Tuner watch";
@@ -18,6 +19,8 @@ namespace PCTuner
 
         public static bool Network { get { return Settings.Bool("watchNetwork", false); } set { Settings.SetBool("watchNetwork", value); } }
         public static bool Drives { get { return Settings.Bool("watchDrives", false); } set { Settings.SetBool("watchDrives", value); } }
+
+        public static bool Parts { get { return Settings.Bool("watchParts", false); } set { Settings.SetBool("watchParts", value); } }
 
         // ---- A drive that's almost full ----
 
@@ -72,6 +75,8 @@ namespace PCTuner
 
         internal static Action<string, string, string> Teller = (title, text, page) => AutoClean.Notify(title, text, 40, "--page " + page);
 
+        internal static Func<PcFacts> Pc = () => MyParts.With(ThisPc.Read());
+
         public static int Run()
         {
             try
@@ -82,6 +87,16 @@ namespace PCTuner
                     Settings.Set(ToldKey, told.Count == 0 ? null : string.Join("\n", told.Select(k => k.Key + "|" + k.Value)));
                     Util.Log("Watch: drives, " + full.Count + " to tell about");
                     if (full.Count > 0) { Teller(L.T("A drive is almost full"), Say(full), "cleaner"); return 0; }
+                }
+                if (Parts && Better.Due(DateTime.Today))
+                {
+                    bool asked; var p = PartList.Newest(true, out asked);
+                    if (asked)   // no internet: again in an hour
+                    {
+                        Better.Done(DateTime.Today); string title, say = Better.News(p, Pc, Settings.Get("upgradeUse"), out title);
+                        Util.Log("Watch: parts list of " + p.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + (say == null ? ", nothing to tell" : ", something to tell"));
+                        if (say != null) { Teller(title, say, "thispc:1"); return 0; }
+                    }
                 }
                 if (Network)
                 {
@@ -106,7 +121,7 @@ namespace PCTuner
         {
             Func<string, string> x = s => SecurityElement.Escape(s ?? "");
             return "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\n" +
-                "  <RegistrationInfo><Author>Cantos PC Tuner</Author><Description>Looks once an hour for a new device in the home network or a drive that's almost full, if you chose so, and closes again. Turn it off in Cantos PC Tuner, under Settings.</Description></RegistrationInfo>\n" +
+                "  <RegistrationInfo><Author>Cantos PC Tuner</Author><Description>Looks once an hour for what you chose in Settings (a new device in the home network, a drive that's almost full, a better part for this PC), and closes again. Turn it off in Cantos PC Tuner, under Settings.</Description></RegistrationInfo>\n" +
                 "  <Triggers><TimeTrigger><Repetition><Interval>PT1H</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition><StartBoundary>" + start.ToString("s", CultureInfo.InvariantCulture) + "</StartBoundary><Enabled>true</Enabled></TimeTrigger></Triggers>\n" +
                 "  <Principals><Principal id=\"Author\"><UserId>" + x(sid) + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\n" +
                 "  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>true</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" +
@@ -118,14 +133,16 @@ namespace PCTuner
         internal static Func<bool, string> Switch = on => on ? Enable() : Disable();   // the tests have a stand-in
 
         // Saves the choice, and makes or removes the task to match. Returns null or an error; then the choice is taken back.
-        public static string Set(bool network, bool on)
+        public static string Set(bool network, bool on) { return Set(network ? "network" : "drives", on); }
+        public static string Set(string what, bool on)
         {
-            bool n = Network, d = Drives, was = n || d;
-            if (network) Network = on; else Drives = on;
-            bool now = Network || Drives; string err = null;
+            bool n = Network, d = Drives, p = Parts, was = n || d || p;
+            if (what == "network") Network = on; else if (what == "parts") Parts = on; else Drives = on;
+            bool now = Network || Drives || Parts, asked; string err = null;
             if (now != was) err = Switch(now);
-            if (err != null) { Network = n; Drives = d; return err; }
-            History.Add("Settings", on ? "Turned on an alert" : "Turned off an alert", L.T(network ? "New devices in the home network" : "A drive that's almost full"), "", "", on ? "Turn it off in Settings." : "");
+            if (err != null) { Network = n; Drives = d; Parts = p; return err; }
+            if (what == "parts" && on) Better.Remember(PartList.Newest(false, out asked));   // what's in the list today isn't news
+            History.Add("Settings", on ? "Turned on an alert" : "Turned off an alert", L.T(what == "network" ? "New devices in the home network" : what == "parts" ? "A better part for this PC" : "A drive that's almost full"), "", "", on ? "Turn it off in Settings." : "");
             return null;
         }
 

@@ -41,13 +41,12 @@ $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 
 if (-not $Notes) {
     $Notes = @"
 **What's new in $ver**
-- New on the This PC page, "What can I upgrade?": goes through your PC part by part (memory, drives, graphics card, processor, motherboard, power supply, Wi-Fi, screen and a laptop's battery), says which one is worth changing for what you do, and shows what fits
-- Each suggestion says what you would notice, what to check before you buy and how it is done
-- What is free comes first, like memory or a screen that runs slower than it can
-- New "Check a part I found": type a name from an ad, or paste the whole ad, and it says whether it fits your PC, about how much faster it is than what you have, and what to look at before you pay
-- New "My shopping list": checks whether the parts on it go together and whether the power supply is strong enough for them. Print it or save it
-- The list of parts is updated online, so new ones show up without a new version of the program. Nothing about your PC or its parts is sent
-- "Why is it slow?" now says when Windows is on a hard disk or the memory is too small, and the Gaming check-up says when a part holds games back. Both open what fits
+- New "Fill in my parts" on the This PC page: type what Windows can't see, like your power supply, or correct what it gets wrong. Everything is checked again with it, so a graphics card that needs a stronger power supply says so
+- Prices: "What can I upgrade?" and the shopping list show about what each part costs in US shops, and what the whole list costs together
+- "Check a part I found" says whether the price in an ad is fair: next to a new one, and next to what others ask for a used graphics card
+- New "Will my games run?": compares what each game's maker asks for with your PC, and with a part you might buy. About 150 games are in the list, and it can ask Steam about others
+- New alert, off until you turn it on: tells you when a new part fits your PC and is worth it, or when a part on your shopping list got cheaper
+- "Check a part I found" knows many more old graphics cards
 - Everything new is in Spanish too
 
 **Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit. If you have 1.1.0 or newer, the Update button at the bottom left installs this one.

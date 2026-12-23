@@ -49,9 +49,11 @@ namespace PCTuner
             Add(flow, L.T(u.Part), Theme.Head, Theme.Text, 0, w);
             Add(flow, L.T(Adviser.WorthName(u.Worth)) + " · " + u.Short, Theme.Bold, WorthColor(u.Worth), 2, w);
             if (u.Have.Length > 0) { Add(flow, L.T("In this PC now"), Theme.Base, Theme.Muted, 10, w); Add(flow, u.Have, Theme.Base, Theme.Text, 1, w); }
+            if (u.Fill != null && u.Do != "mine:" + u.Fill) { var b = Small(L.T("Not right? Fill it in"), L.T(u.Part), () => act("mine:" + u.Fill), w); b.Tag = "mine"; b.Margin = new Padding(0, Ui.S(5), 0, 0); flow.Controls.Add(b); }
             Add(flow, u.Why, Theme.Base, Theme.Text, 10, w);
             if (u.Note != null && u.Offers.Count > 0) Add(flow, u.Note, Theme.Base, Theme.Muted, 6, w);
             if (u.Do != null) { var b = Ui.Btn(u.DoText, (s, e) => act(u.Do), u.Worth == Worth.Free); b.Margin = new Padding(0, Ui.S(10), 0, 0); b.MaximumSize = new Size(w, 0); flow.Controls.Add(b); }
+            if (u.Offers.Count > 0 && (u.Key == "graphics" || u.Key == "processor" || u.Key == "memory" || u.Key == "board")) { var b = Small(L.T("What would change in my games?"), L.T(u.Part), () => act("games:" + u.Key), w); b.Tag = "games"; b.Margin = new Padding(0, Ui.S(8), 0, 0); flow.Controls.Add(b); }
             if (u.Offers.Count > 0)
             {
                 Add(flow, L.T(u.Worth == Worth.Fine || u.Worth == Worth.No ? "You don't need it now. This would fit:" : u.Worth == Worth.Look ? "If you need a new one:" : "What fits this PC"), Theme.Head, Theme.Text, 16, w);
@@ -64,6 +66,7 @@ namespace PCTuner
                 foreach (var s in u.Steps) Add(flow, ++i + ".  " + s, Theme.Base, Theme.Text, 4, w);
             }
             if (u.Offers.Count > 0) Add(flow, L.T(Adviser.Small_), Theme.Base, Theme.Muted, 16, w);
+            if (u.Offers.Count > 0 && !Watch.Parts) { var b = Small(L.T("Tell me when something better comes out"), L.T(u.Part), () => act("tell"), w); b.Tag = "tell"; b.Margin = new Padding(0, Ui.S(8), 0, 0); flow.Controls.Add(b); }
             flow.ResumeLayout();
         }
 
@@ -73,9 +76,9 @@ namespace PCTuner
             int inner = w - Ui.S(24);
             var c = Flow(FlowDirection.TopDown, back); c.WrapContents = false; c.Margin = new Padding(0, Ui.S(8), 0, 0); c.Padding = new Padding(Ui.S(12), Ui.S(10), Ui.S(12), Ui.S(10)); c.MinimumSize = new Size(w, 0);
             c.AccessibleName = o.Title;
-            Add(c, o.Title, Theme.Bold, Theme.Text, 0, inner);
+            Add(c, o.Title, Theme.Bold, Theme.Text, 0, inner); if (o.Price != null) Add(c, o.Price, Theme.Base, Theme.Muted, 1, inner);
             var marks = new List<Tuple<string, Color>> { Tuple.Create(o.Fit, Theme.For(o.FitSev)) };
-            if (o.Pick) marks.Insert(0, Tuple.Create(L.T("Look at this one first"), Theme.Accent)); if (o.New) marks.Add(Tuple.Create(L.T("New on the market"), Theme.Info));
+            if (o.Pick) marks.Insert(0, Tuple.Create(L.T("Look at this one first"), Theme.Accent)); if (o.Value) marks.Add(Tuple.Create(L.T("Most speed for the money"), Theme.Good)); if (o.New) marks.Add(Tuple.Create(L.T("New on the market"), Theme.Info));
             var row = Flow(FlowDirection.LeftToRight, back); row.MaximumSize = new Size(inner, 0); row.Margin = new Padding(0, Ui.S(3), 0, 0);
             foreach (var m in marks)
             {
@@ -135,7 +138,7 @@ namespace PCTuner
     class UpgradeTab : Panel
     {
         readonly Page page; readonly Label summary; readonly DataGridView grid; readonly UpgradePane pane; readonly ComboBox use; readonly Panel split;
-        readonly Button found, shop; PcFacts facts; PartList parts; List<Upgrade> list = new List<Upgrade>(); bool filling;
+        readonly Button found, shop, mine, runs; PcFacts facts; PartList parts; List<Upgrade> list = new List<Upgrade>(); bool filling;
         internal static Action<string> Browser = u => Unelevated.Start(u, "");   // the self-test puts a stand-in here
 
         public UpgradeTab(Page page, FlowLayoutPanel bar)
@@ -145,7 +148,9 @@ namespace PCTuner
             use = Ui.Combo(200); use.AccessibleName = l.Text; foreach (var u in Adviser.Uses) use.Items.Add(L.T(Adviser.UseName(u))); use.Width = use.Items.Cast<string>().Max(x => TextRenderer.MeasureText(x, use.Font).Width) + Ui.S(30); bar.Controls.Add(use);
             use.SelectedIndexChanged += (s, e) => { if (filling || facts == null) return; Settings.Set("upgradeUse", Adviser.Uses[use.SelectedIndex]); Fill(); };
             found = Ui.Btn("Check a part I found", (s, e) => { if (facts == null) return; PartCheckDialog.Open(page, Ask(), parts); Listed(); }); shop = Ui.Btn("My shopping list", (s, e) => { if (facts == null) return; ShopDialog.Open(page, Ask(), parts); Listed(); });
-            Ui.TipOn(found, L.T("Type a name from an ad: it says whether it fits this PC and what you'd notice.")); shop.Text = Shop.Title; bar.Controls.Add(found); bar.Controls.Add(shop); found.Enabled = shop.Enabled = false;
+            Ui.TipOn(found, L.T("Type a name from an ad: it says whether it fits this PC and what you'd notice.")); shop.Text = Shop.Title; mine = Ui.Btn("Fill in my parts", (s, e) => Do("mine:")); Ui.TipOn(mine, L.T("Type what Windows can't see or gets wrong, like your power supply. Then everything is checked again."));
+            runs = Ui.Btn("Will my games run?", (s, e) => Do("games")); Ui.TipOn(runs, L.T("What each game's maker asks for, next to this PC and to a part you might buy."));
+            bar.Controls.Add(mine); bar.Controls.Add(found); bar.Controls.Add(shop); bar.Controls.Add(runs); found.Enabled = shop.Enabled = mine.Enabled = runs.Enabled = false;
             summary = new Label { UseMnemonic = false, Font = Theme.Bold, ForeColor = Theme.Text, Dock = DockStyle.Top, AutoSize = false, Height = Ui.S(30), TextAlign = ContentAlignment.MiddleLeft };
 
             grid = Ui.Grid(); grid.MultiSelect = false;
@@ -178,12 +183,21 @@ namespace PCTuner
 
         void Do(string what)
         {
+            if (what.StartsWith("mine:")) { string k = what.Substring(5); var t = Mine(k.Length == 0 ? null : k); return; }
+            if (what.StartsWith("games")) { if (facts != null) GamesDialog.Open(page, facts, parts, what.Length > 6 ? what.Substring(6) : null); return; }
+            if (what == "tell") { var t = TellMe(); return; }
             if (what == "back up") { CopyDialog.Open(page); return; }
             if (what == "list") { shop.Text = Shop.Title; page.SetStatus(L.T("My shopping list, at the top, checks whether everything on it goes together.")); return; }
             if (what == "full") { page.SetStatus(L.F("The shopping list is full ({0} parts). Remove something first.", Shop.Most)); return; }
             if (what.StartsWith("search:")) { Browser(Lookup.Url(what.Substring(7))); page.SetStatus(L.T("The search is open in your browser.")); return; }
             Util.Open(what);
         }
+
+        internal Func<string, Task> Mine = k => Task.FromResult(0);   // opens "My parts": the page does it, because the other list changes too
+        internal Func<Task> TellMe = () => Task.FromResult(0);        // turns the heads-up on, after asking
+        internal PcFacts Facts { get { return facts; } }
+        internal PartList Parts { get { return parts; } }
+        internal Button MineButton { get { return mine; } }
 
         Adviser Ask() { return new Adviser(facts, parts, Settings.Get("upgradeUse")); }
         void Listed() { shop.Text = Shop.Title; pane.Again(); }
@@ -202,13 +216,13 @@ namespace PCTuner
             var a = Task.Run(read); var b = Task.Run(() => PartList.Newest(online, out asked));
             facts = await a; parts = await b;
             if (IsDisposed) return;
-            found.Enabled = shop.Enabled = true;
+            found.Enabled = shop.Enabled = mine.Enabled = runs.Enabled = true;
             Fill();
             Ui.Empty(grid, "Windows didn't answer. Press Check again.", false);
             string day = parts.Date.ToString("D", L.Culture);
             string s = asked ? L.F("Parts list of {0}, checked online just now.", day) : online ? L.F("The newest parts list couldn't be read (no internet?). This one is of {0}.", day) : L.F("Parts list of {0}. Press Check again to look for a newer one.", day);
             if ((DateTime.Today - parts.Date).TotalDays > 150) s += " " + L.T("That's a while ago, so newer parts may be out.");
-            page.SetStatus(s);
+            page.SetStatus(s); if (asked && Watch.Parts) { var p = parts; await Task.Run(() => Better.Remember(p)); }   // seen, so not told again
         }
 
         void Fill()

@@ -1,11 +1,11 @@
-# The parts list (assets/parts.json)
+# The parts list (assets/parts.json) and the games list (assets/games.json)
 
 **This PC → What can I upgrade?** gets every product, chipset and speed number from [`assets/parts.json`](../assets/parts.json). The file is built into the program, and the program also reads the newest copy from this repository's `main` branch each time somebody checks. So a change pushed to `main` reaches everyone at their next check, without a new version. Nothing about anyone's PC is sent for it.
 
 ## Change it
 
 1. Edit `assets/parts.json` and set `date` to today (`2026-12-22`). A list older than the one built into the program isn't used.
-2. Run the self-test (see [TESTING.md](../TESTING.md)). Checks 113 to 125 read the whole file, look for a line that was left out or a part that fits nothing, go through the advice for a thousand made-up PCs, and make sure that **Check a part I found** reads every name in it.
+2. Run the self-test (see [TESTING.md](../TESTING.md)). Checks 113 to 125 and 135 to 137 read the whole file, look for a line that was left out or a part that fits nothing, go through the advice for a thousand made-up PCs, and make sure that **Check a part I found** reads every name in it.
 3. Push it to `main`.
 
 A mistake can't break the program: a line it doesn't understand is left out, and a file that isn't a whole list is refused, so people keep the last good one.
@@ -25,6 +25,11 @@ Texts are at most 60 characters, on one line, without web addresses. Dates are `
 | `memory`, `ssds`, `hdds`, `psus`, `wifi` | Products to offer. In `psus`, `{0}` in the name is the number of watts. `was` in `ssds` is the name it had before. |
 | `bundles` | A board with a processor: `board`, `cpu` (a name from `cpus`), `ddr`, and `use` (`value` for everyone, `games` or `work`). |
 | `cooler` | The cooler to suggest, and its height in `mm`. |
+| `older` | Cards from before 2014, only so old PCs are understood: `n` and `i`. They're kept apart because version 2.8.0 would mix up names like Radeon 580 and GTX 580. |
+| `prices` | The day the prices were looked up. After 120 days the program says they may have changed a lot, after a year it shows none. |
+| `usd` | What it costs new in US shops, in whole dollars: `[from]` or `[from, to]`. In `ssds`, `hdds` and `psus` one for each size, like `{ "1000": [120, 150] }`. Leave it out when you don't know. |
+| `used` | In `gpus`: what a used one goes for, `[from, to]`. |
+| `kits`, `screens` | Prices of memory (`ddr`, `form`, `gb` in all) and of screens (`h` lines, `hz`). |
 
 **The speed numbers are rough ones of our own**, only good enough to say "about twice as fast". For `gpus`, an RTX 3060 is 100. For `cpus`, `core` is 100 for a Core i5-8500 or a Ryzen 5 3600. Compare a new part with one that's already in the list, using a few independent reviews, and round. Don't copy anyone's table.
 
@@ -33,3 +38,17 @@ Texts are at most 60 characters, on one line, without web addresses. Dates are `
 - New graphics cards, processors and sockets.
 - Products that shops no longer sell: take away `buy`, or the line. Keep old cards without `buy`, so PCs that have them are still understood.
 - The sentences in `notes`: prices and plans change.
+- **Prices.** Look at two or three shops for a normal offer, not the cheapest one of the week, and round to about 10 dollars. Then set `prices` to that day. People who turned on the alert are told when something on their shopping list got at least a tenth cheaper, so change a price only when it really did.
+
+## The games list
+
+**Will my games run?** gets what a game needs from [`assets/games.json`](../assets/games.json), in the same way: it's built in, and the newest one is read from `main`.
+
+| Field | What it is |
+| --- | --- |
+| `n`, `also` | The game's name, and other names people use, with ` / ` between them. |
+| `id` | Its number on Steam, when it's sold there. |
+| `gb`, `ssd`, `rays`, `secure` | The space it takes; `true` when it has to be on an SSD, needs a card with ray tracing, or needs Secure Boot. |
+| `min`, `rec` | What the maker asks for at least, and recommends: `gpu` and `cpu` (names the parts list knows, ` / ` between them), `ram` and `vram` in GB, `cores` when no processor is named, `h` when it's meant for a sharper screen than full HD (1440 or 2160). |
+
+Take the numbers from the maker's page or the game's page on Steam, and leave out what isn't there. **Ask Steam** in the program does the reading: its answers are kept in `mygames.json` in `%LOCALAPPDATA%\CantosPCTuner`, in the same form, so a line can be copied over after a look. Set `date` to today, run the self-test (checks 138 to 141 name every part it doesn't know) and push it to `main`.

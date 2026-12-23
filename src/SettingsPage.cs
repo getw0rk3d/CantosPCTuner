@@ -15,7 +15,7 @@ namespace PCTuner
         readonly List<Control> sections = new List<Control>();
         readonly List<Label> wraps = new List<Label>();
         CheckBox trayOn, trayStart; ComboBox darks, lights, accents;
-        readonly CheckBox weeklyOn, watchOn, alertNet, alertDrive, wClean, wBackup, wApps, wCheck, restoreFirst, remember, checkUpdates, simple, details;
+        readonly CheckBox weeklyOn, watchOn, alertNet, alertDrive, alertParts, wClean, wBackup, wApps, wCheck, restoreFirst, remember, checkUpdates, simple, details;
         readonly ComboBox day, hour;
         readonly Label weeklyNote, weeklyLast, themeNote;
         readonly RadioButton tAuto, tLight, tDark, lAuto, lEn, lEs;
@@ -76,9 +76,12 @@ namespace PCTuner
                 "Looks once an hour, for about 20 seconds, and closes again. It works in networks you opened in Repair → Who's on my network before, and nowhere else.");
             alertDrive = Check(sw, "Tell me when a drive is almost full",
                 "Looks once an hour, and says it once a week at most. The Windows drive counts as almost full when less than a tenth of it is free, or less than 10 GB.");
-            alertNet.CheckedChanged += async (s, e) => { if (!loading) await Run("Saving…", () => SetAlert(alertNet, true)); };
-            alertDrive.CheckedChanged += async (s, e) => { if (!loading) await Run("Saving…", () => SetAlert(alertDrive, false)); };
-            Guard(alertNet); Guard(alertDrive);
+            alertNet.CheckedChanged += async (s, e) => { if (!loading) await Run("Saving…", () => SetAlert(alertNet, "network")); };
+            alertDrive.CheckedChanged += async (s, e) => { if (!loading) await Run("Saving…", () => SetAlert(alertDrive, "drives")); };
+            alertParts = Check(sw, "Tell me when there's a better part for this PC",
+                "Looks once a day whether the parts list on GitHub has something new. You're told when a new part fits this PC and is worth it, or when a part on your shopping list got at least a tenth cheaper. Nothing about this PC is sent.");
+            alertParts.CheckedChanged += async (s, e) => { if (!loading) await Run("Saving…", () => SetAlert(alertParts, "parts")); };
+            Guard(alertNet); Guard(alertDrive); Guard(alertParts);
 
             // ---- Icon by the clock ----
             var st = Section("Icon by the clock", null);
@@ -220,7 +223,7 @@ namespace PCTuner
             remember.Checked = Settings.RememberChoices;
             checkUpdates.Checked = Settings.CheckUpdates;
             simple.Checked = Settings.Simple;
-            alertNet.Checked = Watch.Network; alertDrive.Checked = Watch.Drives;
+            alertNet.Checked = Watch.Network; alertDrive.Checked = Watch.Drives; alertParts.Checked = Watch.Parts;
             details.Checked = Settings.Details;
             foreach (var rb in engines) rb.Checked = (string)rb.Tag == Settings.SearchEngine;
             loading = false;
@@ -274,12 +277,12 @@ namespace PCTuner
             SetStatus(want ? "On: you'll be told when a program adds itself to start-up." : "The start-up watch is off.");
         }
 
-        async Task SetAlert(CheckBox c, bool network)
+        async Task SetAlert(CheckBox c, string what)
         {
             bool want = c.Checked;
-            string err = await Task.Run(() => Watch.Set(network, want));
+            string err = await Task.Run(() => Watch.Set(what, want));
             if (err != null) { loading = true; c.Checked = !want; loading = false; Tell(L.F("Couldn't change the alert:\n\n{0}", err)); return; }
-            bool known = !network || !want || NetDevices.Load().Count > 0;
+            bool known = what != "network" || !want || NetDevices.Load().Count > 0;
             SetStatus(!want ? "Saved. The alert is off." : known ? "Saved. The alert is on." : "Saved. Now open Repair → Who's on my network once, so it knows who belongs there.");
         }
 

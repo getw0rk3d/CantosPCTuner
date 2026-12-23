@@ -16,6 +16,7 @@ namespace PCTuner
     {
         public string Name, Socket, Gen, Use = ""; public int P, E, T, W; public double Core; public bool X3d, Used, Mobile, Apu; public DateTime? Since;
         public bool? Win11;   // null: not known
+        public Cost Usd;
         public int Cores { get { return P + E; } }
         // How much it gets done with every core at work, and in games (where a few fast cores and extra cache count).
         // Rough numbers of our own, only used to put processors in order and to say "about twice".
@@ -24,17 +25,17 @@ namespace PCTuner
     }
 
     class BoardKind { public string Name, Socket; public string[] Fits, Ddr; public int M2, Stick, W; }
-    class Card { public string Name, Use; public int I, W, Gb, Psu; public bool X8, Rebar, Pin16, Slot; public DateTime? Since; }
+    class Card { public Cost Usd, Used; public string Name, Use; public int I, W, Gb, Psu; public bool X8, Rebar, Pin16, Slot; public DateTime? Since; }
     class Stick { public string Name, Ddr, Form; public DateTime? Since; }
-    class Ssd { public string Name, Was, Kind, Use = ""; public int Pcie, Mbs; public DateTime? Since; }
-    class Supply { public string Name; public int[] W; public string At(int w) { return Name.Replace("{0}", w.ToString(CultureInfo.InvariantCulture)); } }
-    class WifiCard { public string Name, Form, GenName; public int Gen; public DateTime? Since; }
-    class Bundle { public string Board, Cpu, Ddr, Use = ""; }
+    class Ssd { public Dictionary<int, Cost> Usd; public string Name, Was, Kind, Use = ""; public int Pcie, Mbs; public DateTime? Since; }
+    class Supply { public Dictionary<int, Cost> Usd; public string Name; public int[] W; public string At(int w) { return Name.Replace("{0}", w.ToString(CultureInfo.InvariantCulture)); } }
+    class WifiCard { public Cost Usd; public string Name, Form, GenName; public int Gen; public DateTime? Since; }
+    class Bundle { public Cost Usd; public string Board, Cpu, Ddr, Use = ""; }
 
     // The parts list of This PC → What can I upgrade? It's one text file on GitHub (assets/parts.json), so new parts show up
     // without a new version of the program: every check reads the newest copy. Without internet the last copy is used, or
     // the one built into the program, whichever is newer. Only names and numbers come from it: no links, nothing that runs.
-    class PartList
+    partial class PartList
     {
         public const int Format = 1;
         const int Most = 512 * 1024;
@@ -62,7 +63,7 @@ namespace PCTuner
                 var d = new JavaScriptSerializer { MaxJsonLength = Most, RecursionLimit = 12 }.DeserializeObject(text) as Dictionary<string, object>;
                 if (d == null || Num(d, "format", 0, 99) != Format) return null;   // a later format needs a later program
                 var p = new PartList();
-                var date = Day(d, "date"); if (date == null) return null; p.Date = date.Value;
+                var date = Day(d, "date"); if (date == null) return null; p.Date = date.Value; date = Day(d, "prices"); if (date != null) p.Prices = date.Value;
                 var n = Of(d, "notes") as Dictionary<string, object>;
                 if (n != null) foreach (var k in n) { var v = k.Value as Dictionary<string, object>; if (v == null) continue; string en = Say(v, "en", 300), es = Say(v, "es", 300); if (en != null && es != null) p.notes[k.Key] = new[] { en, es }; }
                 foreach (var o in Rows(d, "boards"))
@@ -72,34 +73,36 @@ namespace PCTuner
                 }
                 foreach (var o in Rows(d, "cpus"))
                 {
-                    var c = new Chip { Name = Say(o, "n"), Socket = Say(o, "s"), Gen = Say(o, "g"), P = Num(o, "p", 0, 512), E = Num(o, "e", 0, 512), T = Num(o, "t", 0, 1024), W = Num(o, "w", 0, 1000), Core = Num(o, "core", 0, 2000), X3d = Yes(o, "x3d"), Used = Yes(o, "used"), Use = Say(o, "use") ?? "", Since = Day(o, "since"), Win11 = true };
+                    var c = new Chip { Name = Say(o, "n"), Socket = Say(o, "s"), Gen = Say(o, "g"), P = Num(o, "p", 0, 512), E = Num(o, "e", 0, 512), T = Num(o, "t", 0, 1024), W = Num(o, "w", 0, 1000), Core = Num(o, "core", 0, 2000), X3d = Yes(o, "x3d"), Used = Yes(o, "used"), Use = Say(o, "use") ?? "", Since = Day(o, "since"), Win11 = true, Usd = Usd(Of(o, "usd")) };
                     if (c.Name != null && c.Socket != null && c.Gen != null && c.P > 0 && c.T >= c.Cores && c.W > 0 && c.Core > 0) p.Cpus.Add(c);
                 }
-                foreach (var o in Rows(d, "gpus"))
+                foreach (var o in Rows(d, "gpus").Concat(Rows(d, "older")))
                 {
-                    var g = new Card { Name = Say(o, "n"), I = Num(o, "i", 0, 5000), W = Num(o, "w", 0, 1500), Gb = Num(o, "gb", 0, 512), Psu = Num(o, "psu", 0, 3000), Use = Say(o, "buy"), X8 = Yes(o, "x8"), Rebar = Yes(o, "rebar"), Pin16 = Yes(o, "pin16"), Slot = Yes(o, "slot"), Since = Day(o, "since") };
+                    var g = new Card { Name = Say(o, "n"), I = Num(o, "i", 0, 5000), W = Num(o, "w", 0, 1500), Gb = Num(o, "gb", 0, 512), Psu = Num(o, "psu", 0, 3000), Use = Say(o, "buy"), X8 = Yes(o, "x8"), Rebar = Yes(o, "rebar"), Pin16 = Yes(o, "pin16"), Slot = Yes(o, "slot"), Since = Day(o, "since"), Usd = Usd(Of(o, "usd")), Used = Usd(Of(o, "used")) };
                     if (g.Name != null && g.I > 0 && g.W > 0 && g.Psu > 0) p.Cards.Add(g);
                 }
                 foreach (var o in Rows(d, "memory")) { var m = new Stick { Name = Say(o, "n"), Ddr = Say(o, "ddr"), Form = Say(o, "form"), Since = Day(o, "since") }; if (m.Name != null && m.Ddr != null && m.Form != null) p.Memory.Add(m); }
-                foreach (var o in Rows(d, "ssds")) { var s = new Ssd { Name = Say(o, "n"), Was = Say(o, "was"), Kind = Say(o, "kind"), Use = Say(o, "use") ?? "", Pcie = Num(o, "pcie", 0, 9), Mbs = Num(o, "mbs", 0, 200000), Since = Day(o, "since") }; if (s.Name != null && (s.Kind == "sata" || s.Kind == "nvme" && s.Pcie > 0) && s.Mbs > 0) p.Ssds.Add(s); }
-                foreach (var o in Rows(d, "hdds")) if (Say(o, "n") != null) p.Hdds.Add(Say(o, "n"));
-                foreach (var o in Rows(d, "psus")) { var w = Of(o, "w") as IEnumerable; var s = new Supply { Name = Say(o, "n"), W = w == null ? new int[0] : w.OfType<int>().Where(x => x >= 200 && x <= 3000).ToArray() }; if (s.Name != null && s.W.Length > 0) p.Psus.Add(s); }
-                foreach (var o in Rows(d, "wifi")) { var w = new WifiCard { Name = Say(o, "n"), Form = Say(o, "form"), Gen = Num(o, "gen", 0, 20), GenName = Say(o, "name"), Since = Day(o, "since") }; if (w.Name != null && w.Form != null && w.Gen > 0 && w.GenName != null) p.Wifi.Add(w); }
-                foreach (var o in Rows(d, "bundles")) { var b = new Bundle { Board = Say(o, "board"), Cpu = Say(o, "cpu"), Ddr = Say(o, "ddr"), Use = Say(o, "use") ?? "" }; if (b.Board != null && b.Ddr != null && p.Cpus.Any(c => c.Name == b.Cpu)) p.Bundles.Add(b); }
+                foreach (var o in Rows(d, "ssds")) { var s = new Ssd { Name = Say(o, "n"), Was = Say(o, "was"), Kind = Say(o, "kind"), Use = Say(o, "use") ?? "", Pcie = Num(o, "pcie", 0, 9), Mbs = Num(o, "mbs", 0, 200000), Since = Day(o, "since"), Usd = Sizes(Of(o, "usd")) }; if (s.Name != null && (s.Kind == "sata" || s.Kind == "nvme" && s.Pcie > 0) && s.Mbs > 0) p.Ssds.Add(s); }
+                foreach (var o in Rows(d, "hdds")) if (Say(o, "n") != null) { p.Hdds.Add(Say(o, "n")); p.HddUsd[Say(o, "n")] = Sizes(Of(o, "usd")); }
+                foreach (var o in Rows(d, "psus")) { var w = Of(o, "w") as IEnumerable; var s = new Supply { Name = Say(o, "n"), W = w == null ? new int[0] : w.OfType<int>().Where(x => x >= 200 && x <= 3000).ToArray(), Usd = Sizes(Of(o, "usd")) }; if (s.Name != null && s.W.Length > 0) p.Psus.Add(s); }
+                foreach (var o in Rows(d, "wifi")) { var w = new WifiCard { Name = Say(o, "n"), Form = Say(o, "form"), Gen = Num(o, "gen", 0, 20), GenName = Say(o, "name"), Since = Day(o, "since"), Usd = Usd(Of(o, "usd")) }; if (w.Name != null && w.Form != null && w.Gen > 0 && w.GenName != null) p.Wifi.Add(w); }
+                foreach (var o in Rows(d, "bundles")) { var b = new Bundle { Board = Say(o, "board"), Cpu = Say(o, "cpu"), Ddr = Say(o, "ddr"), Use = Say(o, "use") ?? "", Usd = Usd(Of(o, "usd")) }; if (b.Board != null && b.Ddr != null && p.Cpus.Any(c => c.Name == b.Cpu)) p.Bundles.Add(b); }
                 var cool = Of(d, "cooler") as Dictionary<string, object>;
-                if (cool != null) { p.Cooler = Say(cool, "n"); p.CoolerMm = Num(cool, "mm", 0, 400); }
+                if (cool != null) { p.Cooler = Say(cool, "n"); p.CoolerMm = Num(cool, "mm", 0, 400); p.CoolerUsd = Usd(Of(cool, "usd")); }
+                foreach (var o in Rows(d, "kits")) { var k = new Kit { Ddr = Say(o, "ddr"), Form = Say(o, "form"), Gb = Num(o, "gb", 0, 4096), Usd = Usd(Of(o, "usd")) }; if (k.Ddr != null && k.Form != null && k.Gb > 0 && k.Usd != null) p.Kits.Add(k); }
+                foreach (var o in Rows(d, "screens")) { var s = new ScreenCost { H = Num(o, "h", 0, 9000), Hz = Num(o, "hz", 0, 2000), Usd = Usd(Of(o, "usd")) }; if (s.H > 0 && s.Hz > 0 && s.Usd != null) p.ScreenCosts.Add(s); }
                 return p.Boards.Count == 0 || p.Cpus.Count == 0 || p.Cards.Count(c => c.Use != null) == 0 || p.Memory.Count == 0 || p.Ssds.Count == 0 ? null : p;
             }
             catch (Exception ex) { Util.Log("Parts list: can't be read: " + ex.Message); return null; }
         }
 
-        static object Of(Dictionary<string, object> d, string k) { object v; return d.TryGetValue(k, out v) ? v : null; }
-        static IEnumerable<Dictionary<string, object>> Rows(Dictionary<string, object> d, string k) { var a = Of(d, k) as IEnumerable; return a == null || a is string ? Enumerable.Empty<Dictionary<string, object>>() : a.OfType<Dictionary<string, object>>().Take(500); }
-        static bool Yes(Dictionary<string, object> d, string k) { return true.Equals(Of(d, k)); }
+        internal static object Of(Dictionary<string, object> d, string k) { object v; return d.TryGetValue(k, out v) ? v : null; }
+        internal static IEnumerable<Dictionary<string, object>> Rows(Dictionary<string, object> d, string k, int most = 500) { var a = Of(d, k) as IEnumerable; return a == null || a is string ? Enumerable.Empty<Dictionary<string, object>>() : a.OfType<Dictionary<string, object>>().Take(most); }
+        internal static bool Yes(Dictionary<string, object> d, string k) { return true.Equals(Of(d, k)); }
         static string[] Words(Dictionary<string, object> d, string k) { return (Say(d, k, 100) ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); }
 
         // Names go on the screen and into an online search, so: one line of ordinary characters, not too long, and no web address.
-        static string Say(Dictionary<string, object> d, string k, int most = 60)
+        internal static string Say(Dictionary<string, object> d, string k, int most = 60)
         {
             var s = Of(d, k) as string;
             if (s == null) return null;
@@ -107,9 +110,9 @@ namespace PCTuner
             return s.Length == 0 || s.Length > most || s.Any(char.IsControl) || s.IndexOf("://", StringComparison.Ordinal) >= 0 || s.IndexOf("www.", StringComparison.OrdinalIgnoreCase) >= 0 ? null : s;
         }
 
-        static int Num(Dictionary<string, object> d, string k, int least, int most) { var v = Of(d, k); return v is int && (int)v >= least && (int)v <= most ? (int)v : 0; }
+        internal static int Num(Dictionary<string, object> d, string k, int least, int most) { var v = Of(d, k); return v is int && (int)v >= least && (int)v <= most ? (int)v : 0; }
 
-        static DateTime? Day(Dictionary<string, object> d, string k)
+        internal static DateTime? Day(Dictionary<string, object> d, string k)
         {
             DateTime t;
             return DateTime.TryParseExact(Of(d, k) as string, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out t) && t.Year >= 2020 && t.Year < 2100 ? t : (DateTime?)null;
@@ -119,7 +122,7 @@ namespace PCTuner
 
         internal static string Url = "https://raw.githubusercontent.com/" + Updater.Repo + "/main/assets/parts.json";
         internal static string Saved { get { return Path.Combine(Util.AppDir, "parts.json"); } }
-        internal static Func<string> Fetch = Download;   // the self-test puts a stand-in here
+        internal static Func<string> Fetch = () => Download(Url, Most);   // the self-test puts a stand-in here
 
         static string BuiltInText()
         {
@@ -130,20 +133,20 @@ namespace PCTuner
         public static PartList BuiltIn() { return Parse(BuiltInText()); }
 
         // Asks GitHub for the file, the way any website is opened. Nothing about the PC or its parts is sent.
-        static string Download()
+        internal static string Download(string url, int most)
         {
             if (!Net.Online()) return null;
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            var rq = (HttpWebRequest)WebRequest.Create(Url);
+            var rq = (HttpWebRequest)WebRequest.Create(url);
             rq.UserAgent = "CantosPCTuner/" + Updater.CurrentText; rq.Timeout = 8000; rq.ReadWriteTimeout = 8000;
             rq.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
             rq.AutomaticDecompression = DecompressionMethods.GZip;
             using (var rs = rq.GetResponse())
             using (var sr = new StreamReader(rs.GetResponseStream(), Encoding.UTF8))
             {
-                var buf = new char[Most + 1]; int n = 0, got;
+                var buf = new char[most + 1]; int n = 0, got;
                 while (n < buf.Length && (got = sr.Read(buf, n, buf.Length - n)) > 0) n += got;
-                return n > Most ? null : new string(buf, 0, n);
+                return n > most ? null : new string(buf, 0, n);
             }
         }
 

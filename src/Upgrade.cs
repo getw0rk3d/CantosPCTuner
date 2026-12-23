@@ -17,14 +17,15 @@ namespace PCTuner
         public string Why;      // of a part somebody found: why it fits or doesn't
         public string[] Buy;    // for the shopping list: English names that the reader of ads (Found.cs) understands again
         public List<string> Check = new List<string>();
-        public bool New, Pick;
+        public bool New, Pick, Value;   // Value: the most speed for the money
+        public string Price; public int[] Sizes;   // Sizes: a drive that's offered in more than one size, in GB
     }
 
     // One part of the PC: what's in it now, whether changing it is worth it and why, and what would fit.
     // Part is English (the list translates it); everything else is in the app's language already.
     class Upgrade
     {
-        public string Key, Part, Have = "", Short = "", Why = "", Note, Do, DoText; public Worth Worth = Worth.Fine; public int Score; public bool NewPc;
+        public string Key, Part, Have = "", Short = "", Why = "", Note, Do, DoText, Fill; public Worth Worth = Worth.Fine; public int Score; public bool NewPc;   // Fill: the box of "My parts" for it
         public List<Offer> Offers = new List<Offer>(); public List<string> Steps = new List<string>(), Common = new List<string>();   // Common: what to check for every offer
     }
 
@@ -79,9 +80,18 @@ namespace PCTuner
             get
             {
                 long ram = f.Ram.Sum(r => r.Bytes);
-                return string.Join(", ", new[] { Brand != null ? Nice(Brand) : null, Short(f.Cpu ?? ""), Board != null ? Board.Name : null, CardName, ram > 0 ? ThisPc.Gb(ram) + (Ddr != null ? " " + Ddr : "") : null }.Where(x => !string.IsNullOrEmpty(x)));
+                return string.Join(", ", new[] { Brand != null ? Nice(Brand) : null, Short(f.Cpu ?? ""), Board != null ? Board.Name : null, CardName, ram > 0 ? ThisPc.Gb(ram) + (Ddr != null ? " " + Ddr : "") : null, Own > 0 ? Own + " W" : null }.Where(x => !string.IsNullOrEmpty(x)));
             }
         }
+
+        // What the user filled in: the watts of the power supply (0: not known), and whether there's a free M.2 slot (null: not known).
+        internal int Own { get { return Fixed || f.Mine == null ? 0 : f.Mine.Watts; } }
+        bool? Slot2 { get { return Fixed || f.Mine == null ? null : f.Mine.M2; } }
+        int CardRoom { get { return f.Mine == null ? 0 : f.Mine.CardRoom; } }
+        int CoolerRoom { get { return f.Mine == null ? 0 : f.Mine.CoolerRoom; } }
+
+        // Whether the cooler the list names goes into this case.
+        string CoolerFits { get { int room = CoolerRoom; return room == 0 || p.CoolerMm == 0 ? null : room >= p.CoolerMm ? L.F("That cooler fits in your case, which has room for {0} mm.", room) : L.F("Your case only has room for {0} mm, so take a lower cooler than that one.", room); } }
 
         // Graphics built into the processor, on the same scale as the cards. 0: not one of those.
         double BuiltInSpeed(string n)
@@ -133,6 +143,13 @@ namespace PCTuner
                 u.Common = u.Offers[0].Check.Where(t => u.Offers.All(o => o.Check.Contains(t))).ToList();
                 foreach (var o in u.Offers) o.Check = o.Check.Except(u.Common).ToList();
             }
+            foreach (var u in l)
+            {
+                u.Fill = u.Key == "memory" || u.Key == "graphics" || u.Key == "processor" || u.Key == "board" || u.Key == "wifi" || u.Key == "power" ? u.Key : u.Key == "drives" && !Fixed && Pcie > 0 ? "m2" : null;
+                bool blank = u.Key == "memory" && !stickKnown && !(Ddr ?? "").StartsWith("LP") || u.Key == "graphics" && (CardName == null || unknownCard) || u.Key == "processor" && Cpu.Core <= 0 || u.Key == "board" && Board == null && !Fixed && Brand == null;
+                if (blank && u.Do == null) { u.Do = "mine:" + u.Key; u.DoText = "Fill it in yourself"; }
+            }
+            PutPrices(l);
             var best = l.Where(u => u.Worth == Worth.Good).OrderByDescending(u => u.Score).FirstOrDefault();
             if (best != null) best.Worth = Worth.Best;
             return l.Select((u, i) => new { u, i }).OrderBy(x => x.u.Worth).ThenByDescending(x => x.u.Worth == Worth.Good ? x.u.Score : 0).ThenBy(x => x.i).Select(x => x.u).ToList();
@@ -292,10 +309,10 @@ namespace PCTuner
 
             Action<Ssd> add = s =>
             {
-                var o = new Offer { Title = L.F("{0}, {1}", s.Name, sizes), Query = s.Name + " " + Tb(a) + " SSD", New = p.IsNew(s.Since), Buy = new[] { s.Name + (s.Kind == "nvme" ? " NVMe SSD " : " SATA SSD ") + Tb(a) } };
+                var o = new Offer { Title = L.F("{0}, {1}", s.Name, sizes), Query = s.Name + " " + Tb(a) + " SSD", Sizes = a == b ? null : new[] { a, b }, New = p.IsNew(s.Since), Buy = new[] { s.Name + (s.Kind == "nvme" ? " NVMe SSD " : " SATA SSD ") + Tb(a) } };
                 bool m2 = s.Kind == "nvme";
                 if (!m2) { bool swap = win != null && (win.Bus == "SATA" || win.Bus == "ATA") && !games; o.Fit = L.T(swap ? "Fits in place of the old one" : Laptop ? "Check the slot" : "Check for a free place"); o.FitSev = swap ? Sev.Good : Sev.Info; }
-                else { bool swap = nvme && !games; o.Fit = L.T(swap ? "Fits in place of the old one" : "Check for a free M.2 slot"); o.FitSev = swap ? Sev.Good : Sev.Info; }
+                else { bool swap = nvme && !games; o.Fit = L.T(swap ? "Fits in place of the old one" : Slot2 == true ? "Fits" : "Check for a free M.2 slot"); o.FitSev = swap || Slot2 == true ? Sev.Good : Sev.Info; }
                 int cap = m2 ? Math.Min(s.Mbs, Pcie == 3 ? 3500 : Pcie == 4 ? 7300 : 99999) : s.Mbs;
                 o.Gain = hdd ? L.T("Windows starts in well under a minute, programs open almost at once, and the drive makes no sound.")
                        : games ? L.T("Games load in a fraction of the time, and there's room for more of them.")
@@ -303,14 +320,14 @@ namespace PCTuner
                        : L.T(s.Pcie >= 5 ? "The fastest there is. You'd only notice it when you copy or edit very large files." : m2 && !nvme ? "Big files copy much faster. Windows and programs open a little quicker." : "More room. In speed you'd hardly notice a difference.");
                 o.Gain += " " + (cap < s.Mbs * 0.9 ? L.F("In this PC it reads up to about {0} MB/s, because its slots are an older version.", cap.ToString("N0", L.Culture)) : L.F("Reads up to {0} MB/s.", s.Mbs.ToString("N0", L.Culture)));
                 if (s.Was != null) o.Check.Add(L.F("Shops may still have it under its old name, {0}.", s.Was));
-                if (m2 && !(nvme && !games)) o.Check.Add(L.T("Look for a free M.2 slot on the board first: a small flat connector with a screw, often under a metal cover. The board's manual shows how many there are."));
+                if (m2 && !(nvme && !games) && Slot2 == null) o.Check.Add(L.T("Look for a free M.2 slot on the board first: a small flat connector with a screw, often under a metal cover. The board's manual shows how many there are."));
                 if (m2 && !Laptop && plain && !(nvme && !games)) o.Check.Add(L.T("On some boards an SSD in that slot turns one or two SATA ports off. The manual says which."));
                 if (m2 && Laptop) o.Check.Add(L.T("Check the length: most laptops take 2280 (80 mm), some small ones only 2230 or 2242."));
                 if (!m2 && !Laptop) o.Check.Add(L.T("It needs a SATA cable to the board and a plug from the power supply. A desktop case may need a small bracket for it."));
                 u.Offers.Add(o);
             };
-            if (plain || !Fixed) foreach (var s in p.Ssds.Where(s => s.Kind == "sata").Take(hdd || Pcie == 0 ? 2 : 0)) add(s);
-            if (Pcie > 0 && !(Laptop && hdd && Cpu.Core < 80)) foreach (var s in p.Ssds.Where(s => s.Kind == "nvme" && s.Pcie <= Math.Max(4, Pcie) && (Pcie > 3 || s.Use == "value") && (s.Pcie < 5 || use == "work") && !(Fixed && s.Use == "fast")).Take(use == "work" ? 4 : 2)) add(s);
+            if (plain || !Fixed) foreach (var s in p.Ssds.Where(s => s.Kind == "sata").Take(hdd || Pcie == 0 || Slot2 == false && !(nvme && !games) ? 2 : 0)) add(s);
+            if (Pcie > 0 && !(Laptop && hdd && Cpu.Core < 80) && !(Slot2 == false && !(nvme && !games))) foreach (var s in p.Ssds.Where(s => s.Kind == "nvme" && s.Pcie <= Math.Max(4, Pcie) && (Pcie > 3 || s.Use == "value") && (s.Pcie < 5 || use == "work") && !(Fixed && s.Use == "fast")).Take(use == "work" ? 4 : 2)) add(s);
             if (!Fixed && (use == "work" || full) && p.Hdds.Count > 0)
                 u.Offers.Add(new Offer { Title = L.T("A hard disk of 4 TB or more, beside the SSD"), Names = p.Hdds.ToArray(), Query = "4 TB", Buy = new[] { "hard disk 4 TB" }, Fit = L.T("Check for a free place"), FitSev = Sev.Info, Gain = L.T("A lot of room for little money, for photos, videos and backups. Too slow for Windows and new games."), Check = { L.T("It needs a free 3.5-inch place in the case, a SATA cable and a power plug.") } });
             if (u.Offers.Count > 0) u.Offers[0].Pick = u.Worth == Worth.Good;
@@ -377,6 +394,11 @@ namespace PCTuner
             foreach (var c in fit)
             {
                 var o = CardOffer(c, Cpu, 0); o.Pick = c == pick && (u.Worth == Worth.Good || u.Worth == Worth.Maybe);
+                if (Own > 0 && !Runs(c))
+                {
+                    int w = p.Psus.SelectMany(x => x.W).Where(x => x >= Watts(c, Cpu)).DefaultIfEmpty(0).Min();   // the new power supply goes on the list with it
+                    if (w > 0) { o.Buy = o.Buy.Concat(new[] { "Power supply " + w + " W" }).ToArray(); o.Check.Add(L.F("“Add to my list” puts a new power supply with it ({0} watts).", w)); }
+                }
                 u.Offers.Add(o); if (c == pick) cardPick = o;
             }
             pickCard = pick;
@@ -389,9 +411,13 @@ namespace PCTuner
         Card pickCard;
 
         // The power supply that runs the present card runs this one too.
-        bool Runs(Card c) { return c.Slot || ownCard && Card != null && (c.Psu <= Card.Psu || c.W <= Card.W + 10); }
+        internal bool Runs(Card c) { return c.Slot || Own > 0 && Own >= Enough(c, Cpu) || Own == 0 && ownCard && Card != null && (c.Psu <= Card.Psu || c.W <= Card.W + 10); }
 
         internal static string Maker(Card c) { return c.Name.StartsWith("Arc") ? "Intel " : c.Name.StartsWith("RTX") || c.Name.StartsWith("G") ? "NVIDIA GeForce " : "AMD Radeon "; }
+
+        // Makers ask for a lot, to be safe with a bad power supply, and one asks for more than the other for the same card. What the parts
+        // take at most, with 50 watts to spare, is enough for a good one. An old one has to have what the maker asks for.
+        internal int Enough(Card c, Chip cpu) { int asks = Watts(c, cpu); return f.Mine != null && f.Mine.OldPower ? asks : Math.Min(asks, Draw(c, cpu) + 50); }
 
         // One graphics card for this PC. cpu: the processor it will have. psu: watts of a new power supply bought with it (0: it keeps the present one).
         Offer CardOffer(Card c, Chip cpu, int psu)
@@ -399,14 +425,16 @@ namespace PCTuner
             int have = ownCard && Card != null ? Card.Psu : 0; double now = Math.Max(CardI, 1), cap = Feeds(cpu), r = c.I / now;
             string full = Maker(c) + c.Name + " " + c.Gb + " GB";
             var o = new Offer { Title = full, Query = full, New = p.IsNew(c.Since), Buy = new[] { full } };
-            int need = Watts(c, cpu); bool power = psu > 0 ? psu >= need : Runs(c);
-            o.Fit = L.T(f.Uefi == false ? "May not start in this PC" : power ? "Fits" : psu > 0 ? "The new power supply is too weak for it" : "Check the power supply"); o.FitSev = f.Uefi == false || !power && psu > 0 ? Sev.Warn : power ? Sev.Good : Sev.Info;
+            int need = Watts(c, cpu), own = psu > 0 ? 0 : Own; bool power = psu > 0 ? psu >= need : own > 0 ? c.Slot || own >= Enough(c, cpu) : Runs(c), weak = own > 0 && !power;
+            o.Fit = L.T(f.Uefi == false ? "May not start in this PC" : power ? "Fits" : psu > 0 ? "The new power supply is too weak for it" : weak ? "Needs a stronger power supply" : "Check the power supply"); o.FitSev = f.Uefi == false || !power && psu > 0 || weak ? Sev.Warn : power ? Sev.Good : Sev.Info;
             o.Gain = (unknownCard || CardName == null ? "" : (r >= 1.1 ? Times(r, CardName) : r > 0.92 ? L.F("About as fast in games as the {0} you have, so it isn't worth the money.", CardName) : L.F("Slower in games than the {0} you have.", CardName)) + " ") + L.T(c.I >= 270 ? "Made for 3840 × 2160 (4K)." : c.I >= 155 ? "Good for 2560 × 1440 at high settings." : c.I >= 95 ? "Good for 1920 × 1080 at high settings." : c.I >= 38 ? "Good for 1920 × 1080 at medium settings." : "Only for older and simple games.");
             if (Card != null && c.Gb > Card.Gb) o.Gain += " " + L.F("It has {0} GB of memory of its own; yours has {1}.", c.Gb, Card.Gb);
             if (c.Slot) o.Check.Add(L.T("It takes all its power from the board, so any power supply is enough."));
             else if (psu > 0) o.Check.Add(L.F(power ? "The new power supply ({0} watts) is enough for it." : "It needs about {1} watts, and the new power supply has {0}.", psu, need));
+            else if (own > 0) o.Check.Add(weak ? L.F("It needs about {0} watts, and your power supply has {1}. Count a new one in.", need, own) : own < need ? L.F("Its maker asks for about {0} watts. Yours has {1}, which is enough for this PC when it's a good one, not when it's old or cheap.", need, own) : L.F("Your power supply ({0} watts) is enough for it. Check that it has the plugs the card needs.", own));
             else o.Check.Add(power && c.Psu > have ? L.F("It takes about as much power as the {0}, so your power supply is enough.", CardName) : power ? L.F("It needs a power supply of about {0} watts. Yours should have that, because the {1} needs about {2}.", c.Psu, CardName, have) : L.F("It needs a power supply of about {0} watts or more. Read the label on yours first (see Power supply in the list).", c.Psu));
             if (Small && c.Slot) o.Check.Add(L.T("Get the low version (called low profile), with the short metal plate in the box: a normal one doesn't fit in this small case."));
+            else if (CardRoom > 0) o.Check.Add(L.F("Your case has room for {0} mm. The maker's page gives the card's length: take one that's shorter.", CardRoom));
             else o.Check.Add(L.T("Measure the room in the case: from the back to the first thing in the way. The maker's page gives the card's length."));
             if (c.Pin16) o.Check.Add(L.T("It uses a newer, small power plug. An adapter is in the box: push it in until nothing of the plug shows."));
             if (c.I > cap) o.Check.Add(L.F("Your processor ({0}) can't keep up with it in every game, so you'd get less than the card can do.", Short(cpu.Name)));
@@ -503,7 +531,12 @@ namespace PCTuner
             else if (NoPicture(c) && !bare) o.Check.Add(L.T("It has no graphics of its own, so your graphics card stays necessary."));
             if (c.X3d) o.Check.Add(L.T("Its strength is games. For video and 3D a model with more cores does more."));
             if (Regex.IsMatch(c.Gen, "^i1[34]$") && c.W > 65) o.Check.Add(L.T("Install the board's newest BIOS before you use it: it holds Intel's fix for the voltage that damaged some of these processors."));
-            if (c.W > 65 && p.Cooler != null) o.Check.Add(L.F("It gets hot and comes without a cooler. If yours is a small one, take a bigger one, like the {0} ({1} mm tall: measure your case).", p.Cooler, p.CoolerMm));
+            if (c.W > 65 && f.Mine != null && f.Mine.BigCooler) o.Check.Add(L.T("It gets hot and comes without a cooler. Yours is a big one, so it should be enough, with fresh thermal paste."));
+            else if (c.W > 65 && p.Cooler != null)
+            {
+                o.Check.Add(f.Mine != null && f.Mine.SmallCooler ? L.F("It gets hot and comes without a cooler, and yours is a small one. Take a bigger one, like the {0} ({1} mm tall).", p.Cooler, p.CoolerMm) : L.F("It gets hot and comes without a cooler. If yours is a small one, take a bigger one, like the {0} ({1} mm tall: measure your case).", p.Cooler, p.CoolerMm));
+                if (CoolerFits != null) o.Check.Add(CoolerFits);
+            }
             else o.Check.Add(L.T("You need fresh thermal paste for the cooler."));
             return o;
         }
@@ -559,7 +592,7 @@ namespace PCTuner
                 if (!keep) { int gb = use == "work" ? 32 : use == "games" || f.Ram.Sum(r => r.Bytes) > 17 * GiB ? 16 : 8; o.Buy = o.Buy.Concat(new[] { "2 x " + gb + " GB " + b.Ddr + " RAM" }).ToArray(); o.Check.Add(L.F("“Add to my list” puts new memory with it ({0}).", "2 × " + gb + " GB " + b.Ddr)); }
                 if (bare) o.Check.Add(L.T("This processor has no graphics of its own: it needs a graphics card."));
                 var kind = p.BoardIn(b.Board); if (kind != null && kind.Fits.Contains(c.Gen + "*")) o.Check.Add(L.T("Buy it where they put the newest BIOS on it: one that was in stock for long may not start with this processor without it."));
-                if (c.W > 65 && p.Cooler != null) o.Check.Add(L.F("The processor comes without a cooler, and an old one often doesn't fit the new socket. A good one: {0} ({1} mm tall: measure your case).", p.Cooler, p.CoolerMm));
+                if (c.W > 65 && p.Cooler != null) o.Check.Add(L.F("The processor comes without a cooler, and an old one often doesn't fit the new socket. A good one: {0} ({1} mm tall: measure your case).", p.Cooler, p.CoolerMm) + (CoolerFits == null ? "" : " " + CoolerFits));
                 else o.Check.Add(L.T("Check whether your cooler fits the new socket."));
                 o.Check.Add(L.T("It's a full-size (ATX) board. A small case only takes a small one (micro-ATX)."));
                 u.Offers.Add(o);
@@ -578,11 +611,27 @@ namespace PCTuner
 
         Upgrade Power()
         {
-            int now = ownCard && Card != null ? Card.Psu : 0, need = Math.Max(now, pickCard != null ? pickCard.Psu : 0);
+            int now = ownCard && Card != null ? Card.Psu : 0, need = Math.Max(now, pickCard != null ? pickCard.Psu : 0), own = Own;
             var u = new Upgrade { Key = "power", Part = "Power supply", Worth = Worth.Look, Have = L.T("Windows can't see it"), Short = L.T("Read its label before you buy a graphics card") };
-            u.Why = L.T("The power supply doesn't tell Windows anything. Turn the PC off, open the side of the case and read the label: the number with a W is how many watts it delivers.");
-            if (now > 0) u.Why += " " + L.F("With your {0} it should be about {1} watts or more.", CardName, now);
-            u.Why += " " + L.T("A new one doesn't make the PC faster. Change it when a new graphics card needs more, when it's more than about ten years old, or when the PC turns off by itself under load.");
+            if (own > 0)
+            {
+                string typed = f.Mine["power"]; Card c = ownCard ? Card : null; int asks = Watts(c, Cpu); bool old = f.Mine.OldPower, known = !unknownCard && Cpu.Core > 0;
+                u.Have = (Regex.IsMatch(typed, @"^\d+\s*(?:w|watts?)?$", RegexOptions.IgnoreCase) ? L.F("{0} watts", own) : typed + " (" + L.F("{0} watts", own) + ")") + ", " + L.T("filled in by you");
+                string what = c != null ? L.F("With the {0} and the {1} it should be about {2} watts.", Short(Cpu.Name), CardName, asks) : L.F("This PC needs about {0} watts.", asks);
+                if (!known) { u.Short = L.T("Compare it with what your parts need"); u.Why = L.T("One of the parts in this PC isn't in the parts list, so what they need together can't be worked out. The maker's page of the graphics card says how many watts it needs."); }
+                else if (own < Enough(c, Cpu)) { u.Worth = Worth.Good; u.Score = 85; u.Short = L.T("Too weak for the parts in this PC"); u.Why = what + " " + L.F("Yours has {0}. The PC can turn off by itself in games, and the power supply wears out faster.", own); }
+                else if (old) { u.Worth = Worth.Maybe; u.Short = L.T("Strong enough, but old"); u.Why = what + " " + L.F("Yours has {0}, which is enough.", own) + " " + L.T("But after about ten years a power supply gets weaker, and when it fails it can take other parts with it. Plan a new one, at the latest with the next graphics card."); }
+                else if (pickCard != null && !Runs(pickCard)) { u.Worth = Worth.Maybe; u.Short = L.F("Enough now, not for a {0}", pickCard.Name); u.Why = what + " " + L.F("Yours has {0}, which is enough.", own) + " " + L.F("The {0} suggested under Graphics card needs about {1}.", pickCard.Name, Watts(pickCard, Cpu)); }
+                else { u.Worth = Worth.Fine; u.Short = L.T("Strong enough"); u.Why = what + " " + L.F("Yours has {0}, which is enough.", own) + " " + L.T("A new one doesn't make the PC faster."); }
+                need = Math.Max(asks, u.Worth == Worth.Fine || u.Worth == Worth.Maybe && !old ? Math.Max(own + 1, pickCard != null ? Watts(pickCard, Cpu) : 0) : asks);
+            }
+            else
+            {
+                u.Do = "mine:power"; u.DoText = "Fill in my power supply";
+                u.Why = L.T("The power supply doesn't tell Windows anything. Turn the PC off, open the side of the case and read the label: the number with a W is how many watts it delivers.");
+                if (now > 0) u.Why += " " + L.F("With your {0} it should be about {1} watts or more.", CardName, now);
+                u.Why += " " + L.T("A new one doesn't make the PC faster. Change it when a new graphics card needs more, when it's more than about ten years old, or when the PC turns off by itself under load.");
+            }
             int last = 0, shown = 0;
             foreach (int w in p.Psus.SelectMany(x => x.W).Distinct().OrderBy(x => x))
             {
@@ -594,6 +643,7 @@ namespace PCTuner
                 if (Brand != null) o.Check.Add(L.T("Many Dell, HP and Lenovo PCs have a power supply in a size and with plugs of their own. A normal one doesn't fit those."));
                 u.Offers.Add(o); last = w; shown++;
             }
+            if (u.Worth == Worth.Good && u.Offers.Count > 0) u.Offers[0].Pick = true;
             return u;
         }
 
@@ -603,9 +653,9 @@ namespace PCTuner
         {
             n = n ?? "";
             if (Regex.IsMatch(n, @"Wi-?Fi 7|\bBE\d{3,4}|802\.11be|MT7925|MT7927|NCM865", RegexOptions.IgnoreCase)) return 7;
-            if (Regex.IsMatch(n, @"Wi-?Fi 6|\bAX\d{3,4}|802\.11ax|MT7921|MT7922|8852|\bAX\b", RegexOptions.IgnoreCase)) return 6;
-            if (Regex.IsMatch(n, @"802\.11ac|-AC\b|\bAC\b|\bAC \d{4}|8821C|8822[BC]|AC-?\d{4}|\b9[45]6[0-2]\b|QCA61|QCA9377", RegexOptions.IgnoreCase)) return 5;
-            return Regex.IsMatch(n, @"802\.11(b/g/n|bgn|n\b)|-N\b|Wireless N|Centrino|RTL81[89]", RegexOptions.IgnoreCase) ? 4 : 0;
+            if (Regex.IsMatch(n, @"Wi-?Fi 6(?!\d)|\bAX\d{3,4}|802\.11ax|MT7921|MT7922|8852|\bAX\b", RegexOptions.IgnoreCase)) return 6;
+            if (Regex.IsMatch(n, @"Wi-?Fi 5|802\.11ac|-AC\b|\bAC\b|\bAC \d{4}|8821C|8822[BC]|AC-?\d{4}|\b9[45]6[0-2]\b|QCA61|QCA9377", RegexOptions.IgnoreCase)) return 5;
+            return Regex.IsMatch(n, @"Wi-?Fi 4|802\.11(b/g/n|bgn|n\b)|-N\b|Wireless N|Centrino|RTL81[89]", RegexOptions.IgnoreCase) ? 4 : 0;
         }
 
         Upgrade Wifi()
@@ -688,12 +738,12 @@ namespace PCTuner
             foreach (var u in l)
             {
                 sb.AppendLine(); sb.AppendLine(L.T(u.Part) + ": " + L.T(WorthName(u.Worth)) + ". " + u.Short); if (u.Have.Length > 0) sb.AppendLine("  " + L.F("Now: {0}", u.Have));
-                foreach (var o in u.Offers) sb.AppendLine("  - " + o.Title + (o.Names != null && o.Names.Length > 0 && !o.Title.Contains(o.Names[0]) ? " (" + string.Join(", ", o.Names) + ")" : "") + ": " + o.Fit + ". " + o.Gain);
+                foreach (var o in u.Offers) sb.AppendLine("  - " + o.Title + (o.Names != null && o.Names.Length > 0 && !o.Title.Contains(o.Names[0]) ? " (" + string.Join(", ", o.Names) + ")" : "") + ": " + o.Fit + ". " + o.Gain + (o.Price == null ? "" : " " + o.Price + "."));
             }
             sb.AppendLine(); sb.AppendLine(L.T(Small_));
             return sb.ToString();
         }
 
-        internal const string Small_ = "Worked out from what Windows knows about this PC. It can't see the room in the case, the power supply or which slots are free, so look inside before you buy, and buy where you can return it. How much faster is a rough guess.";
+        internal const string Small_ = "Worked out from what Windows knows about this PC and what you filled in under My parts. Windows can't see the room in the case, the power supply or which slots are free, so look inside before you buy, and buy where you can return it. How much faster is a rough guess.";
     }
 }

@@ -134,7 +134,20 @@ Everything here is read-only or works on throwaway data, so it's safe to run on 
   127. the page to print: every part and answer is in it, and nothing from an ad can run in it;
   128. both windows, pressed and ticked: what they say, adding, taking off and an empty list. No browser opens;
   129. the buttons for the list on the upgrade tab, also when the list is full;
-  130. "Why is it slow?" and the Gaming check-up lead to the part that helps, and stay quiet when no part would.
+  130. "Why is it slow?" and the Gaming check-up lead to the part that helps, and stay quiet when no part would;
+  131. Fill in my parts: watts read from a number or a power supply's name;
+  132. with the watts filled in, the power supply gets a real answer and a card that needs more says so; a corrected part counts until Windows sees another one; the advice still holds for ten kinds of PCs;
+  133. its window: what it understood, parts that don't go together, and what's kept;
+  134. the buttons that lead to it;
+  135. prices: every price in the file is read, and nothing is shown without prices or when they're a year old;
+  136. what a list costs together, and the amount read from an ad (not pounds, euros or pesos);
+  137. a fair, a suspicious and a too high price;
+  138. Will my games run: every game in `assets/games.json` is read and names parts that are known, and other spellings find it;
+  139. a better part never makes a verdict worse; ray tracing, a sharp screen and an unknown card count;
+  140. what makers write on Steam, read by the program, and a damaged list;
+  141. its window, with stand-ins for this PC's games and for Steam: it asks only when told to, and says so when there's no answer;
+  142. the heads-up for a better part: told once, not for a PC that's better already, and a price that falls;
+  143. it's off until turned on, once a day, and later again when there's no internet. No notification is shown and no task is made.
 
   The registry parts use `HKCU\Software\CantosPCTuner-SelfTest`, which is deleted afterwards. GitHub Actions runs the self-test on every build.
 - `CantosPCTuner.exe --report <file>` runs the full scan and writes it to a text file.
