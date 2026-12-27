@@ -114,6 +114,7 @@ namespace PCTuner
             var c = Cards(gpu, p); n.Gpu = c.Count == 0 ? null : string.Join(" / ", c); var h = Chips(cpu); n.Cpu = h.Count == 0 ? null : string.Join(" / ", h);
             if (h.Count == 0) { var k = Regex.Match(cpu, @"\b(?:(dual)|(quad))[\s-]*core|\b(\d{1,2})[\s-]*(?:physical |hardware )?(?:cores?|cpu threads)\b", I); if (k.Success) n.Cores = k.Groups[1].Success ? 2 : k.Groups[2].Success ? 4 : N(k.Groups[3].Value) <= 16 ? N(k.Groups[3].Value) : 0; }
             n.Ram = Gb(Part(text, "Memory|RAM")); if (n.Ram > 256) n.Ram = 0;
+            more = Regex.Replace(more, @"[^.|\n]*(?:HD Texture|\b4K\b[^.|\n]*VRAM|VRAM[^.|\n]*\b4K\b)[^.|\n]*", " ", I);   // what a sharper picture or a texture pack asks for isn't what the game asks for
             var v = Regex.Match(more, @"(\d{1,2})\s*GB?\+?\s*(?:or more\s*)?(?:of\s*)?(?:dedicated\s*|video\s*)?(?:VRAM|video ?(?:ram|memory)|graphics memory|dedicated memory|(?<=dedicated )memory)|VRAM\s*:?\s*\(?(\d{1,2})\s*GB|video card must be (\d) GB", I); if (v.Success) n.Vram = N(v.Groups[1].Value + v.Groups[2].Value + v.Groups[3].Value); if (n.Vram > 24) n.Vram = 0;
             if (!Regex.IsMatch(more, @"1080p|1920\s*x\s*1080|full ?hd", I)) n.Lines = Regex.IsMatch(more, @"1440p|2560\s*x\s*1440", I) ? 1440 : Regex.IsMatch(more, @"2160p|3840\s*x\s*2160|\b4K\b", I) ? 2160 : 0;
             n.Measure(p); return n.Any ? n : null;

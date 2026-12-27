@@ -14,7 +14,7 @@ namespace PCTuner
     {
         public class Spot
         {
-            public string Text, Where = "", Words = "", Key;
+            public string Text, Where = "", Words = "", Key, Tool;   // Tool: opens this tool's own window (it has no button to point at)
             public int Tab = -1;
             public Control Target;
             public bool Page;
@@ -36,11 +36,24 @@ namespace PCTuner
             { "drivers", "driver windows update updates bios hardware device runtime redistributable controladores actualizaciones dispositivo" },
             { "security", "antivirus defender firewall malware virus scan analisis extensions camera microphone hosts proxy seguridad extensiones camara microfono" },
             { "disk", "storage space files folders big large duplicates drive ssd health locked almacenamiento espacio archivos carpetas duplicados disco" },
-            { "repair", "move folder other drive link junction mover carpeta otra unidad enlace full lleno espacio wifi intruder intruso devices dispositivos network red router quien neighbor vecino shutdown shut down timer sleep apagar temporizador suspender reiniciar descarga download done keyboard teclado teclas keys mouse raton double click doble clic usb external drive copy copiar disco externo recuperar benchmark bench overheating overheat hot slow performance score rendimiento calienta sobrecalentamiento prueba esfuerzo velocidad fix audio bandwidth data usage consumption consumo datos stuck printing time hora sfc dism network internet wifi ping connection slow drops outage router dns restore point chkdsk memory backup onedrive file history reparar red internet cortes respaldo copia de seguridad historial de archivos punto de restauracion" },
+            { "repair", "suspicious file link safe scam phishing wi-fi password qr rename shrink compress photos videos bookmarks clone new ssd rescue stick usb port sospechoso enlace estafa contrasena renombrar achicar comprimir fotos marcadores clonar memoria de rescate puerto move folder other drive link junction mover carpeta otra unidad enlace full lleno espacio wifi intruder intruso devices dispositivos network red router quien neighbor vecino shutdown shut down timer sleep apagar temporizador suspender reiniciar descarga download done keyboard teclado teclas keys mouse raton double click doble clic usb external drive copy copiar disco externo recuperar benchmark bench overheating overheat hot slow performance score rendimiento calienta sobrecalentamiento prueba esfuerzo velocidad fix audio bandwidth data usage consumption consumo datos stuck printing time hora sfc dism network internet wifi ping connection slow drops outage router dns restore point chkdsk memory backup onedrive file history reparar red internet cortes respaldo copia de seguridad historial de archivos punto de restauracion" },
             { "gaming", "games game mode will my games run requirements requisitos recording gpu temperature temperatura scheduling fps hz refresh rate xmp expo memory speed mouse acceleration vrr gsync freesync steam epic battle.net xbox play juegos hercios refresco raton memoria jugar" },
             { "thispc:1", "upgrade upgrades part parts buy new faster better memory ram ssd hard drive disk graphics card gpu video card processor cpu motherboard board power supply psu wifi screen monitor battery specs compatible compatibility fit price prices cost used my parts watts will my games run requirements shopping list try parts together percent how much faster compare side by side versus vs plan a new pc build budget brand model 80 plus gold bronze case cooler probar juntas porcentaje comparar lado a lado planear armar pc nueva presupuesto marca modelo gabinete disipador fuente mejorar actualizar piezas partes comprar mas rapido memoria disco duro tarjeta grafica de video procesador placa madre fuente de poder pantalla monitor bateria compatible especificaciones componentes precio precios costo usado mis piezas vatios correran mis juegos requisitos lista de compras" },
-            { "settings", "options notify notification alert new startup aviso avisar notificacion inicio transfer move new pc pasar otra nueva theme dark light language spanish english weekly maintenance search engine opciones tema idioma configuracion" },
+            { "thispc:2", "driver drivers download nvidia amd intel realtek audio network chipset bios update newest controlador controladores descargar bajar red sonido actualizar mas nuevo" },
+            { "settings", "text size bigger font letters tamano texto letra grande options notify notification alert new startup aviso avisar notificacion inicio transfer move new pc pasar otra nueva theme dark light language spanish english weekly maintenance search engine opciones tema idioma configuracion" },
             { "history", "undo log changes backup removed folders put back deshacer historial cambios" },
+        };
+
+        // More words for single tools (see MyTools), in both languages.
+        static readonly Dictionary<string, string> ToolWords = new Dictionary<string, string>
+        {
+            { "as-fast", "slow slower benchmark normal expected lento mas lenta comparar normal" }, { "part-guide", "install how to put in ram ssd gpu instructions guide instalar poner instrucciones guia manual" }, { "used-pc", "second hand ad price worth seller segunda mano anuncio precio vale vendedor" },
+            { "laptop", "notebook macbook buy budget computadora portatil comprar presupuesto" }, { "my-plans", "saved plans compare guardados comparar" }, { "price-history", "cheaper drop trend bajo subio tendencia" }, { "currency", "money dollar euro peso exchange dinero dolar cambio moneda" },
+            { "record-game", "fps frames bottleneck benchmark cuadros cuello de botella" }, { "game-settings", "graphics quality low high dlss fsr graficos calidad bajo alto" }, { "game-saves", "savegame progress partida progreso copia" }, { "monthly", "summary report month resumen informe mes" },
+            { "warmth", "temperature hot dust fan clean temperatura caliente polvo ventilador limpiar" }, { "peer", "friend compare amigo comparar" }, { "part-drivers", "nvidia amd intel realtek download descargar bajar" },
+            { "new-ssd", "clone migrate copy drive nvme clonar migrar copiar disco" }, { "rescue-stick", "boot recovery usb stick flash drive windows won't start arranque recuperacion no inicia no arranca" }, { "gpu-clean", "ddu uninstall driver nvidia amd black screen desinstalar controlador pantalla negra" },
+            { "usb-check", "port hub cable slow speed puerto lento velocidad" }, { "backup-test", "verify restore verificar comprobar" }, { "keep-sets", "favorites bookmarks chrome edge firefox export favoritos marcadores exportar" }, { "wifi-code", "qr guest key phone visita invitado clave telefono" },
+            { "web-notes", "spam pop-up popup virus warning browser push ventana emergente aviso navegador" }, { "suspect", "scam phishing virus email link url fake estafa correo enlace falso" }, { "rename", "batch bulk photos names lote fotos nombres" }, { "shrink", "compress resize smaller whatsapp email comprimir reducir tamano correo" }
         };
 
         // Buttons that say what they do only next to their card or list: "Run", "Open", "Refresh"…
@@ -83,6 +96,12 @@ namespace PCTuner
                         list.Add(new Spot { Text = ts.Buttons[i].Text, Where = title, Words = own ?? "", Key = key, Tab = i, Target = ts.Buttons[i] });
                     }
                 Crawl(page, key, title, -1, tabOf, list);
+            }
+            // Tools that only open from a menu or the list of all tools: found too, and picking one opens it. The others get their extra words.
+            foreach (var h in MyTools.All.Where(h => !(h.Advanced && Settings.Simple)))
+            {
+                string name = L.T(h.Name), more; ToolWords.TryGetValue(h.Id, out more); var there = list.Where(s => !s.Page && string.Equals(s.Text.TrimEnd('…'), name, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (there.Count == 0) list.Add(new Spot { Text = name, Where = string.Join(" › ", h.Where.Split('|').Select(L.T)), Words = L.T(h.Desc) + " " + more, Key = "tool", Tool = h.Id }); else foreach (var s in there) s.Words += " " + more;
             }
             // The same name in the same place once.
             spots = list.GroupBy(s => s.Text + "|" + s.Where).Select(g => g.First()).ToList();
@@ -153,6 +172,7 @@ namespace PCTuner
         public void Open(Spot s)
         {
             if (s == null || s.Key == null) return;
+            if (s.Tool != null) { var h = MyTools.Get(s.Tool); if (h != null) main.BeginInvoke(new Action(() => h.Open(main))); return; }
             main.Go(s.Tab >= 0 ? s.Key + ":" + s.Tab : s.Key);
             var t = s.Target;
             if (t == null || t is Button && ((Button)t).Parent is TabStrip) return;

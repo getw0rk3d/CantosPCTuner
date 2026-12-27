@@ -173,7 +173,7 @@ namespace PCTuner
 
         void Build()
         {
-            var l = Shop.Load(); Lines = Shop.Judge(l, a, p, out Together); int w = Inside - Ui.S(30);
+            var l = Shop.Load(); Lines = Shop.Judge(l, a, p, out Together); int w = Inside - Ui.S(30); var past = PriceLog.Load();
             table.SuspendLayout(); parts.SuspendLayout(); both.SuspendLayout(); Empty(parts); Empty(both);
             if (Lines.Count == 0) parts.Controls.Add(Line(L.T("The list is empty. Press “Add to my list” on a part under “What can I upgrade?”, or “Add a part…” below to type one yourself."), Theme.Base, Theme.Text, 0, 2, Inside));
             foreach (var x in Lines)
@@ -183,6 +183,7 @@ namespace PCTuner
                 t.CheckedChanged += (s, e) => { line.Item.On = t.Checked; Shop.Save(Lines.Select(q => q.Item).ToList()); BeginInvoke((Action)(() => { if (!IsDisposed) Build(); })); };
                 if (Shop.Differs(x)) row.Controls.Add(Line("“" + x.Item.Text + "”", Theme.Base, Theme.Muted, 24, 1, w));
                 if (x.Fit.Price != null) row.Controls.Add(Line(x.Fit.Price, Theme.Base, Theme.Muted, 24, 1, w));
+                List<PricePoint> old; Sev ps; string was = past.TryGetValue(x.Item.Text, out old) ? PriceLog.Say(old, out ps) : PriceLog.Say((List<PricePoint>)null, out ps); if (was.Length > 0) row.Controls.Add(Line(was, Theme.Base, ps == Sev.Info ? Theme.Muted : Theme.For(ps), 24, 1, w));
                 var fit = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, BackColor = Theme.Panel, Margin = new Padding(Ui.S(24), Ui.S(2), 0, 0) }; fit.Controls.Add(Mark(x.Fit.FitSev)); fit.Controls.Add(Line(x.Fit.Fit, Theme.Bold, Theme.For(x.Fit.FitSev), 0, 2, w)); row.Controls.Add(fit);
                 string quick = Pace.Line(x.Fit.Speeds); if (quick.Length > 0) row.Controls.Add(Line(L.F("This PC gets about this much faster: {0}.", quick), Theme.Base, Theme.Good, 24, 1, w));
                 if (!string.IsNullOrEmpty(x.Fit.Why)) row.Controls.Add(Line(x.Fit.Why, Theme.Base, Theme.Text, 24, 1, w));

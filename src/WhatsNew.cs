@@ -10,13 +10,14 @@ namespace PCTuner
     class WhatsNewDialog : Form
     {
         // Rewritten for each version: { title, text }.
-        internal const string For = "3.0";
+        internal const string For = "3.1";
         internal static readonly string[][] Items =
         {
-            new[] { "The Overview is yours", "Put a star on the tools you use most, and they stand on the Overview, one click away. “All tools” shows everything Cantos PC Tuner can do in one list, and Repair now has tabs." },
-            new[] { "It knows your power supply", "Type the brand and model under This PC → Fill in my parts, and it says what it is: its badge, its cables, how long the warranty is and whether that's a good one. It knows coolers and cases too, so it can tell whether a new part has room." },
-            new[] { "How much faster, in percent", "Every part under “What can I upgrade?” shows how much faster the whole PC gets with it. “Try parts together” does that for several at once, and adds what's still missing." },
-            new[] { "Compare, or plan a new PC", "Put two or three graphics cards or processors side by side. Or say what a new PC may cost, and get a list of parts that fit each other." }
+            new[] { "Drivers, right on This PC", "“Download drivers” lists the parts of this PC with the driver each one has, and opens the maker's own page for a newer one." },
+            new[] { "Before you buy, and after", "Paste the ad of a used PC or a laptop and see what it's worth. Guides with pictures show how a part goes in, and “Is my PC as fast as it should be?” checks what you have." },
+            new[] { "For your games", "“Record a game” notes how it runs and what held it back. It suggests settings for each game and can back up your saved games." },
+            new[] { "Safe and ready", "Is this file or link safe? Which websites may send you messages? Does the backup really work? Steps for a new SSD, a rescue stick and a clean graphics driver are there too." },
+            new[] { "Every day", "Rename or shrink many files at once, show your Wi-Fi password as a code for guests, make the text bigger, and see once a month what changed on your PC." }
         };
 
         // True when this version's notes haven't been shown on this PC yet (never on a first run: the welcome note covers that).

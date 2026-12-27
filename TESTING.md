@@ -162,7 +162,37 @@ Everything here is read-only or works on throwaway data, so it's safe to run on 
   155. with what's added, every new processor works in the made-up PCs;
   156. Compare parts, for every made-up PC;
   157. Plan a new PC: every plan fits together, stays within the money, and more money never gives a slower PC;
-  158. its window, what it prints, and what it says when the money isn't enough.
+  158. its window, what it prints, and what it says when the money isn't enough;
+  159. Download drivers: a device without a driver comes first, NVIDIA's answer is read right and only NVIDIA's own addresses are taken (made-up answers, nothing is asked), and the tab opens the maker's page;
+  160. Is my PC as fast as it should be: right numbers pass, half the speed is told with what helps, and unknown parts aren't judged;
+  161. a used PC from an ad: a fair price, too much, too little, too old, a laptop; memory without the word memory; no part is worth more used than new;
+  162. laptops: every kind is complete and within the money, and a good offer, a slow one and a dear one are told apart;
+  163. prices in another currency: dollars stay in front, the rate is read once a day, and the last one is kept without internet;
+  164. price history: each price once, broken lines skipped, cheaper or dearer, and what's on the shopping list is in the monthly summary;
+  165. several plans for a new PC: kept, replaced, compared;
+  166. a new part and the case on the shopping list;
+  167. record a game: what held it back, heat, memory, stutter, and the file it's kept in;
+  168. it starts with a game and not with a browser, waits on the desktop and ends with the game (a made-up game);
+  169. suggested settings for every game, and a faster PC never gets lower ones;
+  170. saved games: found, copied and put back in throwaway folders, and a harmful file can't put anything elsewhere;
+  171. the shader cache of one game only;
+  172. bookmarks and app settings, never passwords or cookies (a made-up browser);
+  173. the jobs in steps, for every made-up PC;
+  174. the USB check, from made-up answers of a hub;
+  175. the backup test: same, changed, deleted, damaged and unreadable files;
+  176. the Wi-Fi code, read back by a small reader in the test; the password is made up and never in the log;
+  177. websites that may send notifications (made-up settings of a browser);
+  178. good and bad links;
+  179. good and bad files;
+  180. the monthly summary, and that it's told once a month at most;
+  181. whether the PC gets warmer;
+  182. renaming, names that can't be, a swap, and undoing it, in a throwaway folder;
+  183. smaller photos: size, date and the original;
+  184. somebody else's report, also one made to do harm;
+  185. the guides and their drawings;
+  186. bigger text on small and big screens;
+  187. all the new windows in a low window of 1024 × 540, with readable colors and names for screen readers;
+  188. the new tools are found by the words people type.
 
   The registry parts use `HKCU\Software\CantosPCTuner-SelfTest`, which is deleted afterwards. GitHub Actions runs the self-test on every build.
 - `CantosPCTuner.exe --report <file>` runs the full scan and writes it to a text file.

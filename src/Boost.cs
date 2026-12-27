@@ -77,7 +77,7 @@ namespace PCTuner
         static List<string> places = new List<string>(); static DateTime placesAt = DateTime.MinValue;
 
         // The folders the launchers installed games in, and the programs Windows itself treats as games.
-        static List<string> GamePlaces()
+        internal static List<string> GamePlaces()
         {
             var l = Games.List().Select(g => g.Folder).Where(f => !string.IsNullOrEmpty(f) && f.TrimEnd('\\').Count(c => c == '\\') >= 2).Select(f => f.TrimEnd('\\') + "\\").ToList();
             try

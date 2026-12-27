@@ -529,7 +529,7 @@ namespace PCTuner
 
                 // 37. Restore point list, DNS choices and the undo script (nothing is changed).
                 var rps = RestorePoints.Parse("12\t20261201093012.000000-000\t0\tInstalled Some App\r\n13\t20261210120000.000000-000\t12\tCantos PC Tuner\r\nbad\tx\t0\ty\r\n");
-                var ad = new List<DnsAdapter> { new DnsAdapter { Name = "Wi-Fi", Guid = "{11111111-2222-3333-4444-555555555555}", Now = new[] { "192.168.68.78" } } };
+                var ad = new List<DnsAdapter> { new DnsAdapter { Name = "Wi-Fi", Guid = "{11111111-2222-3333-4444-555555555555}", Now = new[] { "192.168.1.53" } } };
                 int? curAuto = Dns.Current(ad); string home = Dns.HomeServer(ad);
                 ad[0].Static4 = Dns.Clean("9.9.9.9,149.112.112.112\0\0\0 ");
                 int? curQ9 = Dns.Current(ad);
@@ -537,7 +537,7 @@ namespace PCTuner
                 string dscript = Dns.Script(new[] { Tuple.Create("{11111111-2222-3333-4444-555555555555}", new[] { "1.1.1.1", "bad'; rm" }, new string[0]), Tuple.Create("not-a-guid", new string[0], new string[0]) });
                 Check("restore points + DNS: " + rps.Count + " points, now " + curAuto + "/" + curQ9 + ", home " + home,
                       rps.Count == 2 && rps[0].Seq == 13 && rps[0].Kind == "Settings changed" && rps[1].Kind == "Program installed" &&
-                      curAuto == 0 && curQ9 == 3 && home == "192.168.68.78" && snap == "{11111111-2222-3333-4444-555555555555}|9.9.9.9,149.112.112.112|" &&
+                      curAuto == 0 && curQ9 == 3 && home == "192.168.1.53" && snap == "{11111111-2222-3333-4444-555555555555}|9.9.9.9,149.112.112.112|" &&
                       dscript.Contains("-ResetServerAddresses; Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ServerAddresses @('1.1.1.1')") && !dscript.Contains("rm") && !dscript.Contains("not-a-guid") && dscript.EndsWith("Clear-DnsClientCache; 'OK'"));
 
                 // 38. Right-click "Search online": only the name is searched, never the folder (it can hold the user name).

@@ -36,6 +36,7 @@ Texts are at most 60 characters, on one line, without web addresses. Dates are `
 | `cases` | Cases: `n`, `find`, `card` the longest graphics card and `cooler` the tallest cooler in mm. One with `usd` is also used in **Plan a new PC**. |
 | `chips`, `mains` | More processors and motherboards that are sold, for **Try parts together**, **Compare parts** and **Plan a new PC**. `chips` is like `cpus`; `mains` has `n`, `chip` (a name from `boards`), `ddr` and `usd`. They're apart because older versions would offer them everywhere. |
 | `windows` | What a Windows license costs. |
+| `laptops` | What should be in a laptop at a price, for **Pick a laptop**: `n`, `usd`, `use` what it's for, `cpu` and `gpu` in words, `core`, `p`, `e`, `t` as in `cpus`, `ram`, `ssd`, `inch`, `kg`, `eg` models as examples, `buy` the words to search for, and `say` a sentence in English and Spanish. `used` and `mac` mark those. |
 
 **`find`** says which words belong to a part. Patterns are joined with ` / `, and all words of one of them have to be there: `RM{0}x` finds "Corsair RM850x" and "rm 850x". The longest pattern that fits wins, so give a special edition a longer one than the normal one. A pattern that starts with `=` only counts where nothing but that kind of part is typed.
 

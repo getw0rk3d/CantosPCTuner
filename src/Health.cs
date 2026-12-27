@@ -168,6 +168,8 @@ namespace PCTuner
             if (gm is int && (int)gm == 0)
                 f.Add(new Finding(Sev.Info, "Gaming", "Game Mode is off", "With Game Mode on, games get priority and Windows holds back background work while you play.", "gaming").WithFix("tweak:gamemode", "Turn on").About(L.T("Game Mode is off")));
 
+            f.AddRange(Warmth.ForOverview(DateTime.Now));   // warmer than some months ago, or time to clean the dust out
+
             string hib = Path.Combine(Path.GetPathRoot(Util.W), "hiberfil.sys");
             try
             {

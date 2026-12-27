@@ -21,6 +21,19 @@ namespace PCTuner
     class ScreenFacts { public string Name; public int W, H, Hz, MaxHz, Scale; public bool Main; }
     class NetFacts { public string Name; public long Bps; public bool Wifi; }
 
+    // For windows that need to know the parts: reads them without holding anything up, then opens the window.
+    static class Facts
+    {
+        static bool reading;
+        public static async void Then(IWin32Window owner, Action<PcFacts, int> then)
+        {
+            var c = owner as Control; if (reading) return; reading = true; if (c != null) c.UseWaitCursor = true; PcFacts f = null; int locked = 0;
+            try { await Task.Run(() => { f = MyParts.With(ThisPc.Read()); try { locked = Security.BitLockerState(System.IO.Path.GetPathRoot(Util.W).TrimEnd('\\')); } catch (Exception ex) { Util.Log("BitLocker: " + ex.Message); } }); }
+            catch (Exception ex) { Util.Log("Reading the parts: " + ex.Message); } finally { reading = false; if (c != null && !c.IsDisposed) c.UseWaitCursor = false; }
+            if (f != null && (c == null || !c.IsDisposed)) then(f, locked);
+        }
+    }
+
     class PcFacts
     {
         public string Cpu; public int Cores, Threads, MHz;
@@ -37,6 +50,7 @@ namespace PCTuner
         // For "What can I upgrade?"
         public int Chassis;            // what kind of case, as the maker wrote it down (SMBIOS: 3 desktop, 9 laptop, 13 all-in-one…)
         public bool Mobile;            // Windows counts it as a laptop or tablet
+        public bool Portable { get { return Mobile || new[] { 8, 9, 10, 11, 14, 30, 31, 32 }.Contains(Chassis); } }
         public bool? Uefi;             // how Windows starts: false = the old BIOS way
         public string Chipset;         // Windows' name for the board's chip ("Intel(R) LPC Controller (Z490) - 0685")
         public long MaxRam;            // what the BIOS says the board takes (often too low, sometimes nonsense)
@@ -264,6 +278,7 @@ namespace PCTuner
         [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT pt, int flags);
         [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr mon, int type, out uint x, out uint y);
 
+        internal static List<ScreenFacts> ScreensNow() { return Screens(); }
         static List<ScreenFacts> Screens()
         {
             var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -499,9 +514,9 @@ namespace PCTuner
         readonly DataGridView grid;
         List<PcPart> parts = new List<PcPart>();
         readonly PcFacts sample;
-        readonly TabStrip tabs; readonly UpgradeTab guide;
+        readonly TabStrip tabs; readonly UpgradeTab guide; readonly PartDriversTab drivers;
 
-        public ThisPcPage(PcFacts sample = null) : base("This PC", "What's inside this PC, and which parts are worth upgrading. Nothing here changes anything.")
+        public ThisPcPage(PcFacts sample = null) : base("This PC", "What's inside this PC, drivers for its parts, and what's worth upgrading. Nothing here changes anything.")
         {
             this.sample = sample;
             // ---- What's inside ----
@@ -515,6 +530,7 @@ namespace PCTuner
             };
             bar.Controls.Add(copy);
             Act(bar, "Refresh", ReadPc, false, "Reading this PC…");
+            bar.Controls.Add(Ui.Btn("Download drivers", (s, e) => ShowDrivers(null)));
             bar.Controls.Add(Ui.Btn("Fill in my parts", async (s, e) => await FillIn(null)));
             bar.Controls.Add(Ui.Btn("Live graphs", (s, e) => LiveDialog.Open()));
             bar.Controls.Add(Ui.Btn("Speed and stress test", (s, e) => SpeedDialog.Open(this)));
@@ -523,11 +539,14 @@ namespace PCTuner
             bar.Controls.Add(Ui.Btn("Device Manager", (s, e) => Util.Open(Util.Sys("devmgmt.msc"))));
 
             grid = Ui.Grid();
-            var part = Ui.Tr(Ui.Col(grid, "Part", 13));
+            var part = Ui.Tr(Ui.Col(grid, "Part", 17));
             part.DefaultCellStyle.ForeColor = Theme.Muted;
-            Ui.Col(grid, "Name", 40);
-            Ui.Col(grid, "Details", 47);
+            Ui.Col(grid, "Name", 38);
+            Ui.Col(grid, "Details", 45);
+            Ui.Tr(Ui.Col(grid, "Driver", 15)).DefaultCellStyle.ForeColor = Theme.Accent;
             Ui.Wrap(grid, 1, 2);
+            grid.CellClick += (s, e) => { if (e.RowIndex >= 0 && e.ColumnIndex == 3 && Convert.ToString(grid.Rows[e.RowIndex].Cells[3].Value).Length > 0) ShowDrivers(DriverPart(((PcPart)grid.Rows[e.RowIndex].Tag).Part)); };
+            grid.CellMouseEnter += (s, e) => grid.Cursor = e.RowIndex >= 0 && e.ColumnIndex == 3 && Convert.ToString(grid.Rows[e.RowIndex].Cells[3].Value).Length > 0 ? Cursors.Hand : Cursors.Default;
             Lookup.Attach(grid, 1, -1, null);
             grid.KeyDown += (s, e) =>
             {
@@ -549,11 +568,38 @@ namespace PCTuner
             bar1.Controls.Add(copy1);
             guide = new UpgradeTab(this, bar1); guide.Mine = FillIn; guide.TellMe = TellMe;
 
+            // ---- Drivers ----
+            var bar2 = Ui.Toolbar();
+            Act(bar2, "Check again", () => drivers.Check(ReadFacts), false, "Looking for the newest drivers…");
+            var copy2 = Ui.Btn("Copy as text", null);
+            copy2.Click += (s, e) => { string t = drivers.AsText(); if (t == null) return; Lookup.Copy(t); SetStatus(L.T("Copied. Paste it into a message, a forum post or a note.")); };
+            bar2.Controls.Add(copy2);
+            drivers = new PartDriversTab(this, bar2);
+
             tabs = new TabStrip(Body);
             tabs.Add("What's inside", p0);
             tabs.Add("What can I upgrade?", guide);
+            tabs.Add("Download drivers", drivers);
             // Every time the list is opened it looks for a newer one, unless checking for updates is turned off in Settings.
             tabs.Changed += i => { if (i == 1 && !guide.Loaded && !Busy) { var t = Run("Reading this PC and looking for the newest parts…", () => guide.Check(ReadFacts, Settings.CheckUpdates)); } };
+            tabs.Changed += i => { if (i == 2 && !drivers.Loaded && !Busy) { var t = Run("Looking for the newest drivers…", () => drivers.Check(ReadFacts)); } };
+        }
+
+        internal PartDriversTab DriverTab { get { return drivers; } }
+
+        // The part's row in the list of drivers. The tab reads the drivers the first time; the row is picked once they're there.
+        internal async void ShowDrivers(string part)
+        {
+            tabs.Select(2); if (part == null) return;
+            for (int i = 0; i < 300 && !drivers.Loaded && !IsDisposed; i++) await Task.Delay(100);
+            if (!IsDisposed && drivers.Loaded) drivers.Pick(part);
+        }
+
+        // Which of the parts have a driver to download, and what they're called in that list.
+        internal static string DriverPart(string part)
+        {
+            switch (part) { case "Graphics": return "Graphics card"; case "Motherboard": return "Motherboard + BIOS"; case "Processor": return "Processor + chipset"; case "Network": return "Network"; case "Computer": return "Computer"; }
+            return null;
         }
 
         public override void ShowTab(int i) { tabs.Select(i); }
@@ -608,7 +654,7 @@ namespace PCTuner
             grid.Rows.Clear();
             foreach (var p in parts)
             {
-                int i = grid.Rows.Add(p.Part, p.Name, p.Detail);
+                int i = grid.Rows.Add(p.Part, p.Name, p.Detail, DriverPart(p.Part) != null ? "Download…" : "");
                 grid.Rows[i].Tag = p;
             }
             if (grid.Rows.Count > 0) grid.ClearSelection();

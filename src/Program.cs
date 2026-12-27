@@ -14,8 +14,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("Cantos PC Tuner")]
 [assembly: System.Reflection.AssemblyCompany("Cantos")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 getw0rk3d. MIT License.")]
-[assembly: System.Reflection.AssemblyVersion("3.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("3.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("3.1.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("3.1.0.0")]
 
 namespace PCTuner
 {
@@ -38,7 +38,7 @@ namespace PCTuner
             if (args.Contains("--startup-watch")) return StartWatch.Run();
             if (args.Contains("--watch")) return Watch.Run();
             Wanted = Arg(args, "--page");
-            if (Wanted == "startup" || Wanted == "cleaner" || Wanted == "settings") FirstPage = Wanted; else if (Wanted == "network") FirstPage = "repair"; else Wanted = null;
+            if (Wanted == "startup" || Wanted == "cleaner" || Wanted == "settings") FirstPage = Wanted; else if (Wanted == "network") FirstPage = "repair"; else if (Wanted == null || !Wanted.StartsWith("thispc:") && !(Wanted.StartsWith("tool:") && MyTools.Get(Wanted.Substring(5)) != null)) Wanted = null;
             if (args.Contains("--notify-test"))
             {
                 // Test aid: shows the notification weekly maintenance uses, with made-up text. Changes nothing.

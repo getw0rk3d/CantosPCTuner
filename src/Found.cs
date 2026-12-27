@@ -11,7 +11,7 @@ namespace PCTuner
     class Found
     {
         public string Key, Name, Text;
-        public Card Card; public Chip Chip; public BoardKind Board; public Psu Psu;
+        public Card Card; public Chip Chip; public BoardKind Board; public Psu Psu; public CaseModel Case;
         public string Ddr, Kind = "";      // Kind, of a drive: nvme, sata, m2sata, ssd (not said which), hdd, usb, server; of a Wi-Fi card: usb, m2, card
         public bool Laptop, Desktop, Server, Soldered, Flat;   // Flat: a small power supply (SFX), or a drive of 2.5 inches
         public int Sticks, Gb, Pcie, Mbs, Watts, Gen, Mm, W, H, Hz; public string[] Sockets = new string[0];
@@ -45,10 +45,16 @@ namespace PCTuner
             var board = Motherboard(s, p, cpu != null || gpu != null);
             var ram = Memory(s, gpu); if (board != null && ram != null && ram.Gb == 0) ram = null;   // the kind the board takes
             var drives = Drives(s, p, board != null || gpu != null || cpu != null || ram != null);
+            if (ram == null && cpu != null && board == null)
+            {
+                // Many ads leave out the word memory: "i5-1145G7 16GB 256GB SSD", "8/256". The small amount in front of the big one is it, unless it's the graphics card's own.
+                var m = Regex.Match(s, Before + @"(4|8|12|16|24|32|48|64|96|128)\s?(?:(?:GB|G)\b[\s,;/|+-]{0,4}(?=(?:\d{3,4}\s?(?:GB|G)|[1248]\s?TB|\d{2,3}\s?GB\s?eMMC)\b)|/\s?(?=(?:128|256|512|1024|[12]\s?TB)\b))", I);
+                if (m.Success && (gpu == null || Regex.Matches(all, Before + @"\d{1,2}\s?GB?\b", I).Count > 1)) { ram = Memory(" " + m.Groups[1].Value + "GB RAM ", null); if (ram != null) ram.Laptop = Has(all, @"\blaptop\b|notebook|port[aá]til"); }
+            }
             var power = Power(s, gpu != null || cpu != null || board != null, p);
             foreach (var x in new[] { gpu, cpu, board, ram }.Concat(drives).Concat(new[] { power })) if (x != null) l.Add(x);
             if (board == null) { var w = Wifi(s, p); if (w != null && !Whole(all, l)) l.Add(w); }
-            if (l.Count == 0) { var x = Cooler(all, p) ?? Screen(s) ?? Battery(s); if (x != null) l.Add(x); }
+            if (l.Count == 0) { var x = Cooler(all, p) ?? Screen(s) ?? Battery(s) ?? Box(all, p); if (x != null) l.Add(x); }
             else if (gpu != null || l.All(x => x.Key == "drives" || x.Key == "memory")) { var x = Whole(all, l) ? null : Cooler(all, p); if (x != null && gpu == null && !Has(all, @"heat ?sink|disipador|heatspreader")) l.Add(x); }
             return l;
         }

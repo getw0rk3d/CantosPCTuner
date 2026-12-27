@@ -41,12 +41,13 @@ $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 
 if (-not $Notes) {
     $Notes = @"
 **What's new in $ver**
-- The Overview is yours: put a star on the tools you use most and they stand there, one click away. "All tools" shows everything in one list, and Repair now has tabs
-- It knows your parts by brand and model: type "Corsair RM850x" and it says which badge, cables and warranty that power supply has and whether it's a good one. It knows many coolers and cases too, and whether a new part has room
-- How much faster, in percent: every part under "What can I upgrade?" shows what it does for the whole PC, in games, heavy work and everyday use
-- New "Try parts together": pick several parts, see how much faster the PC gets with all of them, and add what's still missing
-- New "Compare parts": two or three graphics cards or processors side by side
-- New "Plan a new PC": say what it may cost and get a list of parts that fit each other
+- This PC now has "Download drivers": every part with the driver it has, and the maker's own page for a newer one
+- Before you buy: paste the ad of a used PC or a laptop and see what it's worth, what's weak in it and what the same money buys new. Compare SSDs, memory, power supplies, coolers and screens too, keep several plans for a new PC, see how prices changed, and show them in your own currency
+- After you bought: guides with pictures for putting in memory, an SSD, a graphics card or a power supply, and "Is my PC as fast as it should be?"
+- Games: "Record a game" notes how it runs and what held it back, "Suggested settings" for each game, back up saved games, and clear one game's shader cache. The games list grew from 148 to 365
+- Fix and protect: move to a new SSD, make a rescue USB stick, a clean graphics driver, USB check, test your backup, back up bookmarks and app settings, your own Wi-Fi password as a code for guests, stop website notifications, and "Is this file or link safe?"
+- Every day: rename many files, shrink photos and videos, bigger text, a summary once a month, a hint when the PC gets warmer (dust), and compare a saved report with this PC
+- Fixed: a click on the notification for a better part only opened the Overview. Now it opens "What can I upgrade?"
 - Everything new is in Spanish too
 
 **Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit. If you have 1.1.0 or newer, the Update button at the bottom left installs this one.

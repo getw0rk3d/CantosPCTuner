@@ -14,7 +14,7 @@ namespace PCTuner
         readonly FlowLayoutPanel flow;
         readonly List<Control> sections = new List<Control>();
         readonly List<Label> wraps = new List<Label>();
-        CheckBox trayOn, trayStart; ComboBox darks, lights, accents;
+        CheckBox trayOn, trayStart; ComboBox darks, lights, accents, size;
         readonly CheckBox weeklyOn, watchOn, alertNet, alertDrive, alertParts, wClean, wBackup, wApps, wCheck, restoreFirst, remember, checkUpdates, simple, details;
         readonly ComboBox day, hour;
         readonly Label weeklyNote, weeklyLast, themeNote;
@@ -104,6 +104,8 @@ namespace PCTuner
                 c.SelectedIndexChanged += (s, e) => { if (loading) return; Settings.Set(key, keys[c.SelectedIndex]); ThemeNote(); SetStatus("Saved."); };
             };
             pick("Dark look", darks = Ui.Combo(190), Theme.DarkStyles, new[] { "Standard", "Black (for OLED screens)", "Midnight blue", "Forest", "Plum" }, "styleDark"); pick("Light look", lights = Ui.Combo(130), Theme.LightStyles, new[] { "Standard", "Paper", "Mist" }, "styleLight"); pick("Buttons and marks", accents = Ui.Combo(120), Theme.Accents, new[] { "Blue", "Teal", "Green", "Purple", "Pink", "Orange", "Red" }, "accent");
+            var sizes = Row(look); var sl = Ui.Lbl("Text size", Theme.Base, Theme.Text); sl.Margin = new Padding(0, Ui.S(8), Ui.S(8), 0); sizes.Controls.Add(sl); size = Ui.Combo(260); foreach (int n in Dpi.Sizes) size.Items.Add(n == 0 ? L.F("Same as Windows ({0} now)", LiveDialog.Percent(Dpi.WindowsSize())) : LiveDialog.Percent(n)); size.AccessibleName = L.T("Text size"); size.Margin = new Padding(0, Ui.S(2), Ui.S(18), 0); sizes.Controls.Add(size);
+            Ui.TipOn(size, L.T("Makes the text and everything around it bigger, as far as it fits on this screen.")); size.SelectedIndexChanged += (s, e) => { if (loading) return; Settings.SetInt("textSize", Dpi.Sizes[size.SelectedIndex]); ThemeNote(); SetStatus("Saved."); };
             var lang = Ui.Lbl("Language", Theme.Bold, Theme.Text);
             lang.Margin = new Padding(0, Ui.S(12), 0, 0);
             look.Controls.Add(lang);
@@ -215,7 +217,7 @@ namespace PCTuner
             wClean.Checked = Settings.WeeklyClean; wBackup.Checked = Settings.WeeklyBackup; wApps.Checked = Settings.WeeklyApps; wCheck.Checked = Settings.WeeklyCheck;
             string mode = Settings.ThemeMode;
             darks.SelectedIndex = Array.IndexOf(Theme.DarkStyles, Theme.Style(false)); lights.SelectedIndex = Array.IndexOf(Theme.LightStyles, Theme.Style(true)); accents.SelectedIndex = Array.IndexOf(Theme.Accents, Theme.AccentName);
-            trayOn.Checked = Tray.On; trayStart.Checked = Tray.AtStart; trayStart.Enabled = Tray.On;
+            size.SelectedIndex = Math.Max(0, Array.IndexOf(Dpi.Sizes, Settings.Int("textSize", 0))); trayOn.Checked = Tray.On; trayStart.Checked = Tray.AtStart; trayStart.Enabled = Tray.On;
             tAuto.Checked = mode == "auto"; tLight.Checked = mode == "light"; tDark.Checked = mode == "dark";
             string lm = Settings.Language;
             lAuto.Checked = lm == "auto"; lEn.Checked = lm == "en"; lEs.Checked = lm == "es";
@@ -326,15 +328,17 @@ namespace PCTuner
             string forcedLang = Environment.GetEnvironmentVariable("CANTOSPCTUNER_LANG");
             bool langForced = forcedLang == "en" || forcedLang == "es";
             bool langDiffers = wantEs != L.Es && !langForced;
+            bool sizeDiffers = Math.Abs(Dpi.Fitting(Settings.Int("textSize", 0), Dpi.System, Screen.FromControl(this).WorkingArea.Size) - Dpi.Extra) > 0.01f;
             var notes = new List<string>();
             if (themeForced) notes.Add(L.T("CANTOSPCTUNER_THEME is set, so it decides the look for now."));
             if (langForced) notes.Add(L.T("CANTOSPCTUNER_LANG is set, so it decides the language for now."));
             if (themeDiffers && langDiffers) notes.Add(L.T("The new look and language show the next time Cantos PC Tuner opens."));
             else if (themeDiffers) notes.Add(L.T("The new look shows the next time Cantos PC Tuner opens."));
             else if (langDiffers) notes.Add(wantEs ? "El español se verá la próxima vez que abras Cantos PC Tuner." : "English shows the next time Cantos PC Tuner opens.");
+            if (sizeDiffers) notes.Add(L.T("The new text size shows the next time Cantos PC Tuner opens."));
             themeNote.Text = string.Join("\n", notes);
             themeNote.Visible = themeNote.Text.Length > 0;
-            restartBtn.Visible = themeDiffers || langDiffers;
+            restartBtn.Visible = themeDiffers || langDiffers || sizeDiffers;
         }
 
         async Task SaveSetup()

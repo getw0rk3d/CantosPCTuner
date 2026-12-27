@@ -90,7 +90,7 @@ namespace PCTuner
                 }
                 if (Parts && Better.Due(DateTime.Today))
                 {
-                    bool asked; var p = PartList.Newest(true, out asked);
+                    bool asked; var p = PartList.Newest(true, out asked); if (asked) PriceLog.Note(p);
                     if (asked)   // no internet: again in an hour
                     {
                         Better.Done(DateTime.Today); string title, say = Better.News(p, Pc, Settings.Get("upgradeUse"), out title);
@@ -108,6 +108,7 @@ namespace PCTuner
                     Util.Log("Watch: network, " + h.Devices.Count(d => d.Here) + " devices, " + h.Devices.Count(d => d.Here && d.New) + " new");
                     if (s != null) Teller(L.T("New device in your network"), s, "network");
                 }
+                if (Monthly.Due(DateTime.Now)) Monthly.Tell(0);
                 return 0;
             }
             catch (Exception ex) { Util.Log("Watch failed: " + ex); return 1; }

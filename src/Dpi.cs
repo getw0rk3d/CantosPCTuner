@@ -14,12 +14,23 @@ namespace PCTuner
     {
         public const int WM_DPICHANGED = 0x02E0;
         public static int System = 96;    // the scale Windows uses for font points in this app (the main monitor's at sign-in)
-        public static int Current = 96;   // the main window's monitor now
+        public static int Current = 96;   // the main window's monitor now, with bigger text counted in
+
+        // Bigger text (Settings → Look): everything is laid out as if the monitor's scale were higher, so nothing gets cut off.
+        public static float Extra = 1;
+        public static readonly int[] Sizes = { 0, 100, 115, 130, 150 };   // 0: the same as Windows' own "Text size" (Settings → Accessibility)
+        internal static int WindowsSize() { try { object v = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Accessibility", "TextScaleFactor", null); return v is int ? Math.Max(100, Math.Min(150, (int)v)) : 100; } catch (Exception) { return 100; } }
+        // Never so big that the main window doesn't fit on the screen.
+        internal static float Fitting(int want, int dpi, Size room) { if (want == 0) want = WindowsSize(); float most = Math.Min(room.Width / (1020f * dpi / 96), room.Height / (640f * dpi / 96)); return Math.Max(1f, Math.Min(Math.Max(100, Math.Min(150, want)) / 100f, most)); }
+        static int Eff(int dpi) { return (int)Math.Round(dpi * Extra); }
 
         [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
         [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
 
-        public static void Init(int systemDpi) { System = Current = systemDpi > 0 ? systemDpi : 96; Ui.Scale = Current / 96f; }
+        public static void Init(int systemDpi)
+        {
+            System = systemDpi > 0 ? systemDpi : 96; float was = Extra; Extra = Fitting(Settings.Int("textSize", 0), System, Screen.FromPoint(Cursor.Position).WorkingArea.Size); Current = Eff(System); Ui.Scale = Current / 96f; if (Extra != 1 || was != 1) Theme.Rescale(Current / (float)System);
+        }
 
         public static int ForWindow(IntPtr h) { try { return (int)GetDpiForWindow(h); } catch { return 0; } }
 
@@ -31,7 +42,7 @@ namespace PCTuner
             if (f.IsHandleCreated) t.Attach();
             f.HandleCreated += (s, e) => t.Attach();
             // Opened on a monitor with another scale than the one it was laid out for.
-            f.Load += (s, e) => { int now = ForWindow(f.Handle); if (now > 0 && now != t.Dpi) t.Change(now, null); };
+            f.Load += (s, e) => { int now = Eff(ForWindow(f.Handle)); if (now > 0 && now != t.Dpi) t.Change(now, null); };
         }
 
         class Tracker
@@ -73,7 +84,7 @@ namespace PCTuner
                 {
                     int dpi = (int)((long)m.WParam & 0xFFFF);
                     var r = (RECT)Marshal.PtrToStructure(m.LParam, typeof(RECT));
-                    t.Change(dpi, new Rectangle(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top));
+                    t.Change(Eff(dpi), new Rectangle(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top));
                     m.Result = IntPtr.Zero;
                     return;
                 }

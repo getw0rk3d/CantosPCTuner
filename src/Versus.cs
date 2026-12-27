@@ -9,11 +9,10 @@ namespace PCTuner
 {
     // "Compare parts side by side": two or three graphics cards or processors, with their speed, what they need, what they
     // cost and what they'd do in this PC. The part in this PC can be one of them.
-    class VersusDialog : PartsDialog
+    partial class VersusDialog : PartsDialog
     {
         readonly ComboBox kind; readonly ComboBox[] who = new ComboBox[3]; readonly TableLayoutPanel sheet; readonly Label says; readonly GameList games; bool filling; PartChoice own_; internal List<string[]> Rows = new List<string[]>();
         const int Wide = 900, First = 190;
-        static readonly string[] kinds = { "graphics", "processor" };
 
         public static void Open(IWin32Window owner, Adviser a, PartList p, string first = null) { using (var d = new VersusDialog(a, p, first)) d.ShowDialog(owner); }
 
@@ -21,7 +20,7 @@ namespace PCTuner
         {
             games = GameList.BuiltIn(p);
             var top = Part("Which ones?", "Pick two or three. The bars show how each compares with the first one. The numbers for speed are rough ones of our own.");
-            kind = Ui.Combo(220); kind.Items.AddRange(new object[] { L.T("Graphics cards"), L.T("Processors") }); kind.AccessibleName = L.T("What to compare"); kind.SelectedIndex = first == "processor" ? 1 : 0; Row(top, kind);
+            kind = Ui.Combo(220); foreach (var n in KindNames) kind.Items.Add(L.T(n)); kind.AccessibleName = L.T("What to compare"); kind.SelectedIndex = Math.Max(0, Array.IndexOf(kinds, first)); Row(top, kind);
             var row = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Theme.Panel, Margin = new Padding(0, Ui.S(8), 0, 0) };
             for (int i = 0; i < 3; i++) { var c = who[i] = Ui.Combo(250); c.Width = (Inside - Ui.S(24)) / 3; c.Margin = new Padding(0, 0, Ui.S(8), 0); c.MaxDropDownItems = 18; c.AccessibleName = L.F("Part {0}", i + 1); row.Controls.Add(c); }
             top.Controls.Add(row); says = Says(top); says.Font = Theme.Bold;
@@ -31,25 +30,27 @@ namespace PCTuner
             Fill(); Again(); Ready();
         }
 
-        bool Cards { get { return kind.SelectedIndex == 0; } }
+        bool Cards { get { return KindNow == "graphics"; } }
+        bool Chips { get { return KindNow == "processor"; } }
 
         // All parts of that kind, the strongest first. To start with: this PC's own, the one to look at first and the next better one.
         void Fill()
         {
-            filling = true; string k = kinds[kind.SelectedIndex]; var l = new List<PartChoice>(); string own = Cards ? (a.OwnCard && a.Card != null ? PartList.CardWords(a.Card) : null) : a.Cpu.Core > 0 && !a.Cpu.Mobile ? Adviser.Short(a.Cpu.Name) : null;
+            filling = true; string k = KindNow; var l = new List<PartChoice>(); string own = !Cards && !Chips ? null : Cards ? (a.OwnCard && a.Card != null ? PartList.CardWords(a.Card) : null) : a.Cpu.Core > 0 && !a.Cpu.Mobile ? Adviser.Short(a.Cpu.Name) : null;
             if (Cards) { foreach (var c in p.Cards.OrderByDescending(c => c.Use != null || c.Usd != null).ThenByDescending(c => c.I)) l.Add(new PartChoice { Buy = PartList.CardWords(c), Part = p.Part(PartList.CardWords(c)), Usd = c.Usd, Text = c.Name + " " + c.Gb + " GB" }); }
+            else if (!Chips) l = Others(k);
             else foreach (var c in p.Everyone.OrderBy(c => c.Used).ThenByDescending(c => c.Game)) l.Add(new PartChoice { Buy = PartList.ChipWords(c), Part = p.Part(PartList.ChipWords(c)), Usd = c.Usd, Text = c.Name });
-            l = l.Where(x => x.Part != null && (Cards ? x.Part.Card != null : x.Part.Chip != null)).GroupBy(x => x.Text).Select(g => g.First()).ToList();
+            if (Cards || Chips) l = l.Where(x => x.Part != null && (Cards ? x.Part.Card != null : x.Part.Chip != null)).GroupBy(x => x.Text).Select(g => g.First()).ToList();
             PartChoice mine = null; if (own != null) { var f = p.Part(own); if (f != null && (Cards ? f.Card != null : f.Chip != null)) { l.RemoveAll(x => x.Part.Name == f.Name); mine = new PartChoice { Buy = own, Part = f, Text = L.F("In this PC: {0}", Cards ? a.Card.Name + " " + a.Card.Gb + " GB" : own), Usd = p.Price(own) }; l.Insert(0, mine); } } own_ = mine;
-            var ideas = a.All().Where(u => u.Key == k || k == "processor" && u.Key == "board").SelectMany(u => u.Offers.Where(o => o.Buy != null).OrderBy(o => o.Pick ? 0 : 1)).SelectMany(o => o.Buy).Select(b => p.Part(b)).Where(x => x != null && x.Key == k).Select(x => x.Name).Distinct().ToList();
+            var ideas = !Cards && !Chips ? new List<string>() : a.All().Where(u => u.Key == k || k == "processor" && u.Key == "board").SelectMany(u => u.Offers.Where(o => o.Buy != null).OrderBy(o => o.Pick ? 0 : 1)).SelectMany(o => o.Buy).Select(b => p.Part(b)).Where(x => x != null && x.Key == k).Select(x => x.Name).Distinct().ToList();
             var sold = l.Where(x => x != mine && x.Usd != null).ToList(); if (ideas.Count < 3) ideas.AddRange(sold.Where((x, i) => i % Math.Max(1, sold.Count / 3) == 1).Select(x => x.Part.Name));
-            int from = mine == null ? 0 : 1; for (int i = 0; i < 3; i++) { var c = who[i]; c.Items.Clear(); if (i == 2) c.Items.Add(new PartChoice { Text = L.T("Only two") }); foreach (var x in l) c.Items.Add(x); c.DropDownWidth = Math.Max(c.Width, l.Max(x => TextRenderer.MeasureText(x.Text, c.Font).Width) + Ui.S(30)); }
-            var starts = (mine != null ? new[] { mine.Part.Name } : new string[0]).Concat(ideas).Distinct().Take(3).ToList();
-            for (int i = 0; i < 3; i++) { var items = who[i].Items.Cast<PartChoice>().ToList(); int at = i < starts.Count ? items.FindIndex(x => x.Part != null && x.Part.Name == starts[i]) : -1; who[i].SelectedIndex = Math.Max(0, at >= 0 ? at : Math.Min(i, items.Count - 1)); }
+            int from = mine == null ? 0 : 1; for (int i = 0; i < 3; i++) { var c = who[i]; c.Items.Clear(); if (i == 2) c.Items.Add(new PartChoice { Text = L.T("Only two") }); foreach (var x in l) c.Items.Add(x); c.DropDownWidth = Math.Max(c.Width, l.Count == 0 ? 0 : l.Max(x => TextRenderer.MeasureText(x.Text, c.Font).Width) + Ui.S(30)); }
+            var starts = !Cards && !Chips ? Starts(k, l).ToList() : (mine != null ? new[] { mine.Part.Name } : new string[0]).Concat(ideas).Distinct().Take(3).ToList();
+            for (int i = 0; i < 3; i++) { var items = who[i].Items.Cast<PartChoice>().ToList(); int at = i < starts.Count ? items.FindIndex(x => x.Part != null && (x.Part.Name == starts[i] || x.Text == starts[i])) : -1; if (items.Count > 0) who[i].SelectedIndex = Math.Max(0, at >= 0 ? at : i == 2 ? 0 : Math.Min(i, items.Count - 1)); }
             filling = false;
         }
 
-        internal void Pick(int i, string name) { var items = who[i].Items.Cast<PartChoice>().ToList(); who[i].SelectedIndex = Math.Max(0, items.FindIndex(x => x.Part != null && x.Part.Name.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0)); }
+        internal void Pick(int i, string name) { var items = who[i].Items.Cast<PartChoice>().ToList(); who[i].SelectedIndex = Math.Max(0, items.FindIndex(x => x.Part != null && (x.Part.Name.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0 || x.Text.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0))); }
         internal void Kind(string k) { kind.SelectedIndex = Array.IndexOf(kinds, k); }
         internal string Answer { get { return says.Text; } }
         List<PartChoice> Chosen { get { return who.Select(c => (PartChoice)c.SelectedItem).Where(x => x != null && x.Part != null).ToList(); } }
@@ -58,9 +59,9 @@ namespace PCTuner
         {
             var l = Chosen; table.SuspendLayout(); sheet.SuspendLayout(); Empty(sheet); sheet.RowStyles.Clear(); sheet.RowCount = 0; Rows.Clear();
             int w = (Inside - Ui.S(First)) / Math.Max(1, l.Count) - Ui.S(10); sheet.ColumnStyles.Clear(); sheet.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Ui.S(First))); for (int i = 0; i < 3; i++) sheet.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, i < l.Count ? w + Ui.S(10) : 0));
-            Line("", l.Select(x => x.Part.Name).ToArray(), null, w, true);
-            if (l.Count > 0) { if (Cards) CardRows(l, w); else ChipRows(l, w); Buttons(l, w); }
-            Tell(says, Sev.Info, l.Count < 2 ? L.T("Pick two parts above.") : Cards ? Verdict(l, x => x.Part.Card.I, "In games") : Verdict(l, x => a.Use == "work" ? x.Part.Chip.Work : a.Use == "games" ? x.Part.Chip.Game : x.Part.Chip.Core, a.Use == "work" ? "In heavy work" : a.Use == "games" ? "In games" : "In everyday use"));
+            Line("", l.Select(x => Cards || Chips ? x.Part.Name : x.Text).ToArray(), null, w, true);
+            if (l.Count > 0) { if (Cards) CardRows(l, w); else if (Chips) ChipRows(l, w); else OtherRows(KindNow, l, w); Buttons(l, w); }
+            Tell(says, Sev.Info, l.Count < 2 ? L.T("Pick two parts above.") : !Cards && !Chips ? OtherVerdict(KindNow, l) : Cards ? Verdict(l, x => x.Part.Card.I, "In games") : Verdict(l, x => a.Use == "work" ? x.Part.Chip.Work : a.Use == "games" ? x.Part.Chip.Game : x.Part.Chip.Core, a.Use == "work" ? "In heavy work" : a.Use == "games" ? "In games" : "In everyday use"));
             sheet.ResumeLayout(true); table.ResumeLayout(true);
         }
 

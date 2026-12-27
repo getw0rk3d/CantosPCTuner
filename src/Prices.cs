@@ -16,7 +16,7 @@ namespace PCTuner
 
         // "$1,500", and in Spanish "US$1,500": "$" alone means pesos in many countries.
         public static string Usd(int n) { return (L.Es ? "US$" : "$") + n.ToString("N0", CultureInfo.InvariantCulture); }
-        public string Range { get { return From ? L.F("from about {0}", Usd(Lo)) : L.F("about {0} to {1}", Usd(Lo), Usd(Hi)); } }
+        public string Range { get { return (From ? L.F("from about {0}", Usd(Lo)) : L.F("about {0} to {1}", Usd(Lo), Usd(Hi))) + Money.Also(Lo, From ? Lo : Hi); } }
         public static string Big(string s) { return s.Length == 0 ? s : char.ToUpper(s[0], L.Culture) + s.Substring(1); }
     }
 

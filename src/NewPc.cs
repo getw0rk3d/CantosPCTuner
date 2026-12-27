@@ -112,10 +112,11 @@ namespace PCTuner
     // "Plan a new PC": how much money, what for, and what stays from this PC. The plan changes with every choice.
     class NewPcDialog : PartsDialog
     {
-        readonly TextBox money; readonly ComboBox use, lines; readonly Dictionary<string, CheckBox> keep = new Dictionary<string, CheckBox>(); readonly CheckBox windows, screen; readonly FlowLayoutPanel parts, fast; readonly Label says, total, runs, more; readonly Button print, copy; readonly GameList games; readonly Timer wait = new Timer { Interval = 350 };
+        readonly TextBox money; readonly ComboBox use, lines; readonly Dictionary<string, CheckBox> keep = new Dictionary<string, CheckBox>(); readonly CheckBox windows, screen; readonly FlowLayoutPanel parts, fast; readonly Label says, total, runs, more; readonly Button print, copy, keepIt; readonly GameList games; readonly Timer wait = new Timer { Interval = 350 };
         internal PcPlan Plan; static readonly int[] heights = { 1080, 1440, 2160 }; const int Wide = 860;
 
-        public static void Open(IWin32Window owner, Adviser a, PartList p) { using (var d = new NewPcDialog(a, p)) d.ShowDialog(owner); }
+        public static void Open(IWin32Window owner, Adviser a, PartList p, Wish start = null) { using (var d = new NewPcDialog(a, p)) { if (start != null) d.Set(start); d.ShowDialog(owner); } }
+        internal void Set(Wish w) { windows.Checked = w.Windows; screen.Checked = w.Screen; Set(w.Budget, w.Use, w.Lines, w.Keep.ToArray()); }
 
         internal NewPcDialog(Adviser a, PartList p) : base("Plan a new PC", Wide, a, p)
         {
@@ -132,7 +133,7 @@ namespace PCTuner
 
             var low = Part("The plan", null); total = Says(low); total.Font = Theme.Bold; runs = Says(low); fast = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Theme.Panel, Margin = new Padding(0, Ui.S(8), 0, 0) }; low.Controls.Add(fast);
             parts = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Theme.Panel, Margin = new Padding(0, Ui.S(4), 0, 0) }; low.Controls.Add(parts); more = Says(low); low.Controls.Add(Line(L.T(Planner.Small), Theme.Base, Theme.Muted, 0, 10, Inside));
-            print = Ui.Btn("Print or save", (s, e) => Print(), true); copy = Ui.Btn("Copy as text", (s, e) => { Lookup.Copy(Planner.AsText(Plan, total.Text, runs.Text)); Tell(says, Sev.Good, L.T("Copied. Paste it into a message or a note.")); }); foot.Controls.Add(print); foot.Controls.Add(copy);
+            print = Ui.Btn("Print or save", (s, e) => Print(), true); copy = Ui.Btn("Copy as text", (s, e) => { Lookup.Copy(Planner.AsText(Plan, total.Text, runs.Text)); Tell(says, Sev.Good, L.T("Copied. Paste it into a message or a note.")); }); foot.Controls.Add(print); foot.Controls.Add(copy); keepIt = Ui.Btn("Keep this plan", (s, e) => Keep()); foot.Controls.Add(keepIt); foot.Controls.Add(Ui.Btn("My plans", (s, e) => { var x = PlansDialog.Open(this, a, p); if (x != null) Set(x.Wish); }));
             use.SelectedIndexChanged += (s, e) => Again(); lines.SelectedIndexChanged += (s, e) => Again(); money.TextChanged += (s, e) => { wait.Stop(); wait.Start(); }; wait.Tick += (s, e) => { wait.Stop(); if (!closing) Again(); }; FormClosed += (s, e) => wait.Dispose(); Again(); Ready();
         }
 
@@ -149,7 +150,7 @@ namespace PCTuner
         internal void Again()
         {
             wait.Stop(); var w = Wish; int least; Plan = Planner.Best(p, a, w, out least); table.SuspendLayout(); parts.SuspendLayout(); Empty(parts); Bars(fast, "", new List<Gain>(), 0); if (w.Budget > 0) Settings.Set("planBudget", w.Budget.ToString(CultureInfo.InvariantCulture));
-            print.Enabled = copy.Enabled = Plan != null; Tell(total, Sev.Info, ""); Tell(runs, Sev.Info, ""); Tell(more, Sev.Info, "");
+            print.Enabled = copy.Enabled = keepIt.Enabled = Plan != null; Tell(total, Sev.Info, ""); Tell(runs, Sev.Info, ""); Tell(more, Sev.Info, "");
             if (Plan == null)
             {
                 Tell(says, Sev.Warn, !p.Priced ? L.T("The prices in the parts list are too old to plan with. Press Check again with internet.") : w.Budget == 0 ? L.T("Type how much it may cost.") : least == 0 ? L.T("No plan is possible with the parts that should stay.") : L.F("That isn't enough for a whole new PC for this: the least is about {0}. Keep parts of this PC, or look at What can I upgrade?.", Cost.Usd((int)Math.Ceiling(least / 10.0) * 10)));
@@ -176,6 +177,7 @@ namespace PCTuner
             return say;
         }
 
+        internal void Keep() { var w = Wish; string n = Plans.NameFor(w); Tell(says, Plans.Keep(n, w) ? Sev.Good : Sev.Warn, Plans.Load().Any(x => x.Name == n) ? L.F("Kept as “{0}”. “My plans” compares it with others.", n) : L.F("There are {0} plans already. Remove one under “My plans” first.", Plans.Most)); }
         internal string Print() { string path = HtmlReport.Keep(Planner.Html(Plan, total.Text, runs.Text), L.T("Plan for a new PC") + " " + DateTime.Now.ToString("yyyy-MM-dd HHmm") + ".html"); Tell(says, Sev.Good, L.F("Saved, and open in your browser: {0}", path)); if (Power.Armed) Util.Open(path); return path; }
     }
 }

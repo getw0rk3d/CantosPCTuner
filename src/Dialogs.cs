@@ -87,7 +87,7 @@ namespace PCTuner
             Text = L.T(title); BackColor = Theme.Bg; ForeColor = Theme.Text; Font = Theme.Base;
             Theme.TitleBar(this);
             FormBorderStyle = FormBorderStyle.Sizable; MinimizeBox = false; ShowIcon = false; ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(Ui.S(width), Ui.S(height)); MinimumSize = new Size(Ui.S(Math.Min(width, 700)), Ui.S(420));
+            var fits = Screen.FromPoint(Cursor.Position).WorkingArea.Size; ClientSize = new Size(Math.Min(Ui.S(width), fits.Width - 30), Math.Min(Ui.S(height), fits.Height - 60)); MinimumSize = new Size(Ui.S(Math.Min(width, 700)), Ui.S(420));
             body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, BackColor = Theme.Bg, Padding = new Padding(Ui.S(16), Ui.S(12), Ui.S(16), 0) };
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             Action<Control, bool> add = (c, fill) => { body.Controls.Add(c); body.RowStyles.Add(fill ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.AutoSize)); };

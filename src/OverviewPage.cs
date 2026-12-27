@@ -64,9 +64,9 @@ namespace PCTuner
                 int w = Math.Max(Ui.S(130), Math.Min(Ui.S(186), (avail - ring.Width - Ui.S(12) * 5) / 4));
                 // In a low window only one row of boxes, so the list keeps its room: what the other boxes say is in the list too.
                 int n = low ? Math.Max(1, (avail - ring.Width - Ui.S(12)) / (w + Ui.S(12))) : 4, i = 0;
-                foreach (var t in new[] { tJunk, tUpd, tDrv, tStart }) { if (t.Width != w) t.Width = w; t.Visible = i++ < n; }
+                bool other = n != shown; foreach (var t in new[] { tJunk, tUpd, tDrv, tStart }) { if (t.Width != w) { t.Width = w; other = true; } t.Visible = i++ < n; }
                 mine.Low = low;
-                if (n != shown && IsHandleCreated) BeginInvoke((Action)(() => { if (!IsDisposed) { tiles.PerformLayout(); Body.PerformLayout(); } }));   // the row is lower now
+                if (other && IsHandleCreated) BeginInvoke((Action)(() => { if (!IsDisposed) { tiles.PerformLayout(); Body.PerformLayout(); } }));   // one row of boxes takes less room than the two that stood there while the window got narrower
                 shown = n;
             };
             tiles.Resize += (s, e) => fit(); Body.Resize += (s, e) => fit();
@@ -220,7 +220,7 @@ namespace PCTuner
             UpdateTiles(st);
             int score = Fixes.Score(findings);
             var seen = findings.ToList();
-            await Task.Run(() => { Scores.Add(score, "scan"); if (!Program.Testing) Compare.Keep(Compare.Take(st, seen, score)); });   // for Before and after
+            await Task.Run(() => { Scores.Add(score, "scan"); if (!Program.Testing) { Compare.Keep(Compare.Take(st, seen, score)); Warmth.Look(); } });   // for Before and after
             ring.Trend = Scores.Trend(Scores.Load());
             var count = Ignored.Left(findings);
             int bad = count.Count(f => f.Sev >= Sev.Warn), fixable = count.Count(f => f.Sev >= Sev.Info && f.Fix != null);

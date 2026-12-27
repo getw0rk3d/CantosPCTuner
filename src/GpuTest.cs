@@ -392,7 +392,7 @@ uint sums(V v) : SV_Target {
             if (leave) { Close(); return; }
             foreach (var b in new Control[] { test, start, which, length }) b.Enabled = true; mine.Text = L.T(stress ? "Start the stress test" : "Test the speed"); view.Visible = false;
             Sev sev; string text = GpuBench.Judge(r, stress, out sev);
-            if (r.Problem == null && !r.Lost && r.Wrong == 0 && r.All.Count > 3) { Before(); string best = now.Text; GpuBench.Keep(card.Name, r.Best); now.Text = best; } else now.Text = "";
+            if (r.Problem == null && !r.Lost && r.Wrong == 0 && r.All.Count > 3) { Before(); string best = now.Text; GpuBench.Keep(card.Name, r.Best); if (r.Hottest.HasValue && r.All.Count > 45) Warmth.Note(card.Name, "test", r.Hottest.Value, DateTime.Now); now.Text = best; } else now.Text = "";
             Tell(says, sev, text);
         }
     }

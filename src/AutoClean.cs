@@ -174,7 +174,7 @@ namespace PCTuner
                         var findings = Report.ScanAll(new ScanState());
                         int score = Fixes.Score(findings), last = Settings.Int("weeklyScore", -1);
                         Settings.SetInt("weeklyScore", score);
-                        Scores.Add(score, "weekly");
+                        Scores.Add(score, "weekly"); Warmth.Look();
                         done.Add(L.F("health score {0} ({1})", score, L.T(Fixes.ScoreWord(score))));
                         var disks = DiskHealth.LastRead ?? new List<DiskInfo>();
                         var diskChanges = DiskHealth.Changes(disks, before, Pairs(Settings.Get("weeklyDiskHealth")), DateTime.Today);
@@ -189,12 +189,13 @@ namespace PCTuner
                     catch (Exception ex) { Util.Log("Weekly health check failed: " + ex); done.Add("the health check failed"); }
                 }
 
-                Settings.SetTime("weeklyLastRun", DateTime.Now);
+                Settings.SetTime("weeklyLastRun", DateTime.Now); bool month = Monthly.Due(DateTime.Now);
                 Settings.Set("weeklyLastSummary", done.Count == 0 ? "Nothing was ticked." : Cap(string.Join(", ", done)) + ".");
                 // The app also says it the next time it opens, in case the notification was missed.
                 Settings.Set("weeklyNeeds", needs.Count > 0 ? string.Join("\n", needs.Select(Cap)) : null);
                 if (needs.Count > 0)
                     Notify(L.T("Your PC needs a look"), Cap(needs[0]) + (needs.Count > 1 ? " " + L.F("(and {0} more)", needs.Count - 1) : "") + ". " + L.T("Click to open Cantos PC Tuner."), 90);
+                else if (month) Monthly.Tell(90);
                 return 0;
             }
             catch (Exception ex) { Util.Log("Weekly maintenance failed: " + ex); return 1; }

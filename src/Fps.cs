@@ -30,8 +30,11 @@ namespace PCTuner
 
         // ---- Counting ----
 
+        internal static Action<int, int, long> Also;   // the recording of a game takes every picture, not only the last second (Session.cs)
+
         internal static void Note(int pid, int kind, long at)
         {
+            var also = Also; if (also != null) also(pid, kind, at);
             lock (seen)
             {
                 Queue<long>[] q; if (!seen.TryGetValue(pid, out q)) seen[pid] = q = new[] { new Queue<long>(), new Queue<long>(), new Queue<long>() };

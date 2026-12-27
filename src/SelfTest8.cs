@@ -191,7 +191,7 @@ namespace PCTuner
             Check("upgrades: 1,000 PCs by chance" + (wrong.Count > 0 ? " NOT: " + string.Join("; ", wrong) : " in " + (Environment.TickCount - t0) + " ms"), wrong.Count == 0);
 
             UpgradePageChecks(raw, date);
-            FoundChecks(); NewestChecks(); ThirdChecks();   // SelfTest9.cs to SelfTest11.cs
+            FoundChecks(); NewestChecks(); ThirdChecks(); FourthChecks();   // SelfTest9.cs to SelfTest12.cs
         }
 
         // 120. The page: the list, the explanation beside it, the use you choose, the searches and the text to copy.
@@ -212,7 +212,7 @@ namespace PCTuner
                     g.UseFor("games"); g.Pick("graphics"); Application.DoEvents(); var offers = g.List.First(u => u.Key == "graphics").Offers; var buttons = Inner(g.Pane).OfType<Button>().Where(b => !(b.Tag is string)).ToList(); foreach (var b in buttons) b.PerformClick();
                     Check("upgrade page: another use gives other advice, stays on the same part and is remembered", kept);
                     Check("upgrade page: a button for each card opens a search with only its name (" + opened.Count + ")", buttons.Count == offers.Count && opened.Count == offers.Count && opened.All(x => x.StartsWith("https://") && !x.Contains("B450") && !x.Contains("MS-7C02")) && offers.All(o => opened.Any(x => x.Contains(Uri.EscapeDataString(o.Query)) || x.Contains(Uri.EscapeDataString(o.Query).Replace("%20", "+")))));
-                    PartList.Fetch = () => { calls++; return raw.Replace(date, "\"date\": \"2031-05-06\""); }; int before = calls; var again = Inner(page).OfType<Button>().Single(b => b.Text == L.T("Check again")); again.PerformClick(); Until(() => calls > before && !page.Busy, 15000); bool one = calls == before + 1 && page.StatusNow.Contains("2031"); again.PerformClick(); Until(() => calls > before + 1 && !page.Busy, 15000);
+                    PartList.Fetch = () => { calls++; return raw.Replace(date, "\"date\": \"2031-05-06\""); }; int before = calls; var again = Inner(page).OfType<Button>().First(b => b.Visible && b.Text == L.T("Check again")); again.PerformClick(); Until(() => calls > before && !page.Busy, 15000); bool one = calls == before + 1 && page.StatusNow.Contains("2031"); again.PerformClick(); Until(() => calls > before + 1 && !page.Busy, 15000);
                     Check("upgrade page: every press of Check again asks for the newest list, uses it and says so (" + page.StatusNow + ")", one && calls == before + 2 && ((Upgrade)g.Grid.SelectedRows[0].Tag).Key == "graphics");
                     string text = g.AsText(); Check("upgrade page: the text to copy has every part and offer", g.List.All(u => text.Contains(L.T(u.Part)) && u.Offers.All(o => text.Contains(o.Title))));
                     w.Close();

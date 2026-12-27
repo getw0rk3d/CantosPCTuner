@@ -65,10 +65,14 @@ namespace PCTuner
                 Add(flow, L.T(u.Offers.Count > 0 ? "How it's done" : "What to do"), Theme.Head, Theme.Text, 16, w); int i = 0;
                 foreach (var s in u.Steps) Add(flow, ++i + ".  " + s, Theme.Base, Theme.Text, 4, w);
             }
+            if (u.Offers.Count > 0 && GuideFor(u) != null) { var b = Small(L.T("Step by step, with pictures"), L.T(u.Part), () => act("guide:" + GuideFor(u)), w); b.Tag = "guide"; b.Margin = new Padding(0, Ui.S(8), 0, 0); flow.Controls.Add(b); }
             if (u.Offers.Count > 0) Add(flow, L.T(Adviser.Small_), Theme.Base, Theme.Muted, 16, w);
             if (u.Offers.Count > 0 && !Watch.Parts) { var b = Small(L.T("Tell me when something better comes out"), L.T(u.Part), () => act("tell"), w); b.Tag = "tell"; b.Margin = new Padding(0, Ui.S(8), 0, 0); flow.Controls.Add(b); }
             flow.ResumeLayout();
         }
+
+        internal static bool Lap;   // this PC is a laptop: its guide is another one
+        internal static string GuideFor(Upgrade u) { return Lap && (u.Key == "memory" || u.Key == "drives") ? "laptop" : u.Key == "memory" ? "memory" : u.Key == "drives" ? "m2" : u.Key == "graphics" ? "graphics" : u.Key == "power" ? "power" : null; }
 
         // One part that could be bought, also used by "Check a part I found".
         internal const string Speed_ = "Gray is this PC now, green is what comes with the new part. A rough guess for the whole PC: the slowest part decides. Games are meant at your screen's resolution.";
@@ -141,7 +145,7 @@ namespace PCTuner
     class UpgradeTab : Panel
     {
         readonly Page page; readonly Label summary; readonly DataGridView grid; readonly UpgradePane pane; readonly ComboBox use; readonly Panel split;
-        readonly Button found, shop, mine, runs, tries, versus, plan; PcFacts facts; PartList parts; List<Upgrade> list = new List<Upgrade>(); bool filling;
+        readonly Button found, shop, mine, runs, tries, versus, plan, more; PcFacts facts; PartList parts; List<Upgrade> list = new List<Upgrade>(); bool filling;
         internal static Action<string> Browser = u => Unelevated.Start(u, "");   // the self-test puts a stand-in here
 
         public UpgradeTab(Page page, FlowLayoutPanel bar)
@@ -154,9 +158,10 @@ namespace PCTuner
             Ui.TipOn(found, L.T("Type a name from an ad: it says whether it fits this PC and what you'd notice.")); shop.Text = Shop.Title; mine = Ui.Btn("Fill in my parts", (s, e) => Do("mine:")); Ui.TipOn(mine, L.T("Type what Windows can't see or gets wrong, like your power supply. Then everything is checked again."));
             runs = Ui.Btn("Will my games run?", (s, e) => Do("games")); Ui.TipOn(runs, L.T("What each game's maker asks for, next to this PC and to a part you might buy."));
             tries = Ui.Btn("Try parts together", (s, e) => Do("try")); Ui.TipOn(tries, L.T("Pick several new parts and see how much faster this PC gets with all of them, in percent."));
-            versus = Ui.Btn("Compare parts", (s, e) => Do("compare")); Ui.TipOn(versus, L.T("Two or three graphics cards or processors next to each other: speed, power, price and whether they fit."));
+            versus = Ui.Btn("Compare parts", (s, e) => Do("compare")); Ui.TipOn(versus, L.T("Two or three parts next to each other: graphics cards, processors, SSDs, memory, power supplies, coolers or screens."));
             plan = Ui.Btn("Plan a new PC", (s, e) => Do("plan")); Ui.TipOn(plan, L.T("Say what it may cost and what it's for, and get a list of parts that fit each other."));
-            bar.Controls.AddRange(new Control[] { mine, found, tries, versus, shop, runs, plan }); Ready(false);
+            more = Ui.Btn("More ▾", (s, e) => More_().Show(more, new Point(0, more.Height))); Ui.TipOn(more, L.T("Is this PC as fast as it should be, how to put a part in, used PCs, laptops, plans and prices."));
+            bar.Controls.AddRange(new Control[] { mine, found, tries, versus, shop, runs, plan, more }); Ready(false);
             summary = new Label { UseMnemonic = false, Font = Theme.Bold, ForeColor = Theme.Text, Dock = DockStyle.Top, AutoSize = false, Height = Ui.S(30), TextAlign = ContentAlignment.MiddleLeft };
 
             grid = Ui.Grid(); grid.MultiSelect = false;
@@ -193,6 +198,13 @@ namespace PCTuner
             if (what.StartsWith("games")) { if (facts != null) GamesDialog.Open(page, facts, parts, what.Length > 6 ? what.Substring(6) : null); return; }
             if (what == "try") { if (facts != null) { TryPartsDialog.Open(page, Ask(), parts); Listed(); } return; }
             if (what == "plan") { if (facts != null) NewPcDialog.Open(page, Ask(), parts); return; }
+            if (what == "expect") { if (facts != null) ExpectDialog.Open(page, facts, parts); return; }
+            if (what == "used") { if (facts != null) UsedPcDialog.Open(page, Ask(), parts); return; }
+            if (what == "laptop") { if (facts != null) LaptopDialog.Open(page, Ask(), parts); return; }
+            if (what == "plans") { if (facts != null) { var s = PlansDialog.Open(page, Ask(), parts); if (s != null) NewPcDialog.Open(page, Ask(), parts, s.Wish); } return; }
+            if (what == "history") { if (facts != null) { PriceLogDialog.Open(page, Ask(), parts); Listed(); } return; }
+            if (what == "money") { MoneyDialog.Open(page); if (facts != null) { Fill(); } return; }
+            if (what.StartsWith("guide")) { GuideDialog.Open(page, what.Length > 6 ? what.Substring(6) : null); return; }
             if (what.StartsWith("compare")) { if (facts != null) { VersusDialog.Open(page, Ask(), parts, what.Length > 8 ? what.Substring(8) : null); Listed(); } return; }
             if (what == "tell") { var t = TellMe(); return; }
             if (what == "back up") { CopyDialog.Open(page); return; }
@@ -201,6 +213,10 @@ namespace PCTuner
             if (what.StartsWith("search:")) { Browser(Lookup.Url(what.Substring(7))); page.SetStatus(L.T("The search is open in your browser.")); return; }
             Util.Open(what);
         }
+
+        internal static readonly string[][] MoreTools = { new[] { "expect", "Is my PC as fast as it should be?" }, new[] { "guide", "How do I put a part in?" }, new[] { "used", "Check a used PC" }, new[] { "laptop", "Pick a laptop" }, new[] { "plans", "My plans" }, new[] { "history", "Price history" }, new[] { "money", "Prices in my money" } };
+        internal ContextMenuStrip More_() { var m = Lookup.NewMenu(); foreach (var t in MoreTools) { string id = t[0]; Lookup.Add(m, L.T(t[1]), () => Do(id), false); } m.Closed += (s, e) => { if (Lookup.Shown == m) Lookup.Shown = null; BeginInvoke(new Action(m.Dispose)); }; Lookup.Shown = m; return m; }
+        internal Button MoreButton { get { return more; } }
 
         internal Func<string, Task> Mine = k => Task.FromResult(0);   // opens "My parts": the page does it, because the other list changes too
         internal Func<Task> TellMe = () => Task.FromResult(0);        // turns the heads-up on, after asking
@@ -212,7 +228,7 @@ namespace PCTuner
         void Listed() { shop.Text = Shop.Title; pane.Again(); }
         internal Button FoundButton { get { return found; } }
         internal Button ShopButton { get { return shop; } }
-        void Ready(bool on) { foreach (var b in new[] { found, shop, mine, runs, tries, versus, plan }) b.Enabled = on; }
+        void Ready(bool on) { foreach (var b in new[] { found, shop, mine, runs, tries, versus, plan, more }) b.Enabled = on; }
 
         public bool Loaded { get { return facts != null; } }
         public List<Upgrade> List { get { return list; } }
@@ -224,7 +240,7 @@ namespace PCTuner
         {
             Ui.Empty(grid, null); bool asked = false;
             var a = Task.Run(read); var b = Task.Run(() => PartList.Newest(online, out asked));
-            facts = await a; parts = await b;
+            facts = await a; parts = await b; { var q = parts; await Task.Run(() => { PriceLog.Note(q); if (online) Money.Freshen(); }); }
             if (IsDisposed) return;
             Ready(true);
             Fill();
@@ -239,7 +255,7 @@ namespace PCTuner
         {
             var ad = Ask();
             string keep = Selected == null ? null : Selected.Key;
-            list = ad.All();
+            list = ad.All(); UpgradePane.Lap = ad.Laptop;
             filling = true;
             use.SelectedIndex = Array.IndexOf(Adviser.Uses, ad.Use);
             grid.Rows.Clear();

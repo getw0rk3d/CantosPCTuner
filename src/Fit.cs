@@ -47,6 +47,7 @@ namespace PCTuner
                 case "power": return ForPower(x, n);
                 case "wifi": return ForWifi(x);
                 case "cooler": return ForCooler(x, n);
+                case "case": return ForCase(x, n);
                 case "screen": return ForScreen(x, n);
                 default: return ForBattery(x);
             }
@@ -367,7 +368,7 @@ namespace PCTuner
             if (n.NewCpu != null && NoPicture(n.Cpu) && !n.HasCard) add(Sev.Bad, L.T("Without a graphics card the screen stays dark"), L.F("The {0} has no graphics of its own. Put a graphics card on the list, or take a processor that has them.", Short(n.Cpu.Name)));
             if (n.NewCard != null && n.Cpu.Core > 0 && n.CardI > Feeds(n.Cpu) * 1.05) add(Sev.Info, L.T("The processor would hold the new card back"), L.F("The {0} can't keep up with the {1} in every game. A cheaper card gives nearly the same here.", Short(n.Cpu.Name), n.Card.Name));
             else if (n.NewCpu != null && n.NewCard == null && ownCard && Card != null && use == "games" && CardI < Wanted * 0.75) add(Sev.Info, L.T("In games the graphics card would hold you back"), L.F("With the {0} a new processor changes little in new games. For games, change the graphics card first.", CardName));
-            return Ordered(r);
+            InTheCase(r, l, n); return Ordered(r);
         }
 
         static List<Finding> Ordered(List<Finding> l) { return l.OrderByDescending(x => (int)x.Sev).ToList(); }

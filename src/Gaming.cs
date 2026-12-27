@@ -167,6 +167,7 @@ namespace PCTuner
             var bar = Ui.Toolbar();
             Act(bar, "Check again", Check, true, "Checking…");
             bar.Controls.Add(Ui.Btn("Game boost", (s, e) => BoostDialog.Open(this)));
+            bar.Controls.Add(Ui.Btn("Record a game", (s, e) => SessionDialog.Open(this)));
             bar.Controls.Add(Ui.Btn("Live graphs", (s, e) => LiveDialog.Open()));
             bar.Controls.Add(Ui.Btn("Speed and stress test", (s, e) => SpeedDialog.Open(this)));
             bar.Controls.Add(Ui.Btn("Graphics card test", (s, e) => GpuDialog.Open(this)));
@@ -206,6 +207,9 @@ namespace PCTuner
             bar1.Controls.Add(Ui.Btn("Open folder", (s, e) => { var g = Ui.Selected<Game>(gGames).FirstOrDefault(); if (g == null) SetStatus("Select a game first."); else if (Directory.Exists(g.Folder ?? "")) Util.ShowInExplorer(g.Folder); else SetStatus("Its folder isn't known."); }));
             bar1.Controls.Add(Ui.Btn("Uninstall in its launcher", (s, e) => Uninstall()));
             var runs = Ui.Btn("Will my games run?", async (s, e) => await Runs()); bar1.Controls.Add(runs); Guard(runs);
+            var tune = Ui.Btn("Suggested settings", async (s, e) => await Tune()); bar1.Controls.Add(tune); Guard(tune);
+            bar1.Controls.Add(Ui.Btn("Back up saved games", (s, e) => GameSavesDialog.Open(this, games ?? new List<Game>())));
+            var shaders = Ui.Btn("Clear its shader cache", async (s, e) => await Shaders()); Ui.TipOn(shaders, L.T("For a game that stutters or shows wrong colors since an update. The game builds it again, so the first start afterwards takes longer.")); bar1.Controls.Add(shaders); Guard(shaders);
             Act(bar1, "Refresh", LoadGames, false, "Looking for games…");
             gGames = Ui.Grid();
             gGames.MultiSelect = false;
@@ -307,6 +311,24 @@ namespace PCTuner
             if (Busy) return; PcFacts f = null; PartList p = null; bool asked = false;
             await Run("Checking…", async () => { var a = Task.Run(() => MyParts.With(ThisPc.Read())); var b = Task.Run(() => PartList.Newest(false, out asked)); f = await a; p = await b; SetStatus(""); });
             if (f != null && p != null && !IsDisposed) GamesDialog.Open(this, f, p);
+        }
+
+        // Suggested settings for the selected game.
+        async Task Tune()
+        {
+            if (Busy) return; PcFacts f = null; PartList p = null; bool asked = false; var g = Ui.Selected<Game>(gGames).FirstOrDefault();
+            await Run("Checking…", async () => { var a = Task.Run(() => MyParts.With(ThisPc.Read())); var b = Task.Run(() => PartList.Newest(false, out asked)); f = await a; p = await b; SetStatus(""); });
+            if (f != null && p != null && !IsDisposed) GameTuneDialog.Open(this, f, p, games, g == null ? null : g.Name);
+        }
+
+        // Only this one game's cache; the driver's own holds all games together and is under Cleaner.
+        async Task Shaders()
+        {
+            var g = Ui.Selected<Game>(gGames).FirstOrDefault(); if (g == null) { SetStatus("Select a game first."); return; } if (Busy) return; List<string> l = null; long size = 0;
+            await Run("Checking…", async () => { await Task.Run(() => { l = GameSaves.Shaders(g, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)); size = GameSaves.Size(l); }); SetStatus(""); }); if (l == null || IsDisposed) return;
+            if (l.Count == 0 || size == 0) { SetStatus(L.F("{0} keeps no shader cache of its own. The graphics card's cache for all games is under Cleaner.", g.Name)); return; }
+            if (!Ask(L.F("Clear the shader cache of {0}?\n\n{1}\n\nClose the game first. It builds the cache again, so the next start takes longer and it may stutter for a while.", g.Name, Util.Size(size)))) return; int left = 0;
+            await Run("Clearing…", async () => { left = await Task.Run(() => GameSaves.Clear(l)); }); History.Add("Gaming", "Cleared a game's shader cache", g.Name, null); SetStatus(left == 0 ? L.F("Cleared: {0}.", Util.Size(size)) : L.F("Cleared, except {0} in use. Close the game and its launcher, then try again.", Util.Plural(left, "file", "files")));
         }
 
         void Play()

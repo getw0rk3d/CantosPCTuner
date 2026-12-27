@@ -100,7 +100,7 @@ namespace PCTuner
                 WeeklyNeeds();
                 StartupNews();
                 if (Settings.CheckUpdates) await CheckUpdate(false);
-                if (Program.Wanted == "network" && !IsDisposed) NetDevicesDialog.Open(this);
+                if (Program.Wanted == "network" && !IsDisposed) NetDevicesDialog.Open(this); else if (Program.Wanted != null && Program.Wanted.StartsWith("thispc:")) Go(Program.Wanted); else if (Program.Wanted != null && Program.Wanted.StartsWith("tool:") && !IsDisposed) MyTools.Get(Program.Wanted.Substring(5)).Open(this);
             };
             FormClosing += (s, e) =>
             {
@@ -276,6 +276,7 @@ namespace PCTuner
             if (f.Page == "dialog:sleep") { Go("repair"); SleepDialog.Open(this); return; }
             if (f.Page == "dialog:backup") { Go("repair"); BackupDialog.Open(this); return; }
             if (f.Page == "dialog:crashes") { Go("repair"); CrashesDialog.Open(this, f.Item); return; }
+            if (f.Page.StartsWith("tool:")) { var h = MyTools.Get(f.Page.Substring(5)); if (h != null) h.Open(this); return; }
             Go(f.Page.Contains(":") ? f.Page : f.Page + ":0", f.Item);
         }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -172,6 +173,13 @@ namespace PCTuner
             if (bold) i.Font = Theme.Bold;
             i.Click += (s, e) => { try { act(); } catch (Exception ex) { Util.Log("Right-click menu: " + ex.Message); } };
             m.Items.Add(i);
+        }
+
+        // A small menu under the mouse, for a button with more than one answer.
+        internal static ContextMenuStrip ShowMenu(IWin32Window owner, IEnumerable<KeyValuePair<string, Action>> items)
+        {
+            var m = NewMenu(); foreach (var i in items) { var act = i.Value; Add(m, i.Key, () => act(), false); } var c = owner as Control;
+            m.Closed += (s, e) => { if (Shown == m) Shown = null; if (c != null && c.IsHandleCreated) c.BeginInvoke(new Action(m.Dispose)); }; Shown = m; if (Power.Armed) m.Show(Cursor.Position); return m;
         }
 
         // Opened as the signed-in user, not as administrator, so the browser isn't running elevated.

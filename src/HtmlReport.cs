@@ -140,6 +140,7 @@ namespace PCTuner
                 foreach (var h in hist) sb.Append("<tr><td>").Append(H(h.When.ToString("g", L.Culture))).Append("</td><td>").Append(Tx(h.Title)).Append(h.Undone ? " <span class=\"tag info\">" + Tx("undone") + "</span>" : "").Append("</td><td>").Append(Tx(h.Detail)).Append("</td></tr>");
                 sb.Append("</table>");
             }
+            try { sb.Append(Peer.Now(MyParts.With(ThisPc.Read())).Block()); } catch (Exception ex) { Util.Log("Report: " + ex.Message); }   // for "Compare with a saved report" on another PC
             sb.Append("</main></body></html>");
             return sb.ToString();
         }
