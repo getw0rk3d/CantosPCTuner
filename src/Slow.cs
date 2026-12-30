@@ -41,6 +41,12 @@ namespace PCTuner
         [StructLayout(LayoutKind.Sequential)] struct PowerStatus { public byte AC, Battery, Percent, SaverFlag; public int Left, Full; }
         [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out PowerStatus s);
 
+        internal static double DaysOn() { return GetTickCount64() / 86400000.0; }
+        internal static bool RestartWaits()
+        {
+            return Util.KeyExists(RegistryHive.LocalMachine, RegistryView.Registry64, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending") || Util.KeyExists(RegistryHive.LocalMachine, RegistryView.Registry64, @"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired");
+        }
+
         public static SlowInput Measure()
         {
             var i = new SlowInput();

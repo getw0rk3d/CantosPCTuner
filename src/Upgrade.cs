@@ -557,7 +557,7 @@ namespace PCTuner
         internal static string Nice(string s) { return Regex.Replace(Regex.Replace(s ?? "", @",? (Inc\.?|Corporation|Corp\.?|Co\., ?Ltd\.?|Ltd\.?|INC\.|COMPUTER INC\.|Computer Inc\.)(?= |$)", ""), @"\s+", " ").Trim(); }
 
         // "Micro-Star International Co., Ltd." → "MSI": what people type.
-        static string MakerName(string m)
+        internal static string MakerName(string m)
         {
             m = ThisPc.Clean(m);
             return m.StartsWith("Micro-Star", StringComparison.OrdinalIgnoreCase) ? "MSI" : m.StartsWith("ASUSTeK", StringComparison.OrdinalIgnoreCase) ? "ASUS" : m.StartsWith("Gigabyte", StringComparison.OrdinalIgnoreCase) ? "Gigabyte" : m.StartsWith("ASRock", StringComparison.OrdinalIgnoreCase) ? "ASRock" : Nice(m);

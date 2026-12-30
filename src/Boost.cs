@@ -43,9 +43,12 @@ namespace PCTuner
         // A game launcher stays: many games stop when it does.
         static readonly Regex Launcher = new Regex(@"^(steam|steamwebhelper|epicgameslauncher|epicwebhelper|battle\.net|agent|eadesktop|eabackgroundservice|origin|ubisoftconnect|upc|uplaywebcore|galaxyclient|riotclientservices|riotclientux|vanguard|vgtray|easyanticheat.*|beservice.*|rockstar.*|launcher|xboxpcapp|xboxpcappft|gamingservices.*|gamebar.*)$", RegexOptions.IgnoreCase);
 
+        // Parts other programs work with, not programs of their own: closing one breaks its owner, and opened again alone it does nothing.
+        static readonly Regex Piece = new Regex(@"^(java|javaw|node|python\d*|pythonw|dotnet|msedgewebview2|cefsharp.*|conhost|openconsole|cmd|powershell|pwsh|bash|sh|git|ssh|adb|qemu.*|vmmem.*|wsl.*|docker.*)$", RegexOptions.IgnoreCase);
+
         internal static bool Can(RunningApp a)
         {
-            return a.Path != null && !a.Self && !a.Windows && a.CanEnd && a.Kind != "Security" && a.Kind != "Hardware" && !Launcher.IsMatch(Path.GetFileNameWithoutExtension(a.Path)) && !IsGame(a.Path, places);
+            return a.Path != null && !a.Self && !a.Windows && a.CanEnd && a.Kind != "Security" && a.Kind != "Hardware" && !Launcher.IsMatch(Path.GetFileNameWithoutExtension(a.Path)) && !Piece.IsMatch(Path.GetFileNameWithoutExtension(a.Path)) && !IsGame(a.Path, places);
         }
 
         // An app that updated itself is in a folder with another number.

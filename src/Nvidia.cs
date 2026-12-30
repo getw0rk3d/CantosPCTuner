@@ -16,11 +16,27 @@ namespace PCTuner
         [DllImport("nvml.dll", CharSet = CharSet.Ansi)] static extern int nvmlDeviceGetName(IntPtr card, StringBuilder name, uint size);
         [DllImport("nvml.dll")] static extern int nvmlDeviceGetUtilizationRates(IntPtr card, out Use u);
 
+        [DllImport("nvml.dll")] static extern int nvmlDeviceGetClockInfo(IntPtr card, int kind, out uint mhz);
+        [DllImport("nvml.dll")] static extern int nvmlDeviceGetMaxClockInfo(IntPtr card, int kind, out uint mhz);
+        [DllImport("nvml.dll")] static extern int nvmlDeviceGetPowerUsage(IntPtr card, out uint milliwatts);
+        [DllImport("nvml.dll")] static extern int nvmlDeviceGetEnforcedPowerLimit(IntPtr card, out uint milliwatts);
+
         static readonly object gate = new object();
         static Dictionary<string, IntPtr> cards;
 
         // Percent, or null: not an NVIDIA card, or two of the same (then it isn't known which one is meant).
-        public static double? Busy(string name)
+        public static double? Busy(string name) { return Ask(name, card => { Use u; return nvmlDeviceGetUtilizationRates(card, out u) != 0 ? (double?)null : u.Gpu; }); }
+
+        // How much of what the card can do is really asked of it. A card with little to do runs slowly to save power, and is "85% busy"
+        // at half its speed. busy: percent, from Windows or the driver. null: the driver doesn't say.
+        public static double? Effort(string name, double? busy)
+        {
+            if (!busy.HasValue) return null; return Ask(name, card => { uint now, max, watts, limit; if (nvmlDeviceGetClockInfo(card, 0, out now) != 0 || nvmlDeviceGetMaxClockInfo(card, 0, out max) != 0) return null; if (nvmlDeviceGetPowerUsage(card, out watts) != 0 || nvmlDeviceGetEnforcedPowerLimit(card, out limit) != 0) watts = limit = 0; return Effort(busy.Value, now, max, watts, limit); });
+        }
+        // The highest speed in the driver's list is never reached under load: about 87% of it is. Whichever says more counts, speed or power.
+        internal static double Effort(double busy, double mhz, double max, double watts, double limit) { double a = max > 0 && mhz > 0 ? busy * Math.Min(1, mhz / (max * 0.87)) : busy; return Math.Min(100, Math.Max(a, limit > 0 ? 100 * watts / limit : 0)); }
+
+        static double? Ask(string name, Func<IntPtr, double?> what)
         {
             if (string.IsNullOrEmpty(name) || name.IndexOf("NVIDIA", StringComparison.OrdinalIgnoreCase) < 0) return null;
             lock (gate)
@@ -37,9 +53,7 @@ namespace PCTuner
                             string key = s.ToString().Trim(); cards[key] = cards.ContainsKey(key) ? IntPtr.Zero : h;
                         }
                     }
-                    IntPtr card; Use u;
-                    if (!cards.TryGetValue(name.Trim(), out card) || card == IntPtr.Zero || nvmlDeviceGetUtilizationRates(card, out u) != 0) return null;
-                    return u.Gpu;
+                    IntPtr card; return cards.TryGetValue(name.Trim(), out card) && card != IntPtr.Zero ? what(card) : null;
                 }
                 catch (DllNotFoundException) { cards = new Dictionary<string, IntPtr>(); return null; }
                 catch (EntryPointNotFoundException) { cards = new Dictionary<string, IntPtr>(); return null; }

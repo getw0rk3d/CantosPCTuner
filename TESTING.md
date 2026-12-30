@@ -192,7 +192,46 @@ Everything here is read-only or works on throwaway data, so it's safe to run on 
   185. the guides and their drawings;
   186. bigger text on small and big screens;
   187. all the new windows in a low window of 1024 × 540, with readable colors and names for screen readers;
-  188. the new tools are found by the words people type.
+  188. the new tools are found by the words people type;
+  189. what's wrong: every answer has steps, every button opens something, and nothing is a dead end;
+  190. what people type is understood, in both languages;
+  191. typing, picking an answer and going back;
+  192. the simple mode, with the worst three first;
+  193. installing, and a second time as an update, in a throwaway folder and key;
+  194. removing only what it put there, and keeping somebody's own file and the settings; with the settings, only its own folder goes and no link is followed;
+  195. which folders it may be installed into;
+  196. the help file: names, folders, addresses, accounts and serial numbers are taken out;
+  197. the help file goes out and comes back whole; other pages, halves and endless texts are refused;
+  198. upgrade or buy new: a sensible answer for a good, an old and an empty PC, and for every amount;
+  199. its window, with one clear answer;
+  200. old parts are never dearer than new ones;
+  201. the BIOS guide: whole steps for every PC, and the warning only for the Intel processors that wear out;
+  202. games that need Secure Boot, TPM and the like, on PCs with and without them;
+  203. the steps to turn those on, in an order that keeps Windows starting;
+  204. screens: too slow, not sharp, on the wrong chip or cable;
+  205. the counter in the corner: the mouse goes through it, and it stops for good;
+  206. repairing Windows and keeping everything: when the short way is there, and what to do first;
+  207. a scam: programs for remote control are found, and the most urgent step comes first;
+  208. a lost file: words, endings, times and accents, and the notes of the Recycle Bin;
+  209. finding by name, kind, size and age, and stopping when told to;
+  210. which program opens what, also one that's gone;
+  211. empty folders: the topmost ones, hidden and special ones left alone, and “Put them back”;
+  212. the lists of parts, prices and games are complete, and the tools of 3.2 are found by the words people type;
+  213. record a game: loading screens don't count, a game's own limits are recognised (also one for the menu and one for the match), and a game whose speed wanders isn't mistaken for one;
+  214. record a game: loading and the time behind another window stay out of the slowest pictures, and the file says so;
+  215. best settings: too much, too little, too hot, memory full, a slow processor, a crash and a limit are told apart, and the menu doesn't count;
+  216. best settings: a game's own file is found (a made-up one), only the right lines change in it, undoing brings it back letter by letter, and with an upscaler that comes first;
+  217. best settings: on 72 made-up PCs, playing and changing ends where it's just right, whatever each setting really costs;
+  218. best settings: the window says what to change, sets it, puts it back, has words for games it can't read, and nothing to set when it's right;
+  219. my games: with Epic's newer launcher (installed for one user) the games are found in Windows' own list of programs, once each;
+  220. best settings: Fortnite (a made-up file) keeps what's set also after its start, gets all settings with DirectX 12 when it should be beautiful, is noticed when it changes something back, and ends just right on made-up PCs;
+  221. best settings: after “Set it for me” the next match is measured by itself (with a stand-in), again when it wasn't enough (also with the window closed), not after Stop, and the first ten minutes in a new mode don't count;
+  222. faster pc: on a made-up PC the right things are ticked, unknown ones aren't, protection, sound, VPN and anti-cheat are never offered, and all of it is in both languages;
+  223. faster pc: what's ticked is done (by stand-ins) and all of it undone, one refusal doesn't stop the rest, and in a test the real switches do nothing;
+  224. faster pc: the tab ticks, does, undoes and explains, also without administrator and in a small window, and “Best settings” works as a tab;
+  225. faster pc: the switch for windowed games changes only its own part of the text (in a test key), and start-up times before and after are compared;
+  226. best settings: picking another goal shows right away what to set, also when the last match was too short to count; it sets it (made-up files), leads back exactly to what was just right for that goal, leaves the two settings Fortnite sets itself alone, and “Put the old settings back” goes back one step only;
+  227. best settings: while the game is open, “Set it for me” waits and sets it when the game is closed, starting from what the game wrote then; another goal calls it off.
 
   The registry parts use `HKCU\Software\CantosPCTuner-SelfTest`, which is deleted afterwards. GitHub Actions runs the self-test on every build.
 - `CantosPCTuner.exe --report <file>` runs the full scan and writes it to a text file.

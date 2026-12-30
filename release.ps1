@@ -41,16 +41,20 @@ $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 
 if (-not $Notes) {
     $Notes = @"
 **What's new in $ver**
-- This PC now has "Download drivers": every part with the driver it has, and the maker's own page for a newer one
-- Before you buy: paste the ad of a used PC or a laptop and see what it's worth, what's weak in it and what the same money buys new. Compare SSDs, memory, power supplies, coolers and screens too, keep several plans for a new PC, see how prices changed, and show them in your own currency
-- After you bought: guides with pictures for putting in memory, an SSD, a graphics card or a power supply, and "Is my PC as fast as it should be?"
-- Games: "Record a game" notes how it runs and what held it back, "Suggested settings" for each game, back up saved games, and clear one game's shader cache. The games list grew from 148 to 365
-- Fix and protect: move to a new SSD, make a rescue USB stick, a clean graphics driver, USB check, test your backup, back up bookmarks and app settings, your own Wi-Fi password as a code for guests, stop website notifications, and "Is this file or link safe?"
-- Every day: rename many files, shrink photos and videos, bigger text, a summary once a month, a hint when the PC gets warmer (dust), and compare a saved report with this PC
-- Fixed: a click on the notification for a better part only opened the Overview. Now it opens "What can I upgrade?"
+- "What's wrong?": say it in your own words, answer a few questions, and it opens the tool that helps
+- Simple mode has a new face: a few big buttons, with everything else one click away
+- "Upgrade or buy new?" gives one clear answer with the cost of both, and your old parts get a fair used price and a text for the ad
+- Games: a small counter in the corner (pictures per second, temperature), "Will this game start here?" for online games that ask for Secure Boot, and "Check my screens" for screens that run slower than they can
+- Best settings (Gaming): say what matters to you, smooth or beautiful. It measures while you play, says when it's just right for your PC, and sets Fortnite and many other games for you. For all others it says what to set. Nothing is overclocked
+- Faster PC (Gaming): what starts, runs or is switched on although games don't need it. Tick it, turn it off, and undo it all if you like
+- When it's serious: repair Windows and keep everything, update the BIOS of your board, and what to do after a scam, all step by step
+- Five new guides with drawings: processor, cooler, fans, motherboard, and a whole PC from start to finish
+- Every day: find a lost file, see which program opens what, clear out empty folders, and save one file without personal details for somebody who helps you
+- Install it if you want: Start menu, an entry in the list of installed apps, and clean removal. It still works without
+- Fresh prices, and prices for parts that had none
 - Everything new is in Spanish too
 
-**Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. There's nothing to install. Needs Windows 10/11, 64-bit. If you have 1.1.0 or newer, the Update button at the bottom left installs this one.
+**Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. You don't have to install it. Needs Windows 10/11, 64-bit. If you have 1.1.0 or newer, the Update button at the bottom left installs this one.
 
 - Full automatic scan: junk, app updates, Windows Update, drivers, start-up apps, missing runtimes, disk health
 - Cleaner, uninstaller with leftover removal, force remove, built-in Windows app removal

@@ -37,7 +37,15 @@ namespace PCTuner
             table.SizeChanged += (s, e) => { if (closing) return; if (IsHandleCreated) BeginInvoke((Action)(() => { if (!closing) Fit(); })); else Fit(); };
         }
 
-        void Fit() { Ui.FitText(this, all, Ui.S(wide), table.Height, foot.Height); }
+        void Fit() { if (TopLevel) Ui.FitText(this, all, Ui.S(wide), table.Height, foot.Height); }
+
+        // The same window as a tab of a page: it fills the tab, scrolls when it's longer, and has nothing to close.
+        internal void Into(Control host)
+        {
+            TopLevel = false; FormBorderStyle = FormBorderStyle.None; CancelButton = null; close.Visible = false; table.Padding = new Padding(0, Ui.S(4), 0, 0); if (!all.AutoScroll) { all.AutoScroll = true; Ui.DarkScroll(all); }
+            Dock = DockStyle.Fill; Disposed += (s, e) => closing = true; host.Controls.Add(this); Show();
+        }
+        internal static int WideFor(Control host, int least, int most) { int px = host.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - Ui.S(4); return Math.Max(least, Math.Min(most, px * 100 / Ui.S(100) + 32)); }
         protected int Inside { get { return Ui.S(wide - 70); } }
 
         protected FlowLayoutPanel Part(string title, string text)

@@ -199,6 +199,8 @@ namespace PCTuner
             if (what == "try") { if (facts != null) { TryPartsDialog.Open(page, Ask(), parts); Listed(); } return; }
             if (what == "plan") { if (facts != null) NewPcDialog.Open(page, Ask(), parts); return; }
             if (what == "expect") { if (facts != null) ExpectDialog.Open(page, facts, parts); return; }
+            if (what == "ornew") { if (facts != null) { OrNewDialog.Open(page, Ask(), parts); Listed(); } return; }
+            if (what == "worth") { if (facts != null) OldWorthDialog.Open(page, facts, parts); return; }
             if (what == "used") { if (facts != null) UsedPcDialog.Open(page, Ask(), parts); return; }
             if (what == "laptop") { if (facts != null) LaptopDialog.Open(page, Ask(), parts); return; }
             if (what == "plans") { if (facts != null) { var s = PlansDialog.Open(page, Ask(), parts); if (s != null) NewPcDialog.Open(page, Ask(), parts, s.Wish); } return; }
@@ -214,7 +216,7 @@ namespace PCTuner
             Util.Open(what);
         }
 
-        internal static readonly string[][] MoreTools = { new[] { "expect", "Is my PC as fast as it should be?" }, new[] { "guide", "How do I put a part in?" }, new[] { "used", "Check a used PC" }, new[] { "laptop", "Pick a laptop" }, new[] { "plans", "My plans" }, new[] { "history", "Price history" }, new[] { "money", "Prices in my money" } };
+        internal static readonly string[][] MoreTools = { new[] { "ornew", "Upgrade or buy new?" }, new[] { "worth", "What are my old parts worth?" }, new[] { "expect", "Is my PC as fast as it should be?" }, new[] { "guide", "How do I put a part in?" }, new[] { "used", "Check a used PC" }, new[] { "laptop", "Pick a laptop" }, new[] { "plans", "My plans" }, new[] { "history", "Price history" }, new[] { "money", "Prices in my money" } };
         internal ContextMenuStrip More_() { var m = Lookup.NewMenu(); foreach (var t in MoreTools) { string id = t[0]; Lookup.Add(m, L.T(t[1]), () => Do(id), false); } m.Closed += (s, e) => { if (Lookup.Shown == m) Lookup.Shown = null; BeginInvoke(new Action(m.Dispose)); }; Lookup.Shown = m; return m; }
         internal Button MoreButton { get { return more; } }
 

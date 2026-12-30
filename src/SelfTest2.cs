@@ -764,7 +764,7 @@ $w32tm='FakeTime'; $Fast=$true; $global:tries=0; $syncAt=2; $stuck='';
             slow.Ram.Add(new RamStick { Bytes = 1L << 34, Speed = 2133, Rated = 2133, Part = "CMK32GX4M2D3600C18  " });
             var bad = Gaming.Judge(slow);
             Check("gaming: a badly set PC: " + string.Join("; ", bad.Where(f => f.Sev >= Sev.Warn).Select(f => f.Title)), bad.Count(f => f.Sev >= Sev.Warn) == 3 && find(slow, "165").Fix.StartsWith("url:ms-settings:") && find(slow, "3600").Sev == Sev.Warn
-                  && bad.Count(f => f.Sev >= Sev.Info && f.Title.Contains("59")) == 0 && bad.Count(f => f.Fix != null && f.Fix.StartsWith("tweak:")) == 4 && bad.Where(f => f.Fix != null && f.Fix.StartsWith("tweak:")).All(f => Tweaks.Get(f.Fix.Substring(6)) != null || f.Fix == "tweak:hags"));
+                  && bad.Count(f => f.Sev >= Sev.Info && f.Title.Contains("59")) == 0 && string.Join(" ", bad.Where(f => f.Fix != null && f.Fix.StartsWith("tweak:")).Select(f => f.Fix.Substring(6)).OrderBy(x => x)) == "gamedvr gamemode hags mouse-accel windowed" && bad.Where(f => f.Fix != null && f.Fix.StartsWith("tweak:")).All(f => Tweaks.Get(f.Fix.Substring(6)) != null || f.Fix == "tweak:hags" || f.Fix == "tweak:windowed"));
             var good = new GameInput { Slots = 2, MouseAccel = false, GameMode = true, Recording = false, Hags = true, Vrr = true, Windowed = true };
             good.Screens.Add(new ScreenFacts { Name = "Zqxw 27", W = 2560, H = 1440, Hz = 143, MaxHz = 144 });
             good.Ram.Add(new RamStick { Bytes = 1L << 34, Speed = 1800, Rated = 3600 }); good.Ram.Add(new RamStick { Bytes = 1L << 34, Speed = 1800, Rated = 3600 });   // a BIOS that reports half
@@ -778,7 +778,7 @@ $w32tm='FakeTime'; $Fast=$true; $global:tries=0; $syncAt=2; $stuck='';
             var real = Gaming.Read(); var here = Gaming.Judge(real);
             foreach (var f in here) log.AppendLine("     [" + f.Sev + "] " + f.Title);
             Check("gaming, real: read " + real.Screens.Count + " screen(s), " + real.Ram.Count + " stick(s)", here.Count > 0 && real.Screens.All(x => x.MaxHz >= x.Hz) && real.MouseAccel.HasValue);
-            Check("gaming: its switches are only on the Gaming page", new[] { "gamemode", "gamedvr", "mouse-accel" }.All(id => Tweaks.Get(id) != null && Tweaks.Get(id).Gaming) && !Fixes.TidyTodo().Any(t => t.Gaming) && Tweaks.Get("mouse-accel").IsOn() == !real.MouseAccel);
+            Check("gaming: its switches are only on the Gaming page", new[] { "gamemode", "gamedvr", "mouse-accel" }.All(id => Tweaks.Get(id) != null && Tweaks.Get(id).Gaming) && (Tweaks.Get("windowed") == null || Tweaks.Get("windowed").Gaming) && !Fixes.TidyTodo().Any(t => t.Gaming) && Tweaks.Get("mouse-accel").IsOn() == !real.MouseAccel);
         }
 
         // 66. My games, from made-up launcher files and from this PC (read-only).

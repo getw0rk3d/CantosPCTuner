@@ -14,8 +14,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("Cantos PC Tuner")]
 [assembly: System.Reflection.AssemblyCompany("Cantos")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 getw0rk3d. MIT License.")]
-[assembly: System.Reflection.AssemblyVersion("3.1.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("3.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("3.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("3.2.0.0")]
 
 namespace PCTuner
 {
@@ -66,6 +66,8 @@ namespace PCTuner
                 string real = Updater.Real(Application.ExecutablePath);   // started through winget's link: carry on as the real file
                 if (real != null) try { Process.Start(new ProcessStartInfo(real, string.Join(" ", args.Select(a => a.Contains(' ') ? "\"" + a + "\"" : a))) { UseShellExecute = true }); return 0; } catch (System.ComponentModel.Win32Exception) { }
             }
+
+            if (args.Contains("--install") || args.Contains("--uninstall")) { Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); Crash.Hook(); Power.Arm(); return Installer.Run(args.Contains("--uninstall")); }   // only the window for it
 
             if (args.Contains("--tray")) { Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); Crash.Hook(); Power.Arm(); return Tray.Run(); }   // the icon by the clock
 

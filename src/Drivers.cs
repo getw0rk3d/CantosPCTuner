@@ -218,7 +218,7 @@ namespace PCTuner
             return digits.Substring(0, 3) + "." + digits.Substring(3);
         }
 
-        static string BoardLink(string maker, string product)
+        internal static string BoardLink(string maker, string product)
         {
             string m = (maker ?? "").ToLowerInvariant();
             string prod = Regex.Replace(product ?? "", @"\s*\(MS-\w+\)", "").Trim();

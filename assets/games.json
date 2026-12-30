@@ -1065,5 +1065,20 @@
     { "n": "Zenless Zone Zero", "also": "zzz", "gb": 110,
       "min": { "gpu": "GTX 970", "cpu": "Core i5-7400", "ram": 8 },
       "rec": { "gpu": "GTX 1660", "cpu": "Core i7-10700", "ram": 8 } }
+  ],
+  "guards": [
+    { "n": "Battlefield 2042", "also": "bf2042", "must": "boot", "url": "https://forums.ea.com/discussions/battlefield-2042-technical-issues-en/info-bf2042-patch-8-8-may-27-%E2%80%93-secure-boot-requirement-for-supported-systems/12217595" },
+    { "n": "Battlefield 6", "also": "bf6 / REDSEC", "must": "boot tpm", "able": "hvci", "url": "https://www.ea.com/games/battlefield/battlefield-6/news/secure-boot-information" },
+    { "n": "Call of Duty: Black Ops 7", "also": "bo7 / Black Ops 7", "must": "boot tpm", "when": "ranked", "url": "https://support.activision.com/articles/trusted-platform-module-and-secure-boot" },
+    { "n": "Call of Duty: Modern Warfare 4", "also": "mw4 / Modern Warfare 4", "must": "boot tpm", "when": "online", "url": "https://support.activision.com/articles/trusted-platform-module-and-secure-boot" },
+    { "n": "Call of Duty: Warzone", "also": "Warzone", "must": "boot tpm", "when": "online", "url": "https://support.activision.com/articles/trusted-platform-module-and-secure-boot" },
+    { "n": "Delta Force", "must": "boot tpm", "when": "ranked", "url": "https://deltaforce.garena.com/en/news/announcement/CYM3EF" },
+    { "n": "EA SPORTS FC 26", "also": "fifa 26 / FC 26", "must": "boot", "url": "https://help.ea.com/en/help/pc/secure-boot/" },
+    { "n": "FACEIT (Counter-Strike 2)", "also": "Counter-Strike 2 / FACEIT / FACEIT AC", "must": "boot tpm win11", "may": "hvci iommu", "when": "platform", "url": "https://support.faceit.com/hc/en-us/articles/23117181142556" },
+    { "n": "Fortnite", "also": "fn", "must": "boot tpm iommu", "when": "cups", "url": "https://www.fortnite.com/news/new-fortnite-anti-cheat-pc-requirements-and-latest-legal-action" },
+    { "n": "League of Legends", "also": "lol", "must": "tpm", "may": "boot", "url": "https://support.riotgames.com/en-us/riot/performance/vanguard-security-requirements" },
+    { "n": "Rust", "must": "boot tpm", "when": "secure", "url": "https://support.facepunchstudios.com/hc/en-us/articles/34396134943389-How-to-Turn-On-TPM-Secure-Boot" },
+    { "n": "Tom Clancy's Rainbow Six Siege", "also": "r6 / Rainbow Six Siege / Rainbow Six Siege X", "must": "boot tpm hvci", "when": "top" },
+    { "n": "VALORANT", "also": "valo", "must": "boot tpm", "may": "hvci iommu", "url": "https://support.riotgames.com/en-us/riot/performance/vanguard-security-requirements" }
   ]
 }

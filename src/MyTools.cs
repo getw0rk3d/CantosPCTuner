@@ -20,7 +20,7 @@ namespace PCTuner
     static class MyTools
     {
         public const int Most = 10;
-        internal static readonly string[] First = { "trouble", "net-check", "backup", "upgrade", "games" };   // until the user picks their own
+        internal static readonly string[] First = { "whats-wrong", "net-check", "backup", "upgrade", "games" };   // until the user picks their own
         public static event Action Changed;
 
         static List<Handy> all;
@@ -58,17 +58,23 @@ namespace PCTuner
             add("plan-pc", "Plan a new PC", "Say what it may cost and what it's for, and get a list of parts that fit each other.", "\uE977", "This PC|What can I upgrade?", m => Know(m, (f, p) => NewPcDialog.Open(m, new Adviser(f, p, Settings.Get("upgradeUse")), p)));
             add("shopping", "My shopping list", "The parts you put aside, checked together, with what they add up to.", "\uE7BF", "This PC|What can I upgrade?", m => Know(m, (f, p) => ShopDialog.Open(m, new Adviser(f, p, Settings.Get("upgradeUse")), p)));
             add("as-fast", "Is my PC as fast as it should be?", "The speed test's results next to what the same parts normally reach, with what helps when one is slow.", "\uEC4A", "This PC|What can I upgrade?", m => Know(m, (f, p) => ExpectDialog.Open(m, f, p)));
-            add("part-guide", "How do I put a part in?", "Memory, an SSD, a graphics card or a power supply: step by step, with pictures.", "\uE8F1", "This PC|What can I upgrade?", m => GuideDialog.Open(m));
+            add("part-guide", "How do I put a part in?", "From a stick of memory to a whole PC: step by step, with pictures.", "\uE8F1", "This PC|What can I upgrade?", m => GuideDialog.Open(m));
+            add("or-new", "Upgrade or buy new?", "One clear answer for the money you'd spend: new parts for this PC, or a new one, with what each brings.", "\uE8F8", "This PC|What can I upgrade?", m => Know(m, (f, p) => OrNewDialog.Open(m, new Adviser(f, p, Settings.Get("upgradeUse")), p)));
+            add("old-worth", "What are my old parts worth?", "A fair used price for this PC or single parts of it, and a text for the ad.", "\uE8C9", "This PC|What can I upgrade?", m => Know(m, (f, p) => OldWorthDialog.Open(m, f, p)));
             add("used-pc", "Check a used PC", "Paste the ad: what its parts are worth, what's weak in it, and what the same money buys new.", "\uE8EC", "This PC|What can I upgrade?", m => Know(m, (f, p) => UsedPcDialog.Open(m, new Adviser(f, p, Settings.Get("upgradeUse")), p)));
             add("laptop", "Pick a laptop", "What should be in a laptop for your money, and what to think of one you found.", "\uE7F8", "This PC|What can I upgrade?", m => Know(m, (f, p) => LaptopDialog.Open(m, new Adviser(f, p, Settings.Get("upgradeUse")), p)));
             add("my-plans", "My plans", "The plans you kept for a new PC side by side, worked out again with today's prices.", "\uE8A9", "This PC|What can I upgrade?", m => Know(m, (f, p) => { var a = new Adviser(f, p, Settings.Get("upgradeUse")); var s = PlansDialog.Open(m, a, p); if (s != null) NewPcDialog.Open(m, a, p, s.Wish); }));
             add("currency", "Prices in my money", "Shows what parts cost in the money of your country too, not only in dollars.", "\uE8C7", "This PC|What can I upgrade?", m => MoneyDialog.Open(m));
             add("price-history", "Price history", "What parts cost before and what they cost now, those on your shopping list first.", "\uE9D2", "This PC|What can I upgrade?", m => Know(m, (f, p) => PriceLogDialog.Open(m, new Adviser(f, p, Settings.Get("upgradeUse")), p)));
+            add("corner", "Small counter in the corner", "Pictures per second and the graphics card's temperature over the game, in a corner of the screen.", "\uE7B3", "Gaming", CornerDialog.Open);
+            add("game-start", "Will this game start here?", "Which online games need Secure Boot, the TPM and more, and whether this PC has them on.", "\uE72E", "Gaming", GameStartDialog.Open);
             add("record-game", "Record a game", "Pictures a second, temperatures and what held the game back, noted while you play.", "\uE7C8", "Gaming", SessionDialog.Open);
-            add("game-settings", "Suggested settings", "Where to put a game's graphics settings on this PC.", "\uE713", "Gaming|My games", m => Know(m, (f, p) => GameTuneDialog.Open(m, f, p, Games.List())));
+            add("game-settings", "Best settings", "Measures a game while you play and finds the settings that suit this PC.", "\uE713", "Gaming", m => m.Go("gaming:2"));
+            add("faster", "Make my PC faster", "Everything that starts, runs or is switched on here without games needing it. Tick it, and it's off; undo puts it back.", "\uEB9D", "Gaming", m => m.Go("gaming:3"));
             add("game-saves", "Back up saved games", "Finds saved games that are only on this PC and keeps them in one file, or puts them back.", "\uE74E", "Gaming|My games", m => GameSavesDialog.Open(m, Games.List()));
             add("monthly", "This month on my PC", "What changed in the last 30 days: the score, room on the drive, crashes and the backup.", "\uE787", "Overview", MonthlyDialog.Open);
             add("warmth", "Is my PC getting warmer?", "The temperatures over the months, which show dust in the fans early, and a reminder to clean it.", "\uE9CA", "Overview", WarmthDialog.Open);
+            add("help-file", "Get help from somebody", "One file about this PC for somebody who helps you, with nothing private in it. The helper opens it here and gets a ready answer.", "\uE716", "Overview", HelpDialog.Open);
             add("peer", "Compare with a saved report", "Your PC next to a friend's, your old one, or itself a year ago.", "\uE8AB", "Overview", m => Know(m, (f, p) => PeerDialog.Open(m, f, p)));
             add("part-drivers", "Download drivers", "Every part of this PC with its driver, and the maker's page for a newer one.", "\uE896", "This PC", m => m.Go("thispc:2"));
             return l;

@@ -74,7 +74,7 @@ namespace PCTuner
             }
 
             Say(flow, "Weekly maintenance, a restore point before big changes and more are in Settings.", Theme.Base, Theme.Text, 16, w);
-            simple = Ui.Chk("Simple mode: hide the tools that change Windows deeply");
+            simple = Ui.Chk("Simple mode: a few big buttons, and the tools that change Windows deeply hidden");
             simple.Margin = new Padding(0, Ui.S(12), 0, 0);
             simple.Checked = Settings.Simple;
             flow.Controls.Add(simple);

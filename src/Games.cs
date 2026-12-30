@@ -33,9 +33,16 @@ namespace PCTuner
             Try("Epic", () => l.AddRange(Epic(Path.Combine(Util.PD, @"Epic\EpicGamesLauncher\Data\Manifests"))));
             Try("Xbox", () => l.AddRange(Xbox(DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady).Select(d => d.RootDirectory.FullName))));
             Try("other launchers", () => { var ps = Programs.List(); LastUse.Fill(ps); l.AddRange(Others(ps)); });
-            DateTime t;
+            l = Once(l); DateTime t;
             foreach (var g in l.Where(g => g.Launcher == "Steam")) if (played.TryGetValue("steam:" + g.Id, out t)) g.Played = t;
             return l.Where(g => !string.IsNullOrEmpty(g.Name) && !NotGame.IsMatch(g.Name.Trim())).ToList();
+        }
+
+        // An Epic game that's in Epic's own records and in Windows' list too counts once: the own records come first and know more.
+        internal static List<Game> Once(List<Game> l)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            return l.Where(g => g.Launcher != "Epic" || string.IsNullOrEmpty(g.Folder) || seen.Add(g.Folder.TrimEnd('\\'))).ToList();
         }
 
         // One row per game, the biggest first; sizes a launcher doesn't record are measured.
@@ -146,6 +153,9 @@ namespace PCTuner
 
         // ---- Battle.net, Riot, EA, Ubisoft, GOG…: the installed programs that belong to a launcher ----
 
+        // The newer Epic launcher is installed for one user and keeps its records elsewhere, but it puts each game in Windows' list of programs.
+        static readonly Regex EpicApp = new Regex(@"com\.epicgames\.launcher://apps/([^?""\s]+)\?action=uninstall", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
         public static List<Game> Others(List<InstalledProgram> ps)
         {
             var l = new List<Game>();
@@ -154,11 +164,18 @@ namespace PCTuner
                 string launcher, key = Played.Key(p, out launcher);
                 if (key != null && key.StartsWith("steam:")) continue;   // listed from Steam's own records
                 string loc = Programs.ValidLocation(p.InstallLocation) ?? Programs.GuessLocation(p);
+                var epic = EpicApp.Match(p.UninstallString ?? "");
+                if (epic.Success)
+                {
+                    string app = Uri.UnescapeDataString(epic.Groups[1].Value), id = app.Split(':').Last();
+                    if (!id.StartsWith("UE_", StringComparison.OrdinalIgnoreCase)) l.Add(new Game { Name = p.Name, Launcher = "Epic", Id = id, Folder = loc, PlayUrl = "com.epicgames.launcher://apps/" + Uri.EscapeDataString(app) + "?action=launch&silent=true" });
+                    continue;
+                }
                 string about = (loc ?? "") + "|" + (p.UninstallString ?? "") + "|" + (p.Publisher ?? "");
                 if (launcher == null)
                     foreach (var m in new[] { new[] { "Battle.net|Blizzard|Activision", "Battle.net" }, new[] { "Riot Games", "Riot" }, new[] { "Ubisoft", "Ubisoft" }, new[] { @"EA Games|Electronic Arts|Origin", "EA" }, new[] { "GOG", "GOG" }, new[] { "Rockstar", "Rockstar" }, new[] { "Epic", "Epic" }, new[] { "Xbox", "Xbox" } })
                         if (Regex.IsMatch(about, m[0], RegexOptions.IgnoreCase)) { launcher = m[1]; break; }
-                if (launcher == null || launcher == "Epic") continue;   // Epic's games come from Epic's own records
+                if (launcher == null || launcher == "Epic") continue;   // Epic's own programs, not games
                 l.Add(new Game { Name = p.Name, Launcher = launcher, Folder = loc, Bytes = -1, Played = p.PlayedIn != null ? p.LastOpened : null });
             }
             return l;

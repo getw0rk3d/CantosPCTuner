@@ -136,7 +136,7 @@ namespace PCTuner
     class GameList
     {
         const int Most = 1024 * 1024;
-        public DateTime Date; public List<GameInfo> Games = new List<GameInfo>();
+        public DateTime Date; public List<GameInfo> Games = new List<GameInfo>(); public List<GuardInfo> Guards = new List<GuardInfo>();
         readonly Dictionary<int, GameInfo> ids = new Dictionary<int, GameInfo>(); readonly Dictionary<string, GameInfo> names = new Dictionary<string, GameInfo>(StringComparer.Ordinal);
 
         internal static string Url = "https://raw.githubusercontent.com/" + Updater.Repo + "/main/assets/games.json";
@@ -180,6 +180,11 @@ namespace PCTuner
                 {
                     var g = new GameInfo { Name = PartList.Say(o, "n", 80), Id = PartList.Num(o, "id", 1, int.MaxValue), Gb = PartList.Num(o, "gb", 0, 4000), Ssd = PartList.Yes(o, "ssd"), Rays = PartList.Yes(o, "rays"), Secure = PartList.Yes(o, "secure"), Min = One(o, "min", p), Rec = One(o, "rec", p) };
                     g.Also = (PartList.Say(o, "also", 120) ?? "").Split(new[] { " / " }, StringSplitOptions.RemoveEmptyEntries); if (g.Name != null && g.Known) l.Add(g);
+                }
+                foreach (var o in PartList.Rows(d, "guards", 200))
+                {
+                    Func<string, string[]> of = k => (PartList.Say(o, k, 60) ?? "").Split(' ').Where(x => GuardInfo.Known.Contains(x)).ToArray(); string when = PartList.Say(o, "when", 12), url = GuardInfo.Page(PartList.Of(o, "url") as string);
+                    var g = new GuardInfo { Name = PartList.Say(o, "n", 80), Must = of("must"), Able = of("able"), May = of("may"), When = GuardInfo.Whens.Any(w => w[0] == when) ? when : null, Url = url, Also = (PartList.Say(o, "also", 120) ?? "").Split(new[] { " / " }, StringSplitOptions.RemoveEmptyEntries) }; if (g.Name != null && g.Must.Length > 0) l.Guards.Add(g);
                 }
                 return l.Games.Count == 0 ? null : l;
             }

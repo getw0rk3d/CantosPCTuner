@@ -17,6 +17,7 @@ namespace PCTuner
     {
         public DateTime At;
         public double? Cpu, Mem, Gpu, Temp, Disk, Ssd;   // percent, and °C
+        public double? Effort;                      // how much of what the graphics card can do is asked of it, in percent (Nvidia.cs); null: not told
         public double? Ghz, Watts;                  // the processor's speed now, and what the whole chip uses
         public double? Down, Up;                    // bits per second
         public double? Fps;                         // pictures per second of the program in front, for the Mini view
@@ -129,7 +130,7 @@ namespace PCTuner
                     {
                         var use = Values(engines);
                         if (use.Count > 0) n.Gpu = GpuUse(use, g.Luid);   // no counters at all: not known, which isn't 0%
-                        double? own = Nvidia.Busy(g.Name); if (own.HasValue && !(n.Gpu > own)) n.Gpu = own;
+                        double? own = Nvidia.Busy(g.Name); if (own.HasValue && !(n.Gpu > own)) n.Gpu = own; n.Effort = Nvidia.Effort(g.Name, n.Gpu);
                         double used = Values(gpuMemory).Where(k => k.Key.IndexOf(g.Luid, StringComparison.OrdinalIgnoreCase) >= 0).Sum(k => k.Value);
                         n.GpuUsed = (long)used; n.GpuTotal = g.Memory;
                     }
@@ -437,16 +438,16 @@ namespace PCTuner
         internal void Small()
         {
             if (mini != null) return;
-            if (Power.Armed) Task.Run(() => Fps.Start());   // needs administrator; without it there's no FPS part
+            if (Power.Armed) Task.Run(() => Fps.Hold("mini"));   // needs administrator; without it there's no FPS part
             mini = new LiveMini(Big); if (data.Count > 0) mini.Set(data[data.Count - 1], GpuName != null, tempSeen);
             var m = mini; m.FormClosed += (s, e) => { if (mini == m && e.CloseReason == CloseReason.UserClosing) Big(); };
             mini.Show(); Hide();
         }
-        protected override void OnFormClosed(FormClosedEventArgs e) { var m = mini; mini = null; if (m != null) { m.Close(); Task.Run(() => Fps.Stop()); } base.OnFormClosed(e); }
+        protected override void OnFormClosed(FormClosedEventArgs e) { var m = mini; mini = null; if (m != null) { m.Close(); Task.Run(() => Fps.Free("mini")); } base.OnFormClosed(e); }
         internal void Big()
         {
             var m = mini; mini = null; if (IsDisposed) return;
-            Show(); Fill(); if (m != null) m.Close(); Task.Run(() => Fps.Stop());
+            Show(); Fill(); if (m != null) m.Close(); Task.Run(() => Fps.Free("mini"));
         }
 
         // sample: the picture test's made-up minutes; nothing is measured then.

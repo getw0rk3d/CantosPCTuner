@@ -1,8 +1,8 @@
 {
   "about": "The parts list of This PC > What can I upgrade? Cantos PC Tuner reads the newest copy from GitHub each time somebody checks, and has this one built in for when there is no internet. How to change it: tools/PARTS.md",
   "format": 1,
-  "date": "2026-12-27",
-  "prices": "2026-12-22",
+  "date": "2026-12-28",
+  "prices": "2026-12-28",
 
   "notes": {
     "memory": {
@@ -14,8 +14,8 @@
       "es": "Los SSD también cuestan mucho más que en 2025 (revisado en diciembre de 2026), así que compara varios tamaños."
     },
     "AM5": {
-      "en": "AMD says it will keep making processors for this kind of board through 2029.",
-      "es": "AMD dice que seguirá haciendo procesadores para este tipo de placa hasta 2029."
+      "en": "AMD says it will keep making processors for this kind of board through 2029. The next ones, expected in 2027, are made for it too.",
+      "es": "AMD dice que seguirá haciendo procesadores para este tipo de placa hasta 2029. Los próximos, esperados para 2027, también son para ella."
     },
     "LGA1851": {
       "en": "Intel's next desktop processors are expected in early 2027 and need a different board, so this kind won't get many more.",
@@ -140,7 +140,7 @@
     { "n": "Ryzen 5 5600",        "s": "AM4", "g": "zen3", "p": 6, "e": 0, "t": 12, "w": 65, "core": 120, "use": "value", "usd": [137, 160] },
     { "n": "Ryzen 7 5700X",       "s": "AM4", "g": "zen3", "p": 8, "e": 0, "t": 16, "w": 65, "core": 121, "use": "work", "usd": [170] },
     { "n": "Ryzen 7 5800X3D",     "s": "AM4", "g": "zen3", "p": 8, "e": 0, "t": 16, "w": 105, "core": 120, "x3d": true, "use": "games", "usd": [330, 370] },
-    { "n": "Ryzen 9 5900XT",      "s": "AM4", "g": "zen3", "p": 16, "e": 0, "t": 32, "w": 105, "core": 122, "use": "work" },
+    { "n": "Ryzen 9 5900XT",      "s": "AM4", "g": "zen3", "p": 16, "e": 0, "t": 32, "w": 105, "core": 122, "use": "work", "usd": [315, 350] },
     { "n": "Ryzen 5 9600X",       "s": "AM5", "g": "zen5", "p": 6, "e": 0, "t": 12, "w": 65, "core": 156, "use": "value", "usd": [175, 210] },
     { "n": "Ryzen 7 9700X",       "s": "AM5", "g": "zen5", "p": 8, "e": 0, "t": 16, "w": 65, "core": 157, "use": "value", "usd": [270] },
     { "n": "Ryzen 7 7700X3D",     "s": "AM5", "g": "zen4", "p": 8, "e": 0, "t": 16, "w": 120, "core": 138, "x3d": true, "use": "games", "since": "2026-07-16", "usd": [300] },
@@ -172,10 +172,10 @@
     { "n": "RX 9060 XT",        "i": 161, "w": 160, "gb": 16, "psu": 450, "buy": "value", "usd": [720, 760] },
     { "n": "RX 9060 XT",        "i": 149, "w": 150, "gb": 8, "psu": 450, "usd": [540, 680] },
     { "n": "RTX 5060",          "i": 143, "w": 145, "gb": 8, "psu": 550, "buy": "value", "x8": true, "usd": [450, 540] },
-    { "n": "Arc B580",          "i": 121, "w": 190, "gb": 12, "psu": 600, "buy": "value", "x8": true, "rebar": true },
+    { "n": "Arc B580",          "i": 121, "w": 190, "gb": 12, "psu": 600, "buy": "value", "x8": true, "rebar": true, "usd": [330, 380] },
     { "n": "RTX 5050",          "i": 108, "w": 130, "gb": 8, "psu": 550, "buy": "value", "x8": true, "usd": [420] },
     { "n": "Arc B570",          "i": 106, "w": 150, "gb": 10, "psu": 550, "x8": true, "rebar": true },
-    { "n": "RTX 3050",          "i": 57, "w": 70, "gb": 6, "psu": 300, "buy": "small", "slot": true, "x8": true },
+    { "n": "RTX 3050",          "i": 57, "w": 70, "gb": 6, "psu": 300, "buy": "small", "slot": true, "x8": true, "usd": [280, 290] },
 
     { "n": "RTX 4090",          "i": 343, "w": 450, "gb": 24, "psu": 850, "used": [3300, 5000] },
     { "n": "RTX 4080 SUPER",    "i": 284, "w": 320, "gb": 16, "psu": 750 },
@@ -363,7 +363,9 @@
     { "ddr": "DDR5", "form": "desktop", "gb": 32, "usd": [440, 600] },
     { "ddr": "DDR5", "form": "desktop", "gb": 64, "usd": [880, 1300] },
     { "ddr": "DDR4", "form": "laptop",  "gb": 16, "usd": [90] },
-    { "ddr": "DDR4", "form": "laptop",  "gb": 32, "usd": [190] }
+    { "ddr": "DDR4", "form": "laptop",  "gb": 32, "usd": [190] },
+    { "ddr": "DDR5", "form": "laptop",  "gb": 16, "usd": [245, 275] },
+    { "ddr": "DDR5", "form": "laptop",  "gb": 32, "usd": [450, 690] }
   ],
   "screens": [
     { "h": 2160, "hz": 144, "usd": [200] },
@@ -387,8 +389,8 @@
   "psus": [
     { "n": "Corsair CX650",             "w": [ 650 ], "usd": { "650": [70, 80] } },
     { "n": "Corsair RM{0}e",            "w": [ 750, 850, 1000 ], "usd": { "750": [90, 110], "850": [100], "1000": [180, 190] } },
-    { "n": "Seasonic Focus GX-{0}",     "w": [ 650, 750, 850, 1000 ], "usd": { "850": [150] } },
-    { "n": "be quiet! Pure Power 13 M {0} W", "w": [ 650, 750, 850, 1000 ], "usd": { "750": [90] } }
+    { "n": "Seasonic Focus GX-{0}",     "w": [ 650, 750, 850, 1000 ], "usd": { "750": [140], "850": [150], "1000": [210] } },
+    { "n": "be quiet! Pure Power 13 M {0} W", "w": [ 650, 750, 850, 1000 ], "usd": { "750": [90], "850": [110], "1000": [130, 140] } }
   ],
 
   "wifi": [
@@ -624,7 +626,9 @@
     {"n": "Core i3-14100", "s": "LGA1700", "g": "i14", "p": 4, "e": 0, "t": 8, "w": 60, "core": 142, "usd": [113]},
     {"n": "Ryzen 5 7500F", "s": "AM5", "g": "zen4", "p": 6, "e": 0, "t": 12, "w": 65, "core": 142, "usd": [154]},
     {"n": "Ryzen 5 7600X", "s": "AM5", "g": "zen4", "p": 6, "e": 0, "t": 12, "w": 105, "core": 148, "usd": [150, 170]},
-    {"n": "Ryzen 5 7600X3D", "s": "AM5", "g": "zen4", "p": 6, "e": 0, "t": 12, "w": 65, "core": 136, "x3d": true, "usd": [242]}
+    {"n": "Ryzen 5 7600X3D", "s": "AM5", "g": "zen4", "p": 6, "e": 0, "t": 12, "w": 65, "core": 136, "x3d": true, "usd": [242]},
+    {"n": "Ryzen 7 9850X3D", "s": "AM5", "g": "zen5", "p": 8, "e": 0, "t": 16, "w": 120, "core": 164, "x3d": true, "since": "2026-01-29", "usd": [400, 455]},
+    {"n": "Ryzen 9 9950X3D", "s": "AM5", "g": "zen5", "p": 16, "e": 0, "t": 32, "w": 170, "core": 160, "x3d": true, "usd": [580]}
   ],
   "mains": [
     {"n": "Gigabyte B550M K", "chip": "B550", "ddr": "DDR4", "usd": [75]},

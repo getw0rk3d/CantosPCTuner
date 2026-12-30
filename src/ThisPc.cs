@@ -18,7 +18,7 @@ namespace PCTuner
     class RamStick { public long Bytes; public int Speed, Rated, Type, Form; public string Maker, Part; }   // Form: 8 = desktop stick, 12 = laptop stick
     class GpuFacts { public string Name, Driver; public DateTime? DriverDate; public long Vram; }
     class DriveFacts { public string Name, Bus; public int Media, Number = -1, Health; public long Bytes; public bool Windows; }   // Health: 0 = healthy, 1 = warning, 2 = failing
-    class ScreenFacts { public string Name; public int W, H, Hz, MaxHz, Scale; public bool Main; }
+    class ScreenFacts { public string Name, Device, Chip; public int W, H, Hz, MaxHz, Scale; public bool Main; }
     class NetFacts { public string Name; public long Bps; public bool Wifi; }
 
     // For windows that need to know the parts: reads them without holding anything up, then opens the window.
@@ -278,6 +278,10 @@ namespace PCTuner
         [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT pt, int flags);
         [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr mon, int type, out uint x, out uint y);
 
+        // The graphics chip a screen hangs on.
+        static string ChipOf(string device) { for (int i = 0; i < 32; i++) { var d = new DISPLAY_DEVICE { cb = Marshal.SizeOf(typeof(DISPLAY_DEVICE)) }; if (!EnumDisplayDevices(null, i, ref d, 0)) break; if (device.Equals(d.DeviceName, StringComparison.OrdinalIgnoreCase)) return d.DeviceString; } return null; }
+        internal static bool? StartsUefi() { uint kind; return GetFirmwareType(out kind) && (kind == 1 || kind == 2) ? kind == 2 : (bool?)null; }
+        internal static bool IsLaptop() { var f = new PcFacts(); var c = Util.Wmi("SELECT PCSystemType FROM Win32_ComputerSystem").FirstOrDefault(); if (c != null) f.Mobile = Int(c, "PCSystemType") == 2; var b = Util.Wmi("SELECT ChassisTypes FROM Win32_SystemEnclosure").Select(o => o["ChassisTypes"] as ushort[]).FirstOrDefault(a => a != null && a.Length > 0); if (b != null) f.Chassis = b[0]; return f.Portable; }
         internal static List<ScreenFacts> ScreensNow() { return Screens(); }
         static List<ScreenFacts> Screens()
         {
@@ -293,7 +297,7 @@ namespace PCTuner
             var list = new List<ScreenFacts>();
             foreach (var s in Screen.AllScreens.OrderByDescending(x => x.Primary).ThenBy(x => x.Bounds.X))
             {
-                var sf = new ScreenFacts { Main = s.Primary, W = s.Bounds.Width, H = s.Bounds.Height };
+                var sf = new ScreenFacts { Main = s.Primary, Device = s.DeviceName, Chip = ChipOf(s.DeviceName), W = s.Bounds.Width, H = s.Bounds.Height };
                 var dm = new DEVMODE { dmSize = (short)Marshal.SizeOf(typeof(DEVMODE)) };
                 if (EnumDisplaySettings(s.DeviceName, -1, ref dm)) { sf.W = dm.dmPelsWidth; sf.H = dm.dmPelsHeight; sf.Hz = dm.dmDisplayFrequency; }
                 // The highest rate the screen offers at this resolution (interlaced modes left out).
@@ -486,6 +490,13 @@ namespace PCTuner
             return a + " " + b;
         }
 
+        // The way it's written on its box: "MSI MAG B550 TOMAHAWK".
+        internal static string BoardName(PcFacts f)
+        {
+            string m = Adviser.MakerName(f.BoardMaker ?? ""), b = Regex.Replace(f.Board ?? "", @"\s*\(MS-\w+\)", "").Trim();
+            return b.StartsWith(m, StringComparison.OrdinalIgnoreCase) ? b : (m + " " + b).Trim();
+        }
+
         // A made-up PC, for the self-test and the screenshots.
         public static PcFacts Sample()
         {
@@ -638,7 +649,7 @@ namespace PCTuner
         {
             Ui.Empty(grid, null);
             var s = sample;
-            Show(await Task.Run(() => MyParts.With(s ?? ThisPc.Read())));
+            var facts = await Task.Run(() => MyParts.With(s ?? ThisPc.Read())); if (!IsDisposed) Show(facts);   // closed while it was reading
         }
 
         void Show(PcFacts facts)

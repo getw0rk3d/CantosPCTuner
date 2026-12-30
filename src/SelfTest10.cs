@@ -100,7 +100,7 @@ namespace PCTuner
         // 138-141. Will my games run?
         static void GameChecks(PartList p, Dictionary<string, PcFacts> pcs)
         {
-            string raw = Resource("games"); var all = GameList.BuiltIn(p); int rows = Regex.Matches(raw, "\"n\": ").Count; var odd = new List<string>();
+            string raw = Resource("games"); { int g = raw.IndexOf("\"guards\"", StringComparison.Ordinal); if (g > 0) raw = raw.Substring(0, g); } var all = GameList.BuiltIn(p); int rows = Regex.Matches(raw, "\"n\": ").Count; var odd = new List<string>();
             foreach (var g in all.Games) foreach (var n in new[] { g.Min, g.Rec }.Where(n => n != null)) { foreach (var c in Need.Names(n.Gpu)) if (Needs.Speed(c, p) <= 0) odd.Add(g.Name + ": " + c); foreach (var c in Need.Names(n.Cpu)) if (Ad.Known(c, p).Game <= 0) odd.Add(g.Name + ": " + c); }
             foreach (var g in all.Games.Where(g => g.Min != null && g.Rec != null)) if (g.Rec.CardI > 0 && g.Rec.Lines == 0 && g.Rec.CardI < g.Min.CardI * 0.95 || g.Rec.Ram > 0 && g.Rec.Ram < g.Min.Ram || g.Rec.Chip > 0 && g.Rec.Chip < g.Min.Chip * 0.85) odd.Add(g.Name + ": less recommended than needed");
             var twice = Regex.Matches(raw, "\"n\": \"([^\"]*)").Cast<Match>().Select(m => m.Groups[1].Value).GroupBy(n => n.ToLowerInvariant()).Where(g => g.Count() > 1).Select(g => string.Join(" = ", g)); odd.AddRange(twice);

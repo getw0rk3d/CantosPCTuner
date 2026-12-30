@@ -21,6 +21,17 @@ namespace PCTuner
         readonly Button updateBtn;
         readonly LinkLabel versionLink;
         Updater.Release latest;
+        // In Simple mode the sidebar shows the pages most people need, with the others behind "More pages".
+        internal static readonly string[] Few = { "overview", "cleaner", "programs", "security", "repair", "thispc", "settings" };
+        readonly NavItem more; bool all;
+        void Sidebar()
+        {
+            if (more == null) return; bool few = Settings.Simple && !all && (Current == null || Few.Contains(Current)); navHost.SuspendLayout();
+            foreach (var kv in nav) kv.Value.Visible = !few || Few.Contains(kv.Key); more.Visible = Settings.Simple; more.Words = L.T(few ? "More pages" : "Fewer pages");
+            foreach (var k in Keys) nav[k].BringToFront(); more.BringToFront(); navHost.ResumeLayout(true);   // Windows puts an item that's shown for the first time somewhere else
+        }
+        internal NavItem MoreItem { get { return more; } } internal NavItem NavOf(string key) { return nav[key]; }
+
         readonly Finder finder;
         readonly FinderBox findBox;
 
@@ -86,13 +97,15 @@ namespace PCTuner
             AddPage("thispc", "\uE7F4", "This PC", new ThisPcPage());
             AddPage("settings", "", "Settings", new SettingsPage());
             AddPage("history","", "History", new HistoryPage());
+            more = new NavItem("\uE712", L.T("More pages")) { Dock = DockStyle.Top, TabIndex = Keys.Count, Visible = false }; navHost.Controls.Add(more); more.BringToFront();
+            more.Click += (s, e) => { all = !all; if (!all && !Few.Contains(Current)) Go("overview"); else Sidebar(); }; Sidebar();
 
             Load += (s, e) => Go(Program.FirstPage);
             var games = new System.Windows.Forms.Timer { Interval = 4000 }; games.Tick += (s, e) => { if (Power.Armed && !Tray.Running) Task.Run(() => Boost.Tick()); }; games.Start(); Disposed += (s, e) => games.Dispose();   // Game boost
             Shown += async (s, e) =>
             {
                 if (Program.Testing) return;
-                Updater.CleanupOld(); AutoClean.RefreshCopy(); if (Power.Armed) Tray.Ensure();
+                Updater.CleanupOld(); AutoClean.RefreshCopy(); Installer.Refresh(); if (Power.Armed) Tray.Ensure();
                 var purge = Task.Run(() => { try { Held.Purge(DateTime.Now); } catch (Exception ex) { Util.Log("Removed folders: " + ex.Message); } Mover.Heal(); });   // what has waited its 30 days
                 bool firstRun = !Settings.WelcomeShown;
                 if (firstRun) { Settings.WelcomeShown = true; ShowWelcome(); }
@@ -292,7 +305,7 @@ namespace PCTuner
             foreach (var kv in pages) kv.Value.Visible = kv.Key == key;
             foreach (var kv in nav) kv.Value.Selected = kv.Key == key;
             ResumeLayout();
-            Current = key;
+            Current = key; Sidebar();
             p.Activate();
             if (tab >= 0) p.ShowTab(tab);
             if (item != null) p.Reveal(item);
@@ -323,7 +336,7 @@ namespace PCTuner
         // Simple mode switched in Settings: tools appear or disappear at once; a hidden tab can't stay open.
         public void SimpleChanged()
         {
-            Ui.ApplySimple();
+            Ui.ApplySimple(); all = false; Sidebar(); Get<OverviewPage>("overview").Simple();
             MyTools.Again();
             finder.Reset();
         }

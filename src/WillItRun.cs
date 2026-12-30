@@ -188,7 +188,7 @@ namespace PCTuner
             if (g.Rec != null && now.Screen > 1.2) s.Add(L.T("Your screen has more points than full HD, so the graphics card has to do more. That's counted in."));
             if (g.Rays && !now.Rays && now.CardKnown) s.Add(L.T("It only starts on a graphics card that can do ray tracing."));
             if (g.Ssd && a.HasSsd == false) s.Add(L.T("It has to be on an SSD, and this PC has none."));
-            if (g.Secure && secure != true) s.Add(L.T("It needs Secure Boot turned on in the BIOS, and that's off here or this PC doesn't have it."));
+            if (g.Secure && secure != true) s.Add(L.T("It needs Secure Boot turned on in the BIOS, and that's off here or this PC doesn't have it. “Will this game start here?” in All tools says how to turn it on."));
             if (g.Gb > 0) { long room = Room(); bool there = mine.Any(m => games.Find(m.Name, m.Launcher == "Steam" ? m.Id : null) == g); s.Add(there || room >= (long)g.Gb << 30 ? L.F("It takes about {0} GB.", g.Gb) : L.F("It takes about {0} GB, and the most free space on one drive here is {1}.", g.Gb, Util.Size(room))); }
             detail.Text = string.Join("\n", s);
         }

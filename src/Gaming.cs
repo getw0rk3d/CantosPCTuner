@@ -58,6 +58,20 @@ namespace PCTuner
             return two == 26 ? 2666 : two == 29 ? 2933 : two == 21 ? 2133 : two >= 16 && two <= 96 ? two * 100 : 0;
         }
 
+        // Windows keeps its graphics switches for all games in one text: "SwapEffectUpgradeEnable=1;VRROptimizeEnable=0;".
+        internal const string WindowedFlag = "SwapEffectUpgradeEnable"; internal static string DxRoot = @"Software\Microsoft\DirectX\UserGpuPreferences";   // the self-test uses its own key
+        internal static string Dx
+        {
+            get { return Util.RegVal(RegistryHive.CurrentUser, RegistryView.Registry64, DxRoot, "DirectXUserGlobalSettings") as string; }
+            set { using (var b = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64)) if (string.IsNullOrEmpty(value)) { using (var k = b.OpenSubKey(DxRoot, true)) if (k != null) k.DeleteValue("DirectXUserGlobalSettings", false); } else using (var k = b.CreateSubKey(DxRoot)) k.SetValue("DirectXUserGlobalSettings", value, RegistryValueKind.String); }
+        }
+        // The same text with one switch on or off, or without it (null). The others stay as they are.
+        internal static string WithFlag(string text, string name, bool? on)
+        {
+            var l = (text ?? "").Split(';').Select(x => x.Trim()).Where(x => x.Length > 0).ToList(); int at = l.FindIndex(x => x.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase)); if (at >= 0) l.RemoveAt(at);
+            if (on.HasValue) l.Insert(at >= 0 ? at : l.Count, name + "=" + (on.Value ? "1" : "0")); return l.Count == 0 ? "" : string.Join(";", l) + ";";
+        }
+
         public static GameInput Read()
         {
             var facts = MyParts.With(ThisPc.Read()); bool asked;
@@ -73,8 +87,8 @@ namespace PCTuner
             i.Recording = rec == null ? (bool?)null : rec.IsOn() != true;
             var hags = Tweaks.Get("hags");
             i.Hags = hags == null ? (bool?)null : hags.IsOn();
-            string dx = Util.RegVal(RegistryHive.CurrentUser, RegistryView.Registry64, @"Software\Microsoft\DirectX\UserGpuPreferences", "DirectXUserGlobalSettings") as string;
-            i.Vrr = Flag(dx, "VRROptimizeEnable"); i.Windowed = Flag(dx, "SwapEffectUpgradeEnable");
+            string dx = Dx;
+            i.Vrr = Flag(dx, "VRROptimizeEnable"); i.Windowed = Flag(dx, WindowedFlag);
             i.Plan = Tweaks.ActiveScheme();
             try { i.Parts = new Adviser(facts, PartList.Newest(false, out asked), "games").All(); } catch (Exception ex) { Util.Log("Gaming: no advice about the parts: " + ex.Message); }
             return i;
@@ -142,13 +156,13 @@ namespace PCTuner
                                 : F(Sev.Info, "Variable refresh rate isn't on in Windows", "It lets the screen follow the game's frame rate, for less stutter and tearing. Settings only shows the switch when your screen and graphics card can do it. G-SYNC and FreeSync also have a switch in the graphics card's own app.").WithFix("url:ms-settings:display-advancedgraphics", "Open Settings"));
             if (i.Win11)
                 l.Add(i.Windowed == true ? F(Sev.Good, "Optimizations for windowed games are on", "Games in a window or borderless get lower delay.")
-                                         : F(Sev.Info, "Optimizations for windowed games aren't on", "For DirectX 10 and 11 games played in a window or borderless: lower delay, and Auto HDR needs it. It's in the default graphics settings.").WithFix("url:ms-settings:display-advancedgraphics", "Open Settings"));
+                                         : F(Sev.Info, "Optimizations for windowed games aren't on", "For DirectX 10 and 11 games played in a window or borderless: lower delay, and Auto HDR needs it.").WithFix("tweak:windowed", "Turn on"));
             return l.OrderByDescending(f => (int)f.Sev).ToList();
         }
     }
 
     // Gaming: a check-up of the settings that matter for games, and the games on this PC.
-    class GamingPage : Page
+    partial class GamingPage : Page
     {
         readonly DataGridView gCheck, gGames;
         readonly Label summary;
@@ -168,6 +182,7 @@ namespace PCTuner
             Act(bar, "Check again", Check, true, "Checking…");
             bar.Controls.Add(Ui.Btn("Game boost", (s, e) => BoostDialog.Open(this)));
             bar.Controls.Add(Ui.Btn("Record a game", (s, e) => SessionDialog.Open(this)));
+            bar.Controls.Add(Ui.Btn("Counter in the corner", (s, e) => CornerDialog.Open(this)));
             bar.Controls.Add(Ui.Btn("Live graphs", (s, e) => LiveDialog.Open()));
             bar.Controls.Add(Ui.Btn("Speed and stress test", (s, e) => SpeedDialog.Open(this)));
             bar.Controls.Add(Ui.Btn("Graphics card test", (s, e) => GpuDialog.Open(this)));
@@ -206,8 +221,8 @@ namespace PCTuner
             bar1.Controls.Add(Ui.Btn("Play", (s, e) => Play(), true));
             bar1.Controls.Add(Ui.Btn("Open folder", (s, e) => { var g = Ui.Selected<Game>(gGames).FirstOrDefault(); if (g == null) SetStatus("Select a game first."); else if (Directory.Exists(g.Folder ?? "")) Util.ShowInExplorer(g.Folder); else SetStatus("Its folder isn't known."); }));
             bar1.Controls.Add(Ui.Btn("Uninstall in its launcher", (s, e) => Uninstall()));
-            var runs = Ui.Btn("Will my games run?", async (s, e) => await Runs()); bar1.Controls.Add(runs); Guard(runs);
-            var tune = Ui.Btn("Suggested settings", async (s, e) => await Tune()); bar1.Controls.Add(tune); Guard(tune);
+            var runs = Ui.Btn("Will my games run?", async (s, e) => await Runs()); bar1.Controls.Add(runs); Guard(runs); bar1.Controls.Add(Ui.Btn("Will a game start here?", (s, e) => GameStartDialog.Open(this)));
+            bar1.Controls.Add(Ui.Btn("Best settings", (s, e) => { var g = Ui.Selected<Game>(gGames).FirstOrDefault(); tuneFor = g == null ? null : g.Name; tabs.Select(2); }));
             bar1.Controls.Add(Ui.Btn("Back up saved games", (s, e) => GameSavesDialog.Open(this, games ?? new List<Game>())));
             var shaders = Ui.Btn("Clear its shader cache", async (s, e) => await Shaders()); Ui.TipOn(shaders, L.T("For a game that stutters or shows wrong colors since an update. The game builds it again, so the first start afterwards takes longer.")); bar1.Controls.Add(shaders); Guard(shaders);
             Act(bar1, "Refresh", LoadGames, false, "Looking for games…");
@@ -226,7 +241,15 @@ namespace PCTuner
             tabs = new TabStrip(Body);
             tabs.Add("Check-up", p0);
             tabs.Add("My games", p1);
-            tabs.Changed += i => { if (i == 1 && games == null && !Busy) { var t = Run("Looking for games…", LoadGames); } };
+            tabs.Add("Best settings", pTune);
+            tabs.Add("Faster PC", FasterTab());
+            tabs.Changed += i =>
+            {
+                Task t; if (Busy) return; if (i == 1 && games == null) t = Run("Looking for games…", LoadGames);
+                if (i == 2) { if (tune == null) t = Run("Checking…", LoadTune); else { tune.Fresh(tuneFor); tuneFor = null; } }
+                if (i == 3 && fast == null) t = Run("Checking…", LoadFast);
+            };
+            tuneFit.Tick += (s, e) => FitTune(); pTune.SizeChanged += (s, e) => { if (tune != null) { tuneFit.Stop(); tuneFit.Start(); } }; Disposed += (s, e) => tuneFit.Dispose();
         }
 
         public override void ShowTab(int i) { tabs.Select(i); }
@@ -313,13 +336,23 @@ namespace PCTuner
             if (f != null && p != null && !IsDisposed) GamesDialog.Open(this, f, p);
         }
 
-        // Suggested settings for the selected game.
-        async Task Tune()
+        // ---- Best settings ----
+        readonly Panel pTune = new Panel { BackColor = Theme.Bg }; readonly Timer tuneFit = new Timer { Interval = 350 }; GameTuneDialog tune; string tuneFor; int tuneWide; PcFacts facts; PartList parts; List<Game> mine;
+        internal GameTuneDialog Tune { get { return tune; } }
+
+        async Task LoadTune()
         {
-            if (Busy) return; PcFacts f = null; PartList p = null; bool asked = false; var g = Ui.Selected<Game>(gGames).FirstOrDefault();
-            await Run("Checking…", async () => { var a = Task.Run(() => MyParts.With(ThisPc.Read())); var b = Task.Run(() => PartList.Newest(false, out asked)); f = await a; p = await b; SetStatus(""); });
-            if (f != null && p != null && !IsDisposed) GameTuneDialog.Open(this, f, p, games, g == null ? null : g.Name);
+            if (tune != null) return; bool asked = false; string want = tuneFor; tuneFor = null; var a = Task.Run(() => sample != null ? ThisPc.Sample() : MyParts.With(ThisPc.Read())); var b = Task.Run(() => sample != null ? PartList.BuiltIn() : PartList.Newest(false, out asked)); var c = Task.Run(() => games ?? sampleGames ?? Games.List());
+            facts = await a; parts = await b; mine = await c; if (IsDisposed) return; MakeTune(want); SetStatus("");
         }
+
+        void MakeTune(string game)
+        {
+            var old = tune; tuneWide = CardDialog.WideFor(pTune, 560, 1010); tune = new GameTuneDialog(facts, parts, mine, game, tuneWide); pTune.SuspendLayout(); if (old != null) { pTune.Controls.Remove(old); old.Dispose(); } tune.Into(pTune); pTune.ResumeLayout(true);
+        }
+
+        // The window got wider or narrower: made again to fit, for the same game.
+        void FitTune() { if (tune == null || tune.Working) return; tuneFit.Stop(); if (!IsDisposed && pTune.Visible && Math.Abs(CardDialog.WideFor(pTune, 560, 1010) - tuneWide) > 12) MakeTune(tune.Name_); }
 
         // Only this one game's cache; the driver's own holds all games together and is under Cleaner.
         async Task Shaders()

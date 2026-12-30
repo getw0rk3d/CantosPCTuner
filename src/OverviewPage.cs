@@ -23,29 +23,24 @@ namespace PCTuner
         readonly ScoreRing ring;
         readonly List<Finding> findings = new List<Finding>();
         const int ActCol = 4;
-        readonly Button ignoreBtn;
+        readonly Button ignoreBtn, bigBtn;
+        readonly EasyPanel easy; readonly Control[] whole; bool full;   // full: the whole list is wanted although Simple mode is on
         public bool Scanned { get; private set; }
 
         public OverviewPage() : base("Overview", "A full check of this PC, and what to do about each thing it finds")
         {
             // Four buttons: the main one, then the rest. Cleaning and app updates are the tiles below.
             Act(Bar, "Tune up", TuneUp, true, "Tuning up…");
-            Bar.Controls.Add(Ui.Btn("Why is it slow?", async (s, e) =>
-            {
-                var f = SlowDialog.Open(this);
-                if (f == null) return;
-                // The Overview's own finding for the same fix, when it has one, so its row says "Fixed just now" too.
-                var same = f.Fix != null ? findings.FirstOrDefault(x => x.Fix == f.Fix) : null;
-                if (f.Fix != null) await Run(L.F("Fixing: {0}…", f.Title), () => DoFix(same ?? f));
-                else Main.Open(f);
-            }));
-            Bar.Controls.Add(Ui.Btn("What changed?", (s, e) => { var f = ChangesDialog.Open(this); if (f != null) Main.Open(f); }));
+            Bar.Controls.Add(Ui.Btn("Why is it slow?", (s, e) => Press("slow")));
+            Bar.Controls.Add(Ui.Btn("What changed?", (s, e) => Press("changes")));
             Act(Bar, "Scan again", Scan, false, "Scanning your PC…");
             Act(Bar, "Save report", SaveReport, false, "Writing the report…");
 
             ignoreBtn = Ui.Btn("Ignore this", (s, e) => ToggleIgnore());
             ignoreBtn.Enabled = false;
             Bar.Controls.Add(ignoreBtn);
+            bigBtn = Ui.Btn("Back to the big buttons", (s, e) => { full = false; Simple(); }); bigBtn.Visible = false;
+            Bar.Controls.Add(bigBtn);
 
             var mine = new ToolRow(() => Main);
             var tiles = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, BackColor = Theme.Bg, Padding = new Padding(0, Ui.S(4), 0, Ui.S(2)) };
@@ -135,6 +130,41 @@ namespace PCTuner
                 Body.PerformLayout();
             };
             Ui.Layout(Body, grid, tiles, mine, hint);
+            whole = new Control[] { grid, tiles, mine, hint };
+            easy = new EasyPanel(Press, async f => { if (f.Fix != null && f.Sev != Sev.Good) await Run(L.F("Fixing: {0}…", f.Title), () => DoFix(f)); else Main.Open(f); }, (s, e) => ScoreHistoryDialog.Open(this)) { Visible = false };
+            Body.Controls.Add(easy); Simple();
+        }
+
+        // Simple mode: a few big buttons instead of the list, until somebody asks for the list.
+        internal bool Easy { get { return Settings.Simple && !full; } }
+        internal EasyPanel EasyView { get { return easy; } }
+        internal void Simple()
+        {
+            bool on = Easy; Body.SuspendLayout(); foreach (var c in whole) c.Visible = !on; easy.Visible = on; if (on) easy.BringToFront(); Body.ResumeLayout(true); Bar.Visible = !on; bigBtn.Visible = Settings.Simple && full; if (on) EasySay();
+        }
+        void EasySay() { if (easy != null && Easy) easy.Say(findings, Scanned, Scanned ? Fixes.Score(findings) : 0, ring.Trend); }
+
+        // For the help file: makes sure this PC was checked, and waits for a check that's already running.
+        internal async Task Ready() { if (!Scanned && !Busy) await Run("Scanning your PC…", Scan); while (!Scanned && Busy && !IsDisposed) await Task.Delay(200); if (!Scanned) throw new InvalidOperationException(L.T("The check didn't finish.")); }
+
+        // What the buttons on top, the big buttons and "What's wrong?" start. The ones that change something ask first.
+        internal async void Press(string what)
+        {
+            if (what == "ask") { AskDialog.Open(Main); return; } if (what == "tools") { ToolsDialog.Open(Main); return; } if (what == "full") { full = true; Simple(); return; }
+            if (what == "leave") { Settings.Simple = false; Main.SimpleChanged(); SetStatus("Saved. All tools are shown."); return; }
+            if (what == "changes") { var c = ChangesDialog.Open(this); if (c != null) Main.Open(c); return; }
+            if (what == "slow")
+            {
+                var f = SlowDialog.Open(this);
+                if (f == null) return;
+                // The Overview's own finding for the same fix, when it has one, so its row says "Fixed just now" too.
+                var same = f.Fix != null ? findings.FirstOrDefault(x => x.Fix == f.Fix) : null;
+                if (f.Fix != null) await Run(L.F("Fixing: {0}…", f.Title), () => DoFix(same ?? f));
+                else Main.Open(f);
+                return;
+            }
+            if (what == "tuneup") { if (Main.Current != "overview") Main.Go("overview"); if (!Busy) await Run("Tuning up…", TuneUp); return; } if (what == "scan") { if (!Busy) await Run("Scanning your PC…", Scan); return; }
+            var h = MyTools.Get(what); if (h != null) h.Open(Main);
         }
 
         protected override void OnFirstShow()
@@ -193,7 +223,7 @@ namespace PCTuner
             Scanned = false;
             findings.Clear();
             grid.Rows.Clear();
-            ring.Set(null, "Scanning…");
+            ring.Set(null, "Scanning…"); EasySay();
             foreach (var t in new[] { tJunk, tUpd, tDrv, tStart }) t.Set("…", Theme.Muted);
             var st = Main.State;
             var steps = Scanner.Steps();
@@ -221,7 +251,7 @@ namespace PCTuner
             int score = Fixes.Score(findings);
             var seen = findings.ToList();
             await Task.Run(() => { Scores.Add(score, "scan"); if (!Program.Testing) { Compare.Keep(Compare.Take(st, seen, score)); Warmth.Look(); } });   // for Before and after
-            ring.Trend = Scores.Trend(Scores.Load());
+            ring.Trend = Scores.Trend(Scores.Load()); EasySay();
             var count = Ignored.Left(findings);
             int bad = count.Count(f => f.Sev >= Sev.Warn), fixable = count.Count(f => f.Sev >= Sev.Info && f.Fix != null);
             var later = WhatChanged(st);
@@ -293,6 +323,7 @@ namespace PCTuner
                 int sc = Fixes.Score(findings);
                 ring.Set(sc, Scanned ? Fixes.ScoreWord(sc) : "Scanning…");
             }
+            EasySay();
         }
 
         // ---- One-click fixes ----

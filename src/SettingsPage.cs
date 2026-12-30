@@ -20,7 +20,7 @@ namespace PCTuner
         readonly Label weeklyNote, weeklyLast, themeNote;
         readonly RadioButton tAuto, tLight, tDark, lAuto, lEn, lEs;
         readonly List<RadioButton> engines = new List<RadioButton>();
-        readonly Button restartBtn;
+        readonly Button restartBtn, putIn, takeOut; readonly Label insNote;
         bool loading;
 
         public SettingsPage() : base("Settings", "How Cantos PC Tuner works on this PC. Changes are saved straight away.")
@@ -115,7 +115,7 @@ namespace PCTuner
             lEs = Radio(langs, ""); lEs.Text = "Español";
             foreach (var r in new[] { lAuto, lEn, lEs }) r.CheckedChanged += (s, e) => { var rb = (RadioButton)s; if (!loading && rb.Checked) SetLanguage(); };
             simple = Check(look, "Simple mode",
-                "Hides the tools that change Windows deeply: Force remove, background services, scheduled tasks, the right-click menu editor, uninstalling or pausing Windows updates, Driver tools, Unlock & delete, and the network, DNS and update clean-up repairs. Everything else stays. Changes at once.");
+                "Shows a few big buttons on the Overview and the main pages in the sidebar, and hides the tools that change Windows deeply: Force remove, background services, scheduled tasks, the right-click menu editor, uninstalling or pausing Windows updates, Driver tools, Unlock & delete, and the network, DNS and update clean-up repairs. Everything else stays. Changes at once.");
             simple.CheckedChanged += (s, e) =>
             {
                 if (loading) return;
@@ -180,6 +180,11 @@ namespace PCTuner
             now.Margin = new Padding(Ui.S(20), Ui.S(8), 0, 0);
             up.Controls.Add(now);
 
+            // ---- In the Start menu and Windows' list of apps ----
+            var ins = Section("Install on this PC", "Not needed: the program works from any folder. Installed, it's in the Start menu and in Windows' list of apps, and it can be removed there like any other program.");
+            var ir = Row(ins); putIn = Ui.Btn("Install…", (s, e) => Installer.Elevate(Application.ExecutablePath, "--install")); takeOut = Ui.Btn("Remove from this PC…", (s, e) => { if (Installer.Elevate(Installer.Exe, "--uninstall") && Installer.Here) Main.Close(); });
+            ir.Controls.Add(putIn); ir.Controls.Add(takeOut); insNote = Wrap("", Theme.Base, Theme.Text, 8, 0); ins.Controls.Add(insNote);
+
             // ---- Another PC ----
             var copy = Section("Copy my setup", "Takes these settings and your Windows tidy-up and Gaming switches to another PC, in one small file. The file has no names, passwords or anything else about you or this PC. For your programs, use Programs → Set up a PC → Save this PC's apps.");
             var cr = Row(copy);
@@ -225,6 +230,7 @@ namespace PCTuner
             remember.Checked = Settings.RememberChoices;
             checkUpdates.Checked = Settings.CheckUpdates;
             simple.Checked = Settings.Simple;
+            var there = Installer.Installed; putIn.Visible = !Installer.Here; putIn.Text = L.T(there == null ? "Install…" : "Update the installed copy…"); takeOut.Visible = there != null; insNote.Text = there == null ? L.T("Not installed. You're using it from the folder you put it in.") : Installer.Here ? L.F("Version {0} is installed, and this is it.", there.ToString(3)) : L.F("Version {0} is installed. This window is another copy.", there.ToString(3));
             alertNet.Checked = Watch.Network; alertDrive.Checked = Watch.Drives; alertParts.Checked = Watch.Parts;
             details.Checked = Settings.Details;
             foreach (var rb in engines) rb.Checked = (string)rb.Tag == Settings.SearchEngine;

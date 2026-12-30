@@ -10,14 +10,14 @@ namespace PCTuner
     class WhatsNewDialog : Form
     {
         // Rewritten for each version: { title, text }.
-        internal const string For = "3.1";
+        internal const string For = "3.2";
         internal static readonly string[][] Items =
         {
-            new[] { "Drivers, right on This PC", "“Download drivers” lists the parts of this PC with the driver each one has, and opens the maker's own page for a newer one." },
-            new[] { "Before you buy, and after", "Paste the ad of a used PC or a laptop and see what it's worth. Guides with pictures show how a part goes in, and “Is my PC as fast as it should be?” checks what you have." },
-            new[] { "For your games", "“Record a game” notes how it runs and what held it back. It suggests settings for each game and can back up your saved games." },
-            new[] { "Safe and ready", "Is this file or link safe? Which websites may send you messages? Does the backup really work? Steps for a new SSD, a rescue stick and a clean graphics driver are there too." },
-            new[] { "Every day", "Rename or shrink many files at once, show your Wi-Fi password as a code for guests, make the text bigger, and see once a month what changed on your PC." }
+            new[] { "What's wrong?", "Say it in your own words, answer a few questions, and you're at the tool that helps. Simple mode now shows a few big buttons, with everything else one click away." },
+            new[] { "For your money", "“Upgrade or buy new?” gives one clear answer with the cost of both. Your old parts get a fair used price and a text for the ad." },
+            new[] { "For your games", "“Will this game start here?” knows what online games ask for, like Secure Boot. A small counter in the corner shows pictures per second while you play, and “Check my screens” finds screens that run too slow. “Best settings” measures while you play and finds what suits your PC: smooth, but not too hot. “Faster PC” lists what starts, runs or is switched on without games needing it, and turns off what you tick." },
+            new[] { "When it's serious", "Steps for repairing Windows without losing anything, for updating the BIOS of your board, and for the day somebody scammed you." },
+            new[] { "Every day", "Find a lost file, see which program opens what, and clear out empty folders. Five new guides show how to put in a processor, a cooler, fans, a board, or a whole PC." }
         };
 
         // True when this version's notes haven't been shown on this PC yet (never on a first run: the welcome note covers that).

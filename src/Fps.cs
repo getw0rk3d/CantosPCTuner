@@ -122,6 +122,11 @@ namespace PCTuner
             }
         };
 
+        // Several windows can want it at once: it listens until the last one has let go.
+        static readonly HashSet<string> users = new HashSet<string>();
+        internal static string Hold(string who) { lock (users) { string no = Start(); if (no == null) users.Add(who); return no; } }
+        internal static void Free(string who) { lock (users) { if (users.Remove(who) && users.Count == 0) Stop(); } }
+
         public static void Stop()
         {
             lock (gate)

@@ -65,6 +65,7 @@ namespace PCTuner
         }
 
         // The number of English → Spanish pairs (the self-test checks the table loads).
+        internal static bool HasSpanish(string english) { Load(); return map.ContainsKey(english); }   // self-test
         public static int Count { get { Load(); return map.Count; } }
 
         // Self-test: pairs listed twice, empty ones, and ones whose {0} values or line breaks don't match.

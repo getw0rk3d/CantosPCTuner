@@ -62,4 +62,17 @@ A new kind of line goes into a table of its own, because older versions read thi
 | `gb`, `ssd`, `rays`, `secure` | The space it takes; `true` when it has to be on an SSD, needs a card with ray tracing, or needs Secure Boot. |
 | `min`, `rec` | What the maker asks for at least, and recommends: `gpu` and `cpu` (names the parts list knows, ` / ` between them), `ram` and `vram` in GB, `cores` when no processor is named, `h` when it's meant for a sharper screen than full HD (1440 or 2160). |
 
+**Will this game start here?** reads the table `guards` in the same file. It's a table of its own, so versions before 3.2 leave it out.
+
+| Field | What it is |
+| --- | --- |
+| `n`, `also` | The game's name, and other names people use. |
+| `must` | What has to be on: `boot` (Secure Boot), `tpm` (TPM 2.0), `win11`, `hvci` (Memory integrity), `iommu`, with spaces between them. |
+| `able` | What the PC has to be able to do, on or off. |
+| `may` | What it asks for on some PCs only. |
+| `when` | Who is asked: `online`, `ranked`, `top`, `cups`, `secure` or `platform`. Nothing means everybody. |
+| `url` | The maker's own page about it. |
+
+Only what the maker says itself goes in. They change it now and then, so look at the pages every few months.
+
 Take the numbers from the maker's page or the game's page on Steam, and leave out what isn't there. **Ask Steam** in the program does the reading: its answers are kept in `mygames.json` in `%LOCALAPPDATA%\CantosPCTuner`, in the same form, so a line can be copied over after a look. Set `date` to today, run the self-test (checks 138 to 141 name every part it doesn't know) and push it to `main`.

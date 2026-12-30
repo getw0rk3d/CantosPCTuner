@@ -176,9 +176,21 @@ namespace PCTuner
                 ApplyCustom = on => Gaming.SetMouse(on ? new[] { 0, 0, 0 } : new[] { 6, 10, 1 }),
                 SnapshotCustom = () => { var v = Gaming.Mouse() ?? new[] { 6, 10, 1 }; return "mouse|" + string.Join(",", v); }
             });
-            foreach (var g in l.Where(t => t.Group == G)) g.Gaming = true;
-
             int build = Environment.OSVersion.Version.Build;
+            if (build >= 22000)
+                l.Add(new Tweak
+                {
+                    Id = "windowed", Group = G, Name = "Optimizations for windowed games", Admin = false,
+                    Desc = "Games in a window or borderless get less delay (DirectX 10 and 11).",
+                    ReadCustom = () => Gaming.Flag(Gaming.Dx, Gaming.WindowedFlag) == true,
+                    ApplyCustom = on => { Gaming.Dx = Gaming.WithFlag(Gaming.Dx, Gaming.WindowedFlag, on); return null; },
+                    SnapshotCustom = () => { var v = Gaming.Flag(Gaming.Dx, Gaming.WindowedFlag); return "dx|" + (v == null ? "-" : v.Value ? "1" : "0"); }
+                });
+            foreach (var g in l.Where(t => t.Group == G)) g.Gaming = true;
+            // Only on the Faster PC page, where hibernation is on: without it there's no Fast Startup.
+            var quick = T("fast-start", S, "Fast Startup", "Shutting down keeps a part of Windows ready on the drive, so the next start is quicker. Restart still starts fresh. If something acts strange after turning the PC on, turn it off again.", false,
+                R(M, @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", 1, 0));
+            quick.Hidden = true; quick.After = "restart"; l.Add(quick);
             bool home = (Util.RegVal(M, RegistryView.Registry64, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "EditionID") as string ?? "").StartsWith("Core", StringComparison.OrdinalIgnoreCase);
             string pro = home ? " " + L.T("Microsoft only documents this setting for Windows Pro and up.") : "";
             // Delivery Optimization's "HTTP only": updates still download from Microsoft, nothing is sent to other PCs.
@@ -446,6 +458,7 @@ namespace PCTuner
                 var p = l.Split('|');
                 if (p[0] == "power" && p.Length >= 2) { string e = SetScheme(p[1]); if (e != null) return e; }
                 else if (p[0] == "mouse" && p.Length >= 2) { string e = Gaming.SetMouse(p[1].Split(',').Select(int.Parse).ToArray()); if (e != null) return e; }
+                else if (p[0] == "dx" && p.Length >= 2) Gaming.Dx = Gaming.WithFlag(Gaming.Dx, Gaming.WindowedFlag, p[1] == "-" ? (bool?)null : p[1] == "1");
                 else if (p[0] == "menu" && p.Length >= 2) { var had = p[1].Split(','); foreach (var id in MenuIds) SetClassic(id, had.Contains(id)); }
                 else if (p[0] == "cmd" && t != null) { string e = Apply(t, p[1] == "1"); if (e != null) return e; }
                 else if (p[0] == "reg" && p.Length >= 5)

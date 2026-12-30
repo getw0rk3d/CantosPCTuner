@@ -1142,6 +1142,7 @@ namespace PCTuner
         }
 
         public bool Selected { get { return selected; } set { selected = value; Restyle(); } }
+        internal string Words { get { return text.Text; } set { text.Text = value; } }
         protected override bool IsSelected { get { return selected; } }
         protected override void FocusChanged() { Restyle(); }
 
