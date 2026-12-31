@@ -14,8 +14,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("Cantos PC Tuner")]
 [assembly: System.Reflection.AssemblyCompany("Cantos")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 getw0rk3d. MIT License.")]
-[assembly: System.Reflection.AssemblyVersion("3.2.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("3.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("3.3.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("3.3.0.0")]
 
 namespace PCTuner
 {
@@ -29,7 +29,8 @@ namespace PCTuner
         static int Main(string[] args)
         {
             // Spanish: dates, days and times in Spanish too (Mexican Spanish formats when Windows isn't already set to Spanish).
-            if (L.Es && System.Globalization.CultureInfo.CurrentCulture.TwoLetterISOLanguageName != "es")
+            // And everywhere: years and letters that work the same in every country (L.Steady).
+            if (!ReferenceEquals(L.Culture, L.Region))
             {
                 System.Globalization.CultureInfo.DefaultThreadCurrentCulture = L.Culture;
                 Thread.CurrentThread.CurrentCulture = L.Culture;

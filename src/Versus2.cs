@@ -8,7 +8,7 @@ namespace PCTuner
     // The other kinds of parts in "Compare parts side by side": drives, memory, power supplies, coolers and screens.
     partial class VersusDialog
     {
-        class Thing : PartChoice { public Ssd Ssd; public int Gb, W, H, Hz; public PartList.Kit Kit; public Psu Psu; public CoolerModel Cooler; }
+        class Thing : PartChoice { public Ssd Ssd; public int Gb, W, H, Hz; public PartList.Kit Kit; public Psu Psu; public CoolerModel Cooler; public ScreenModel Model; }
         static readonly string[] kinds = { "graphics", "processor", "drives", "memory", "power", "cooler", "screen" };
         internal static readonly string[] KindNames = { "Graphics cards", "Processors", "Drives", "Memory", "Power supplies", "Coolers", "Screens" };
 
@@ -22,7 +22,7 @@ namespace PCTuner
             else if (k == "memory") foreach (var m in p.Kits.Where(m => m.Form == (a.Lap ? "laptop" : "desktop")).OrderBy(m => m.Ddr).ThenBy(m => m.Gb)) add(new Thing { Kit = m, Gb = m.Gb, Buy = PartList.KitWords(2, m.Gb / 2, m.Ddr, a.Lap), Text = m.Gb + " GB " + m.Ddr + " (2 × " + m.Gb / 2 + ")", Usd = m.Usd });
             else if (k == "power") foreach (var s in p.Psus) foreach (int w in s.W) { string n = s.At(w); add(new Thing { W = w, Psu = PCTuner.Psu.Of(n, p), Buy = n, Text = n.IndexOf(w.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal) >= 0 ? n : n + " " + w + " W", Usd = s.Usd != null && s.Usd.ContainsKey(w) ? s.Usd[w] : null }); }
             else if (k == "cooler") foreach (var c in p.CoolerModels.OrderByDescending(c => c.Usd != null).ThenBy(c => c.Name)) add(new Thing { Cooler = c, Buy = PartList.CoolerWords(c.Name), Text = c.Name, Usd = c.Usd });
-            else foreach (var s in p.ScreenCosts.OrderBy(s => s.H).ThenBy(s => s.Hz)) add(new Thing { H = s.H, Hz = s.Hz, Buy = s.H + "p " + s.Hz + "Hz monitor", Text = s.H * 16 / 9 + " × " + s.H + ", " + s.Hz + " Hz", Usd = s.Usd });
+            else { foreach (var m in p.ScreenModels.OrderBy(m => m.H).ThenBy(m => m.W).ThenBy(m => m.Usd == null ? 9999 : m.Usd.Lo)) add(new Thing { Model = m, W = m.W, H = m.H, Hz = m.Hz, Buy = m.Buy, Text = m.Name, Usd = m.Usd }); foreach (var s in p.ScreenCosts.OrderBy(s => s.H).ThenBy(s => s.Hz)) add(new Thing { H = s.H, Hz = s.Hz, Buy = s.H + "p " + s.Hz + "Hz monitor", Text = s.H * 16 / 9 + " × " + s.H + ", " + s.Hz + " Hz", Usd = s.Usd }); }
             return l.GroupBy(x => x.Text).Select(g => g.First()).ToList();
         }
 
@@ -32,6 +32,7 @@ namespace PCTuner
             var t = l.Cast<Thing>().Where(x => x.Usd != null).ToList(); if (t.Count == 0) t = l.Cast<Thing>().ToList(); IEnumerable<Thing> best = t;
             if (k == "drives") best = t.Where(x => x.Gb == 1000).OrderBy(x => x.Ssd.Kind == "nvme" && x.Ssd.Pcie == (a.Pcie >= 5 ? 5 : 4) ? 0 : 1).ThenBy(x => x.Usd == null ? 9999 : x.Usd.Lo);
             else if (k == "memory") best = t.Where(x => x.Kit.Ddr == (a.Ddr ?? "DDR5") && x.Gb >= 16); else if (k == "power") { int need = Math.Max(550, Need); best = t.Where(x => x.W >= need && x.W <= need + 200).OrderBy(x => x.Usd == null ? 9999 : x.Usd.Lo); }
+            else if (k == "screen" && p.ScreenModels.Count > 0) { var s = ScreenAdvice.For(p, 400, a.Use, "", a.CardI, a.Lap).Select(m => m.Name).ToList(); best = t.Where(x => s.Contains(x.Text)).OrderBy(x => s.IndexOf(x.Text)); }
             return best.Concat(t).Select(x => x.Text).Distinct().Take(3).ToArray();
         }
 
@@ -57,7 +58,7 @@ namespace PCTuner
             else if (k == "cooler") { Line("Kind", t.Select(x => L.T(x.Cooler.Kind == "water" ? "water cooler" : "air cooler")).ToArray(), null, w); Line("Height", t.Select(x => x.Cooler.Mm > 0 && x.Cooler.Kind != "water" ? x.Cooler.Mm + " mm" : "–").ToArray(), null, w); cost(null, null, false); }
             else
             {
-                Line("Sharpness", t.Select(x => x.H * 16 / 9 + " × " + x.H).ToArray(), Top(t.Select(x => (double)x.H), true), w); Line("Pictures a second", t.Select(x => x.Hz.ToString(CultureInfo.InvariantCulture)).ToArray(), Top(t.Select(x => (double)x.Hz), true), w); cost(null, null, false);
+                if (t.Any(x => x.Model != null)) { Line("Size", t.Select(x => x.Model == null ? "–" : L.F("{0} inches", x.Model.Inch.ToString("0.#", L.Culture))).ToArray(), null, w); Line("Kind of picture", t.Select(x => x.Model == null ? "–" : x.Model.Panel + (x.Model.Curve ? ", " + L.T("curved") : "")).ToArray(), null, w); } Line("Sharpness", t.Select(x => (x.W > 0 ? x.W : x.H * 16 / 9) + " × " + x.H).ToArray(), Top(t.Select(x => (double)x.H), true), w); Line("Pictures a second", t.Select(x => x.Hz.ToString(CultureInfo.InvariantCulture)).ToArray(), Top(t.Select(x => (double)x.Hz), true), w); cost(null, null, false);
                 double card = a.CardI; if (card > 0) Line("New games with your graphics card", t.Select(x => { double want = 90 * Math.Pow(Math.Max(1, x.H * x.H / (1080.0 * 1080)), 0.8) * (x.Hz >= 120 ? 1.3 : 1); return L.T(card >= want ? "fine" : card >= want * 0.5 ? "with lower settings" : "too much for it"); }).ToArray(), null, w);
             }
             Fits(l, w);

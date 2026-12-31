@@ -41,6 +41,13 @@ namespace PCTuner
             object GetItemObject(uint item, ref Guid riid);
         }
 
+        // The desktop's own list of icons (Icons.cs). Call it on a thread of its own: see Util.Sta.
+        internal static object DesktopView()
+        {
+            var sw = (IShellWindows)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("9BA05972-F6A8-11CF-A442-00A0C90A8F39"))); object loc = 0, root = null; int hwnd; object desktop = sw.FindWindowSW(ref loc, ref root, 8, out hwnd, 1); if (desktop == null) return null;
+            var sid = new Guid("4C96BE40-915C-11CF-99D3-00AA004AE837"); var iid = typeof(IShellBrowser).GUID; return ((IShellBrowser)((IServiceProvider)desktop).QueryService(ref sid, ref iid)).QueryActiveShellView();
+        }
+
         public static bool Start(string exe, string args)
         {
             if (!Util.IsAdmin)

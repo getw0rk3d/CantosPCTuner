@@ -133,6 +133,7 @@ namespace PCTuner
         }
 
         // A plain search, for a product to buy or a page to find.
+        public static void Search(string words) { Util.Open(Url(words)); }
         public static string Url(string words) { return Engines.First(e => e[0] == Settings.SearchEngine)[2] + Uri.EscapeDataString(words); }
 
         static ContextMenuStrip Menu(Control owner, Item it)
@@ -155,8 +156,8 @@ namespace PCTuner
             var list = owner as DataGridView;
             if (list != null)
             {
-                m.Items.Add(new ToolStripSeparator());
-                Add(m, L.T("Save this list…"), () => SaveList.Ask(list), false);
+                m.Items.Add(new ToolStripSeparator()); var words = list as WordGrid;
+                if (words != null) words.More(m); else Add(m, L.T("Save this list…"), () => SaveList.Ask(list), false);
             }
             return m;
         }

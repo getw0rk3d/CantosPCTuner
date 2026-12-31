@@ -241,28 +241,7 @@ namespace PCTuner
         {
             var d = new Dictionary<string, string>();
             if (links.Count == 0) return d;
-            try
-            {
-                Util.Sta(() =>
-                {
-                    Type t = Type.GetTypeFromProgID("WScript.Shell");
-                    object sh = Activator.CreateInstance(t);
-                    try
-                    {
-                        foreach (var lnk in links)
-                            try
-                            {
-                                object sc = t.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { lnk });
-                                var st = sc.GetType();
-                                Func<string, string> get = n => st.InvokeMember(n, System.Reflection.BindingFlags.GetProperty, null, sc, null) as string ?? "";
-                                d[lnk] = pick(get);
-                                Marshal.ReleaseComObject(sc);
-                            }
-                            catch { }
-                    }
-                    finally { Marshal.ReleaseComObject(sh); }
-                });
-            }
+            try { foreach (var x in Lnk.Read(links)) { var i = x.Value; d[x.Key] = pick(n => n == "TargetPath" ? i.Target : n == "Arguments" ? i.Args : n == "WorkingDirectory" ? i.Work : n == "IconLocation" ? i.Icon : ""); } }
             catch (Exception ex) { Util.Log("Leftover folders: reading shortcuts failed: " + ex.Message); }
             return d;
         }

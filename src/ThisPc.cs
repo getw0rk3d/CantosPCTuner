@@ -37,6 +37,7 @@ namespace PCTuner
     class PcFacts
     {
         public string Cpu; public int Cores, Threads, MHz;
+        internal bool Unread { get { return string.IsNullOrEmpty(Cpu) && Ram.Count == 0 && Gpus.Count == 0; } }   // Windows' list of hardware didn't answer
         public List<GpuFacts> Gpus = new List<GpuFacts>();
         public List<RamStick> Ram = new List<RamStick>();
         public int Slots; public long RamVisible;
@@ -283,6 +284,26 @@ namespace PCTuner
         internal static bool? StartsUefi() { uint kind; return GetFirmwareType(out kind) && (kind == 1 || kind == 2) ? kind == 2 : (bool?)null; }
         internal static bool IsLaptop() { var f = new PcFacts(); var c = Util.Wmi("SELECT PCSystemType FROM Win32_ComputerSystem").FirstOrDefault(); if (c != null) f.Mobile = Int(c, "PCSystemType") == 2; var b = Util.Wmi("SELECT ChassisTypes FROM Win32_SystemEnclosure").Select(o => o["ChassisTypes"] as ushort[]).FirstOrDefault(a => a != null && a.Length > 0); if (b != null) f.Chassis = b[0]; return f.Portable; }
         internal static List<ScreenFacts> ScreensNow() { return Screens(); }
+
+        // Everything a screen offers: width, height and rate (interlaced modes left out).
+        internal static List<int[]> ModesOf(string device)
+        {
+            var l = new List<int[]>(); var dm = new DEVMODE { dmSize = (short)Marshal.SizeOf(typeof(DEVMODE)) };
+            for (int m = 0; EnumDisplaySettings(device, m, ref dm); m++) if ((dm.dmDisplayFlags & 2) == 0 && dm.dmBitsPerPel >= 24) l.Add(new[] { dm.dmPelsWidth, dm.dmPelsHeight, dm.dmDisplayFrequency });
+            return l;
+        }
+
+        // Another size and rate for one screen. keep false: only for a try, and Windows forgets it with ModesBack or the next sign-in.
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsEx(string device, ref DEVMODE dm, IntPtr wnd, uint flags, IntPtr p);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "ChangeDisplaySettingsExW")] static extern int ChangeDisplaySettingsBack(string device, IntPtr dm, IntPtr wnd, uint flags, IntPtr p);
+        internal static int SetMode(string device, int w, int h, int hz, bool keep)
+        {
+            var dm = new DEVMODE { dmSize = (short)Marshal.SizeOf(typeof(DEVMODE)) }; if (!EnumDisplaySettings(device, -1, ref dm)) return -5;
+            dm.dmPelsWidth = w; dm.dmPelsHeight = h; dm.dmDisplayFrequency = hz; dm.dmFields = 0x80000 | 0x100000 | 0x400000;
+            int r = ChangeDisplaySettingsEx(device, ref dm, IntPtr.Zero, 2, IntPtr.Zero); if (r == 0) r = ChangeDisplaySettingsEx(device, ref dm, IntPtr.Zero, keep ? 1u : 0u, IntPtr.Zero);   // first only the question whether it can
+            Util.Log("Screen " + w + "x" + h + " " + hz + " Hz" + (keep ? "" : " (a try)") + ": " + r); return r;
+        }
+        internal static void ModesBack() { int r = ChangeDisplaySettingsBack(null, IntPtr.Zero, IntPtr.Zero, 0, IntPtr.Zero); Util.Log("Screens back as they were: " + r); }
         static List<ScreenFacts> Screens()
         {
             var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -329,6 +350,9 @@ namespace PCTuner
         static readonly string[] Placeholder = { "System Product Name", "To Be Filled By O.E.M.", "Default string", "System manufacturer", "Not Applicable", "Not Available", "None", "" };
 
         // "Dell Inc. XPS 15 9520", or null for a self-built PC.
+        // Windows inside another PC: its parts are made up, so nothing can be bought for it.
+        internal static bool Virtual(PcFacts f) { return Regex.IsMatch((f.Maker ?? "") + "|" + (f.Model ?? "") + "|" + (f.BoardMaker ?? "") + "|" + (f.Board ?? ""), @"Virtual Machine|VMware|VirtualBox|\bKVM\b|Parallels|QEMU|innotek|Bochs|HVM domU|\bXen\b", RegexOptions.IgnoreCase); }
+
         public static string Brand(PcFacts f)
         {
             string model = Clean(f.Model);
@@ -541,13 +565,11 @@ namespace PCTuner
             };
             bar.Controls.Add(copy);
             Act(bar, "Refresh", ReadPc, false, "Reading this PC…");
-            bar.Controls.Add(Ui.Btn("Download drivers", (s, e) => ShowDrivers(null)));
             bar.Controls.Add(Ui.Btn("Fill in my parts", async (s, e) => await FillIn(null)));
             bar.Controls.Add(Ui.Btn("Live graphs", (s, e) => LiveDialog.Open()));
             bar.Controls.Add(Ui.Btn("Speed and stress test", (s, e) => SpeedDialog.Open(this)));
             bar.Controls.Add(Ui.Btn("Test screen, sound and mic", (s, e) => TryOutDialog.Open(this)));
-            bar.Controls.Add(Ui.Btn("System Information", (s, e) => Util.Open(Util.Sys("msinfo32.exe"))));
-            bar.Controls.Add(Ui.Btn("Device Manager", (s, e) => Util.Open(Util.Sys("devmgmt.msc"))));
+            bar.Controls.Add(Ui.More("Windows' own tools for the parts of this PC.", new Dictionary<string, Action> { { "System Information", () => Util.Open(Util.Sys("msinfo32.exe")) }, { "Device Manager", () => Util.Open(Util.Sys("devmgmt.msc")) } }));
 
             grid = Ui.Grid();
             var part = Ui.Tr(Ui.Col(grid, "Part", 17));
@@ -577,7 +599,7 @@ namespace PCTuner
             var copy1 = Ui.Btn("Copy as text", null);
             copy1.Click += (s, e) => { string t = guide.AsText(); if (t == null) return; Lookup.Copy(t); SetStatus(L.T("Copied. Paste it into a message, a forum post or a note.")); };
             bar1.Controls.Add(copy1);
-            guide = new UpgradeTab(this, bar1); guide.Mine = FillIn; guide.TellMe = TellMe;
+            guide = new UpgradeTab(this, bar1); guide.Mine = FillIn; guide.TellMe = TellMe; guide.Drivers_ = () => ShowDrivers("Graphics card");
 
             // ---- Drivers ----
             var bar2 = Ui.Toolbar();
@@ -657,7 +679,7 @@ namespace PCTuner
             parts = ThisPc.Build(facts);
             Fill();
             Ui.Empty(grid, "Windows didn't answer. Press Refresh to try again.", false);
-            SetStatus(parts.Count == 0 ? "" : L.F("{0}. Copy as text puts them all on the clipboard.", Util.Plural(parts.Count, "part", "parts")));
+            SetStatus(facts.Unread ? Util.NoWmiText : parts.Count == 0 ? "" : L.F("{0}. Copy as text puts them all on the clipboard.", Util.Plural(parts.Count, "part", "parts")));
         }
 
         void Fill()

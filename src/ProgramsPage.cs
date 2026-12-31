@@ -42,13 +42,12 @@ namespace PCTuner
             barI.Controls.Add(unused);
             barI.Controls.Add(Ui.Btn("Open install folder", (s, e) =>
             {
-                var p = Ui.Selected<InstalledProgram>(gInst).FirstOrDefault();
+                var p = Ui.One<InstalledProgram>(gInst);
                 string loc = p == null ? null : Programs.ValidLocation(p.InstallLocation);
                 if (loc != null) Util.ShowInExplorer(loc); else SetStatus("No install folder is recorded for that program.");
             }));
             gInst = Ui.Grid();
             barI.Controls.SetChildIndex(Ui.Filter(barI, gInst, "Search programs", 260), 0);
-            gInst.MultiSelect = false;
             Ui.CheckCol(gInst);
             Ui.Col(gInst, "Name", 30);
             Ui.Col(gInst, "Publisher", 18);
@@ -56,13 +55,13 @@ namespace PCTuner
             var sz = Ui.Tip(Ui.Col(gInst, "Size", 10), "The size the program tells Windows. Some don't say (—)."); sz.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             Ui.Col(gInst, "Installed", 11, "yyyy-MM-dd");
             Ui.Tip(Ui.Col(gInst, "Last opened", 11, "yyyy-MM-dd"), "When Windows last saw it opened from Start, the taskbar or the desktop; for Steam and Battle.net games, when you last played them there. As administrator it also reads Windows' Prefetch record, which covers games from other launchers too. — means no record: it may be started another way (by a launcher, a service or another program), or not at all.");
-            Ui.Tip(Ui.Tr(Ui.Col(gInst, "Type", 11)), "64-bit or 32-bit: installed for everyone on this PC. Your account: installed only for you.");
+            Ui.Tip(Ui.Tr(Ui.Col(gInst, "Type", 11)), "64-bit or 32-bit: installed for everyone on this PC. Your account: installed only for you."); ((WordGrid)gInst).Spare("Version", "Type");
             Lookup.Attach(gInst, r => { var p = r.Tag as InstalledProgram; return p == null ? null : new Lookup.Item { Name = p.Name, Path = Programs.ValidLocation(p.InstallLocation), Hint = Lookup.Clean(p.Publisher) }; });
             gInst.CellDoubleClick += async (s, e) => { if (e.RowIndex >= 0 && e.ColumnIndex > 0) await Run("Uninstalling…", Uninstall); };
             gInst.SelectionChanged += (s, e) =>
             {
                 if (Busy) return;
-                var p = Ui.Selected<InstalledProgram>(gInst).FirstOrDefault();
+                var p = Ui.One<InstalledProgram>(gInst);
                 if (p == null) return;
                 var with = Programs.Together(p, programs);
                 string opened = !p.LastOpened.HasValue ? "" : p.PlayedIn != null ? " " + L.F("Last played {0} (from {1}).", p.LastOpened.Value.ToString("d", L.Culture), p.PlayedIn)
@@ -90,7 +89,7 @@ namespace PCTuner
             Ui.Col(gUpd, "Newest", 12);
             Ui.Col(gUpd, "Note", 34);   // already in the right language
             Lookup.Attach(gUpd, 1, -1, null);
-            cUpd = new ConsoleBox(170);
+            cUpd = new ConsoleBox(170, true);
             Ui.Layout(pUpd, gUpd, barU, cUpd);
             tabs.Add("App updates", pUpd);
 
@@ -117,7 +116,7 @@ namespace PCTuner
             Ui.Col(gApps, "Package", 28);
             Ui.Col(gApps, "Version", 12);
             Lookup.Attach(gApps, 1, -1, L.T("Windows app"));
-            cApps = new ConsoleBox(150);
+            cApps = new ConsoleBox(150, true);
             Ui.Layout(pApps, gApps, barA, cApps);
             tabs.Add("Windows apps", pApps);
             tabs.Add("Set up a PC", BuildKit());
@@ -185,7 +184,7 @@ namespace PCTuner
 
         InstalledProgram Pick()
         {
-            var p = Ui.Selected<InstalledProgram>(gInst).FirstOrDefault();
+            var p = Ui.One<InstalledProgram>(gInst);
             if (p == null) SetStatus("Pick a program in the list first.");
             return p;
         }
@@ -410,6 +409,7 @@ namespace PCTuner
         {
             apps = await Task.Run(() => StoreApps.List());
             FillApps();
+            if (apps.Count == 0 && await Task.Run(() => Util.NoScripts)) { SetStatus(Util.NoScriptsText); return; }
             SetStatus(L.F("{0} safe to remove. Tick them (or Tick recommended), then Remove selected.", Util.Plural(apps.Count(a => a.Recommend), "app is", "apps are")));
         }
 
@@ -475,7 +475,7 @@ namespace PCTuner
             MinimizeBox = false; ShowInTaskbar = false; Padding = new Padding(Ui.S(16));
 
             var head = Ui.Lbl(L.F(force ? "Force remove: {0} items." : "Found after uninstalling: {0} items.", items.Count) + " " + L.T("Untick anything you want to keep. Files and folders are kept for 30 days and registry keys are backed up, so History can put them back."), Theme.Sub, Theme.Text);
-            head.Dock = DockStyle.Top; head.AutoSize = false; head.Height = Ui.S(34);
+            head.Dock = DockStyle.Top; Ui.Grow(head, 34);
 
             grid = Ui.Grid();
             Ui.CheckCol(grid);

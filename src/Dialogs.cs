@@ -102,7 +102,7 @@ namespace PCTuner
             add(Wide(intro, Theme.Base, Theme.Muted, 4, 6), false);
             if (above != null) add(above, false);
             says = Wide("", Theme.Bold, Theme.Text, 0, 8); add(says, false);
-            grid = Ui.Grid(); grid.MultiSelect = false; grid.AccessibleName = Text; add(grid, true);
+            grid = Ui.Grid(); grid.AccessibleName = Text; add(grid, true);
             bar = new ThinBar { Height = Ui.S(8), Dock = DockStyle.Top, Visible = false, Margin = new Padding(0, Ui.S(10), 0, 0) }; add(bar, false);
             if (hint != null) add(Wide(hint, Theme.Base, Theme.Muted, 8, 0), false);
             Controls.Add(body);
@@ -119,7 +119,7 @@ namespace PCTuner
         }
         protected static Label Word(string text) { var l = Ui.Lbl(text, Theme.Base, Theme.Text); l.Margin = new Padding(0, Ui.S(8), Ui.S(8), 0); return l; }
         protected void Tell(Sev sev, string text) { says.Text = text; says.ForeColor = sev == Sev.Info ? Theme.Text : Theme.For(sev); }
-        protected T Picked<T>() where T : class { return grid.SelectedRows.Count > 0 ? grid.SelectedRows[0].Tag as T : null; }
+        protected T Picked<T>() where T : class { return Ui.One<T>(grid); }
         protected void Later(Action a) { try { if (!closing && IsHandleCreated) BeginInvoke((Action)(() => { if (!closing && !IsDisposed) a(); })); } catch (InvalidOperationException) { } }
         internal string Answer { get { return says.Text; } }
         internal DataGridView List { get { return grid; } }

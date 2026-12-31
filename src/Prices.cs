@@ -78,7 +78,7 @@ namespace PCTuner
                 case "wifi": var w = Wifi.FirstOrDefault(q => text != null && text.IndexOf(q.Name.Split(' ').Last(), StringComparison.OrdinalIgnoreCase) >= 0); return w == null ? null : w.Usd;
                 case "case": var box = text == null ? null : CaseIn(text); return box == null ? null : box.Usd;
                 case "cooler": var air = text == null ? null : CoolerIn(text); if (air != null && air.Usd != null) return air.Usd; return Cooler != null && text != null && Regex.IsMatch(text, Regex.Escape(Regex.Replace(Cooler, @"^\S+ ", "")), RegexOptions.IgnoreCase) ? CoolerUsd : null;
-                case "screen": var m = ScreenCosts.FirstOrDefault(q => q.H == x.H && x.Hz >= q.Hz && x.Hz < q.Hz * 1.4); return m == null ? null : m.Usd;
+                case "screen": if (x.Model != null && x.Model.Usd != null) return x.Model.Usd; var m = ScreenCosts.FirstOrDefault(q => q.H == x.H && x.Hz >= q.Hz && x.Hz < q.Hz * 1.4); return m == null ? null : m.Usd;
                 default: return null;
             }
         }

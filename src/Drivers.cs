@@ -12,7 +12,7 @@ namespace PCTuner
     class DeviceIssue { public string Name, Class, Problem, HardwareId, DeviceId; public int Code; public bool Missing; public Sev Sev; }
     class DriverInfo { public string Device, Class, Provider, Version, Inf, Note; public DateTime? Date; public bool Microsoft; }
     class WuUpdate { public string Id, Title, Detail; public bool IsDriver; public int SizeMB; }
-    class DriverPackage { public string Published, Original, Provider, Class, Version, Folder; public DateTime? Date; public bool InUse, Old; public long Bytes = -1; }
+    class DriverPackage { public string Published, Original, Provider, Class, ClassId, Version, Folder; public DateTime? Date; public bool InUse, Old; public long Bytes = -1; }
     class KeyComponent { public string Kind, Name, Version, Advice, Link; public DateTime? Date; public Sev Sev; }
     class RuntimeComponent { public string Name, Why, Detail, WingetId, Special; public bool Installed, Important; }
 
@@ -30,6 +30,8 @@ namespace PCTuner
             { 43, "Device stopped after reporting problems" }, { 47, "Prepared for safe removal" }, { 48, "Driver blocked (known compatibility problem)" },
             { 52, "Driver blocked — its signature can't be verified" }
         };
+
+        internal static string CodeText(int code) { string s; return Codes.TryGetValue(code, out s) ? s : null; }
 
         public static List<DeviceIssue> ProblemDevices()
         {
@@ -67,7 +69,7 @@ namespace PCTuner
                     Version = Util.Prop(o, "DriverVersion") ?? "", Inf = (Util.Prop(o, "InfName") ?? "").ToLowerInvariant(),
                     Date = Util.CimDate(Util.Prop(o, "DriverDate"))
                 };
-                d.Microsoft = d.Provider.Length == 0 || d.Provider.StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase) || d.Provider.Equals("(Standard system devices)", StringComparison.OrdinalIgnoreCase);
+                d.Microsoft = d.Provider.Length == 0 || d.Provider.StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase) || d.Provider.StartsWith("(") && !Regex.IsMatch(d.Inf, @"^oem\d");   // "(Standard system devices)", in any language
                 d.Note = NoteFor(d);
                 list.Add(d);
             }
@@ -131,28 +133,7 @@ namespace PCTuner
         {
             var list = new List<DriverPackage>();
             var r = Util.Run(Util.Sys("pnputil.exe"), "/enum-drivers", 180000);
-            DriverPackage cur = null;
-            foreach (var raw in r.Out.Split('\n'))
-            {
-                string line = raw.TrimEnd('\r');
-                if (line.Trim().Length == 0) { cur = null; continue; }
-                int c = line.IndexOf(':');
-                if (c < 0) continue;
-                string k = line.Substring(0, c).Trim(), v = line.Substring(c + 1).Trim();
-                if (k == "Published Name") { cur = new DriverPackage { Published = v.ToLowerInvariant() }; list.Add(cur); }
-                else if (cur == null) continue;
-                else if (k == "Original Name") cur.Original = v;
-                else if (k == "Provider Name") cur.Provider = v;
-                else if (k == "Class Name") cur.Class = v;
-                else if (k == "Driver Version")
-                {
-                    var parts = v.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                    cur.Version = parts.Length > 0 ? parts[parts.Length - 1] : v;
-                    DateTime dt;
-                    if (parts.Length >= 2 && (DateTime.TryParseExact(parts[0], "MM/dd/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out dt) || DateTime.TryParse(parts[0], out dt))) cur.Date = dt;
-                }
-            }
-            list = list.Where(p => !string.IsNullOrEmpty(p.Original)).ToList();
+            list = ParseStore(r.Out);
             var inUse = new HashSet<string>(installed.Select(d => d.Inf), StringComparer.OrdinalIgnoreCase);
             foreach (var p in list) p.InUse = inUse.Contains(p.Published);
 
@@ -176,12 +157,13 @@ namespace PCTuner
                 catch { }
             }
 
+            if (installed.Count == 0) return list;   // which ones are in use isn't known: none counts as old
             foreach (var g in list.GroupBy(p => (p.Original + "|" + p.Provider + "|" + Arch(p.Folder, p.Original)).ToLowerInvariant()))
             {
                 var items = g.ToList();
                 if (items.Count < 2) continue;
                 // Print drivers are used by printer queues, which this check can't see; Microsoft's own are serviced by Windows.
-                if (items.Any(p => p.Folder == null || (p.Class ?? "").IndexOf("Print", StringComparison.OrdinalIgnoreCase) >= 0 || (p.Provider ?? "").StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase))) continue;
+                if (items.Any(p => p.Folder == null || ForPrinter(p) || (p.Provider ?? "").StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase))) continue;
                 var newest = items.OrderByDescending(p => ParseVer(p.Version)).ThenByDescending(p => p.Date ?? DateTime.MinValue).First();
                 foreach (var p in items)
                     if (p != newest && !p.InUse && ParseVer(p.Version) <= ParseVer(newest.Version)) p.Old = true;
@@ -189,6 +171,32 @@ namespace PCTuner
             foreach (var p in list.Where(x => x.Old && x.Folder != null)) p.Bytes = Fs.DirSize(p.Folder, ct);
             return list.OrderByDescending(p => p.Old).ThenBy(p => p.Original, StringComparer.OrdinalIgnoreCase).ToList();
         }
+
+        // pnputil speaks Windows' own language, so the lines are known by what's in them: oem12.inf, then the maker's own name,
+        // who made it and what kind it is, and further down {the kind's number} and "05/16/2023 1.3.40.14".
+        internal static List<DriverPackage> ParseStore(string text)
+        {
+            var list = new List<DriverPackage>(); DriverPackage cur = null; int at = 0;
+            foreach (var raw in (text ?? "").Split('\n'))
+            {
+                string line = raw.Trim(); if (line.Length == 0) { cur = null; continue; }
+                int c = line.IndexOfAny(new[] { ':', '\uFF1A' }); if (c < 0) continue; string v = line.Substring(c + 1).Trim();
+                if (cur == null) { if (!ValidOem(v)) continue; cur = new DriverPackage { Published = v.ToLowerInvariant() }; list.Add(cur); at = 0; continue; }
+                at++;
+                if (at == 1) cur.Original = v; else if (at == 2) cur.Provider = v; else if (at == 3) cur.Class = v;
+                else if (cur.ClassId == null && Regex.IsMatch(v, @"^\{[0-9A-Fa-f-]{36}\}$")) cur.ClassId = v.ToLowerInvariant();
+                else if (cur.Version == null)
+                {
+                    var m = Regex.Match(v, @"^(\d{1,4}[./-]\s?\d{1,2}[./-]\s?\d{1,4})\.?\s+(\d+(?:\.\d+)+)$"); DateTime dt; if (!m.Success) continue;
+                    cur.Version = m.Groups[2].Value; if (DateTime.TryParseExact(m.Groups[1].Value, "MM/dd/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out dt) || DateTime.TryParse(m.Groups[1].Value, L.Region, DateTimeStyles.None, out dt)) cur.Date = dt;
+                }
+            }
+            return list.Where(p => !string.IsNullOrEmpty(p.Original) && p.Version != null).ToList();
+        }
+
+        // Windows' numbers for printers, print queues and printer ports.
+        static readonly string[] printing = { "{4d36e979-e325-11ce-bfc1-08002be10318}", "{1ed2bbf9-11f0-4084-b21f-ad83a8e6dcdc}", "{4658ee7e-f050-11d1-b6bd-00c04fa372a7}" };
+        internal static bool ForPrinter(DriverPackage p) { return p.ClassId == null || printing.Contains(p.ClassId) || (p.Class ?? "").IndexOf("Print", StringComparison.OrdinalIgnoreCase) >= 0; }
 
         static string Arch(string folder, string original)
         {

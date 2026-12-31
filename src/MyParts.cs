@@ -83,7 +83,7 @@ namespace PCTuner
         internal static readonly string[] Kinds = { "tower", "small", "laptop", "aio", "mini" };
         internal static string KindName(string k) { return k == "tower" ? "Desktop with a normal case" : k == "small" ? "Desktop with a small, low case" : k == "laptop" ? "Laptop" : k == "aio" ? "All-in-one (the PC is in the screen)" : "Mini PC"; }
 
-        static string KindOf(PcFacts f)
+        internal static string KindOf(PcFacts f)
         {
             int c = f.Chassis;
             return f.Mobile || new[] { 8, 9, 10, 11, 14, 30, 31, 32 }.Contains(c) ? "laptop" : c == 13 ? "aio" : c == 35 || c == 36 ? "mini" : c == 4 || c == 15 || c == 16 ? "small" : c >= 3 && c <= 36 ? "tower" : f.HasBattery ? "laptop" : "";

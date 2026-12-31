@@ -33,6 +33,8 @@ namespace PCTuner
         static Offer Say(Found x, Sev sev, string fit, string why) { return new Offer { Title = x.Name, Query = x.Text, Buy = new[] { x.Text }, Fit = L.T(fit), FitSev = sev, Why = why, Gain = "" }; }
         static Offer No(Found x, string why) { return Say(x, Sev.Bad, "Doesn't fit this PC", why); }
 
+        internal const string Sockets = "Check which sockets your PC and the screen have in common: DisplayPort, HDMI or USB-C.";
+        internal Offer One(Found x, string words) { return x == null ? null : For(x, With(new[] { x }), words); }
         internal Offer For(Found x, Plan n, string words = null) { var o = ForPart(x, n); o.Speeds = Shown(o, new[] { x }); if (o.FitSev != Sev.Bad) { var c = p.Price(x, words ?? x.Text); if (c != null) o.Price = Cost.Big(c.Range) + " (" + L.F("new, {0}", p.PriceDay) + ")"; } return o; }
 
         Offer ForPart(Found x, Plan n)
@@ -301,12 +303,13 @@ namespace PCTuner
         Offer ForScreen(Found x, Plan n)
         {
             var o = Say(x, Sev.Good, "Fits", L.T("A screen works with every PC, as long as they have a plug in common.")); var s = f.Screens.FirstOrDefault(q => q.Main) ?? f.Screens.FirstOrDefault(); var l = new List<string>();
+            if (x.Model != null) o.Why = ScreenAdvice.Facts(x.Model) + ". " + L.T(ScreenAdvice.PanelSays(x.Model.Panel));
             int hz = s == null ? 0 : Math.Max(s.Hz, s.MaxHz); long px = s == null ? 0 : (long)s.W * s.H, its = (long)x.W * x.H;
             if (px > 0 && its > px * 1.1) l.Add(L.F("Sharper, with more room: {0} instead of {1}.", x.W + " × " + x.H, s.W + " × " + s.H)); else if (px > 0 && its > 0 && its < px * 0.9) l.Add(L.F("Less sharp than what you have: {0} instead of {1}.", x.W + " × " + x.H, s.W + " × " + s.H));
             if (hz > 1 && x.Hz >= hz * 1.25) l.Add(L.F("Smoother: {0} pictures a second instead of {1}.", x.Hz, hz)); else if (hz > 1 && x.Hz > 0 && x.Hz < hz * 0.8) l.Add(L.F("Less smooth than what you have: {0} pictures a second instead of {1}.", x.Hz, hz));
             o.Gain = l.Count > 0 ? string.Join(" ", l) : L.T("A second screen beside the one you have gives room for two things at once.");
-            if (use == "games" && its > 0 && n.CardI > 0) { double want = 90 * Math.Pow(Math.Max(1, its / (1920.0 * 1080)), 0.8) * (x.Hz >= 120 ? 1.3 : 1); if (n.CardI < want * 0.7) o.Check.Add(L.F("It asks a lot of your graphics card. In new games you'd have to lower the settings or play at a smaller size than {0}.", x.W + " × " + x.H)); }
-            o.Check.Add(L.T(its >= 3840L * 2160 && x.Hz >= 100 ? "Use DisplayPort or HDMI 2.1, and the cable from the box." : "Check which sockets your PC and the screen have in common: DisplayPort, HDMI or USB-C."));
+            if (use == "games" && its > 0 && n.CardI > 0) { double want = ScreenAdvice.Wants(x.W, x.H, x.Hz); if (n.CardI < want * 0.7) o.Check.Add(L.F("It asks a lot of your graphics card. In new games you'd have to lower the settings or play at a smaller size than {0}.", x.W + " × " + x.H)); }
+            o.Check.Add(L.T(its >= 3840L * 2160 && x.Hz >= 100 ? "Use DisplayPort or HDMI 2.1, and the cable from the box." : Sockets));
             return o;
         }
 

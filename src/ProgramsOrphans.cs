@@ -26,7 +26,7 @@ namespace PCTuner
             bar.Controls.Add(Ui.Btn("Broken shortcuts", (s, e) => BrokenDialog.Open(this)));
             bar.Controls.Add(Ui.Btn("Open folder", (s, e) =>
             {
-                var o = Ui.Selected<OrphanFolder>(gOrph).FirstOrDefault();
+                var o = Ui.One<OrphanFolder>(gOrph);
                 if (o != null && Directory.Exists(o.Path)) Util.ShowInExplorer(o.Path); else SetStatus("Select a folder in the list first.");
             }));
             gOrph = Ui.Grid();

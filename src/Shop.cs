@@ -189,7 +189,7 @@ namespace PCTuner
                 if (!string.IsNullOrEmpty(x.Fit.Why)) row.Controls.Add(Line(x.Fit.Why, Theme.Base, Theme.Text, 24, 1, w));
                 foreach (var c in x.Fit.Check.Take(6)) row.Controls.Add(Line("•  " + c, Theme.Base, Theme.Text, 24, 1, w));
                 var b = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Theme.Panel, Margin = new Padding(Ui.S(24), Ui.S(6), 0, 0) };
-                b.Controls.Add(UpgradePane.Small(L.T("Search online"), x.Fit.Title, () => Do("search:" + (Shop.Differs(line) ? line.Item.Text : line.Fit.Query)), w)); b.Controls.Add(UpgradePane.Small(L.T("Remove"), x.Fit.Title, () => { Shop.Save(Lines.Where(q => q != line).Select(q => q.Item).ToList()); BeginInvoke((Action)(() => { if (!IsDisposed) Build(); })); }, w)); row.Controls.Add(b);
+                b.Controls.Add(Stores.Button(Shop.Differs(x) ? x.Item.Text : x.Part != null ? x.Part.Text : x.Item.Text, x.Fit.Title, w)); b.Controls.Add(UpgradePane.Small(L.T("Search online"), x.Fit.Title, () => Do("search:" + (Shop.Differs(line) ? line.Item.Text : line.Fit.Query)), w)); b.Controls.Add(UpgradePane.Small(L.T("Remove"), x.Fit.Title, () => { Shop.Save(Lines.Where(q => q != line).Select(q => q.Item).ToList()); BeginInvoke((Action)(() => { if (!IsDisposed) Build(); })); }, w)); row.Controls.Add(b);
                 parts.Controls.Add(row);
             }
             both.Visible = Together.Count > 0; bool first = true;

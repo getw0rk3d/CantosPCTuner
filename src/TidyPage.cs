@@ -35,7 +35,6 @@ namespace PCTuner
             Act(Bar, "Refresh", Reload, false, "Reading settings…");
 
             grid = Ui.Grid();
-            grid.MultiSelect = false;
             var on = Ui.CheckCol(grid); on.HeaderText = L.T("On");
             on.Width = Math.Max(on.Width, TextRenderer.MeasureText(on.HeaderText, grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font).Width + Ui.S(20));   // "Activado"
             Ui.Tr(Ui.Col(grid, "Group", 16));

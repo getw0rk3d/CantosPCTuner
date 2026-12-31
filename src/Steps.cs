@@ -17,7 +17,7 @@ namespace PCTuner
     // PC may be off while it's done. Nothing happens by itself.
     class StepsDialog : CardDialog
     {
-        readonly string key; readonly List<CheckBox> ticks = new List<CheckBox>(); readonly Label says; internal readonly List<HandStep> Steps; readonly List<Finding> facts; readonly string title;
+        readonly string key; readonly List<CheckBox> ticks = new List<CheckBox>(); readonly Label says; internal readonly List<HandStep> Steps; internal List<string[]> Paper; readonly List<Finding> facts; readonly string title;
 
         internal StepsDialog(string title, string key, string intro, List<Finding> facts, List<HandStep> steps) : base(title, 720)
         {
@@ -36,11 +36,11 @@ namespace PCTuner
         internal List<CheckBox> Boxes { get { return ticks; } }
 
         static string H(string s) { return WebUtility.HtmlEncode(s ?? "").Replace("\n", "<br>"); }
-        internal string Html() { var sb = new StringBuilder(HtmlReport.Head(L.T(title))); sb.Append("<h1>" + H(L.T(title)) + "</h1>"); foreach (var f in facts) sb.Append("<p><b>" + H(f.Title) + "</b><br>" + H(f.Detail) + "</p>"); int n = 0; foreach (var s in Steps) sb.Append("<h2>" + ++n + ". " + H(s.Title) + "</h2><p>☐ " + H(s.Text) + "</p>"); return sb.Append("</main></body></html>").ToString(); }
+        internal string Html() { var sb = new StringBuilder(HtmlReport.Head(L.T(title))); sb.Append("<h1>" + H(L.T(title)) + "</h1>"); foreach (var f in facts) sb.Append("<p><b>" + H(f.Title) + "</b><br>" + H(f.Detail) + "</p>"); int n = 0; foreach (var s in Steps) sb.Append("<h2>" + ++n + ". " + H(s.Title) + "</h2><p>☐ " + H(s.Text) + "</p>"); if (Paper != null) foreach (var x in Paper) sb.Append("<h2>" + H(x[0]) + "</h2><p>" + H(x[1]) + "</p>"); return sb.Append("</main></body></html>").ToString(); }
         internal string Print() { string path = HtmlReport.Keep(Html(), string.Concat(L.T(title).Where(c => Array.IndexOf(Path.GetInvalidFileNameChars(), c) < 0)) + ".html"); Tell(says, Sev.Good, L.F("Saved, and open in your browser: {0}", path)); if (Power.Armed) Util.Open(path); return path; }
 
-        // The window over the page: the page itself can only show another part of the app when the window is gone.
-        internal static void Leave(IWin32Window w, string to, string item = null) { var f = w as Form; var main = Application.OpenForms.OfType<MainForm>().FirstOrDefault(); if (f != null) f.Close(); if (main != null && main.IsHandleCreated) main.BeginInvoke(new Action(() => main.Go(to, item))); }
+        // The windows over the page, one or two: the page itself can only show another part of the app when the window is gone.
+        internal static void Leave(IWin32Window w, string to, string item = null) { var f = w as Form; var main = Application.OpenForms.OfType<MainForm>().FirstOrDefault(); while (f != null && f != main) { var under = f.Owner; f.Close(); f = under; } if (main != null && main.IsHandleCreated) main.BeginInvoke(new Action(() => main.Go(to, item))); }
     }
 
     // "Move to a new SSD": Windows and everything else from the old drive to a bigger or faster one.

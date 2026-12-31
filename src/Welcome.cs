@@ -77,6 +77,7 @@ namespace PCTuner
             simple = Ui.Chk("Simple mode: a few big buttons, and the tools that change Windows deeply hidden");
             simple.Margin = new Padding(0, Ui.S(12), 0, 0);
             simple.Checked = Settings.Simple;
+            simple.MaximumSize = new Size(w, 0);
             flow.Controls.Add(simple);
             Say(flow, "For a first time or a shared PC. Switch it any time in Settings → Look.", Theme.Base, Theme.Muted, 0, w);
             flow.Controls[flow.Controls.Count - 1].Margin = new Padding(Ui.S(18), 0, 0, 0);

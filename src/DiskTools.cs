@@ -46,7 +46,7 @@ namespace PCTuner
             Act(bar, "Find", FindDupes, true, "Looking for duplicates and old downloads…");
             bar.Controls.Add(Ui.Btn("Stop", (s, e) => { if (dupCts != null) dupCts.Cancel(); }));
             Act(bar, "Delete ticked (to Recycle Bin)", DeleteDupes, false, "Deleting…");
-            bar.Controls.Add(Ui.Btn("Show in Explorer", (s, e) => { var d = Ui.Selected<DupFile>(gDup).FirstOrDefault(); if (d != null) Util.ShowInExplorer(d.Path); }));
+            bar.Controls.Add(Ui.Btn("Show in Explorer", (s, e) => { var d = Ui.One<DupFile>(gDup); if (d != null) Util.ShowInExplorer(d.Path); }));
 
             gDup = Ui.Grid();
             Ui.CheckCol(gDup);
@@ -172,9 +172,8 @@ namespace PCTuner
             Act(bar, "Delete at next restart", DeleteAtRestart, false, "Setting it up…");
             Act(bar, "Check again", CheckLock, false, "Checking which programs use it…");
             lockLabel = Ui.Lbl("Pick a file or folder that Windows says is in use, or drag it here.", Theme.Bold, Theme.Text);
-            lockLabel.Dock = DockStyle.Top; lockLabel.AutoSize = false; lockLabel.Height = Ui.S(30); lockLabel.AutoEllipsis = true;
+            lockLabel.Dock = DockStyle.Top; Ui.Grow(lockLabel, 30);
             gLock = Ui.Grid();
-            gLock.MultiSelect = false;
             gLock.AllowDrop = true;
             Ui.Col(gLock, "Program using it", 24);
             Ui.Col(gLock, "Process id", 9);

@@ -208,7 +208,7 @@ namespace PCTuner
         readonly DataGridView grid;
         readonly Label verdict, note;
         readonly ComboBox span;
-        readonly Button again;
+        readonly Button again, block;
         readonly List<NetUser> given;
         readonly Timer tick = new Timer { Interval = 30000 };
         bool reading, more;
@@ -252,7 +252,8 @@ namespace PCTuner
             span.Items.AddRange(new object[] { L.T("Last 5 minutes"), L.T("Last hour"), L.T("Last 24 hours"), L.T("Last 7 days"), L.T("Last 30 days") });
             span.SelectedIndex = 1;
             span.SelectedIndexChanged += async (s, e) => await Reload();
-            bar.Controls.Add(close); bar.Controls.Add(again); bar.Controls.Add(span);
+            block = Ui.Btn("Block it…", (s, e) => { var u = Ui.One<NetUser>(grid); if (u != null && u.Path != null) NetBlockDialog.Open(this, u.Path, u.Name); }); block.Enabled = false; grid.SelectionChanged += (s, e) => { var u = Ui.One<NetUser>(grid); block.Enabled = u != null && u.Path != null && File.Exists(u.Path); };
+            bar.Controls.Add(close); bar.Controls.Add(block); bar.Controls.Add(again); bar.Controls.Add(span);
             Controls.Add(bar);
             CancelButton = close;
             tick.Tick += async (s, e) => { if (span.SelectedIndex == 0) await Reload(); };   // the last 5 minutes follow by themselves

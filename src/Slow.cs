@@ -74,9 +74,7 @@ namespace PCTuner
             try
             {
                 var pc = Util.Run(Util.Sys("powercfg.exe"), "/getactivescheme", 15000);
-                var m = System.Text.RegularExpressions.Regex.Match(pc.Out, @"\(([^)]+)\)");
-                if (m.Success) i.Plan = m.Groups[1].Value;
-                i.PlanSaver = (pc.Out ?? "").IndexOf("a1841308-3545-4fab-9aa3-7d9e5ad4c8b5", StringComparison.OrdinalIgnoreCase) >= 0;
+                i.Plan = Tweaks.PlanName(pc.Out) ?? i.Plan; i.PlanSaver = Tweaks.IsSaver(pc.Out);
             }
             catch { }
             try { Guid g; if (PowerGetEffectiveOverlayScheme(out g) == 0) i.Overlay = g == Guid.Empty ? "" : g.ToString().ToLowerInvariant(); } catch { }
@@ -244,7 +242,6 @@ namespace PCTuner
             summary = new Label { UseMnemonic = false, Font = Theme.Bold, AutoSize = true, MaximumSize = new Size(Ui.S(820), 0), Margin = new Padding(0, 0, 0, Ui.S(8)) };
             t.Controls.Add(summary);
             grid = Ui.Grid();
-            grid.MultiSelect = false;
             Ui.Col(grid, "", 3);
             Ui.Col(grid, "What was checked", 32);
             Ui.Col(grid, "What to do / details", 50);
@@ -270,7 +267,7 @@ namespace PCTuner
             Load += async (s, e) => await Check();
         }
 
-        Finding Sel() { return grid.SelectedRows.Count > 0 ? grid.SelectedRows[0].Tag as Finding : null; }
+        Finding Sel() { return Ui.One<Finding>(grid); }
 
         void Act(Finding f)
         {

@@ -57,13 +57,14 @@ namespace PCTuner
         public static string Kind(string title)
         {
             string t = title ?? "";
-            if (Regex.IsMatch(t, @"Security Intelligence|Defender Antivirus|antimalware platform|Microsoft Defender|Windows Security platform", RegexOptions.IgnoreCase)) return "Defender";
-            if (Regex.IsMatch(t, @"Malicious Software Removal", RegexOptions.IgnoreCase)) return "Malware removal tool";
+            if (Regex.IsMatch(t, @"Security Intelligence|Defender Antivirus|antimalware platform|Microsoft Defender|Windows Security platform|KB(?:2267602|4052623|5007651)\b", RegexOptions.IgnoreCase)) return "Defender";
+            if (Regex.IsMatch(t, @"Malicious Software Removal|KB890830\b", RegexOptions.IgnoreCase)) return "Malware removal tool";
             if (Regex.IsMatch(t, @"Feature update|Windows 1[01], version \d|Insider Preview", RegexOptions.IgnoreCase) && !Regex.IsMatch(t, @"Cumulative|Update for", RegexOptions.IgnoreCase)) return "New Windows version";
             if (Regex.IsMatch(t, @"\.NET", RegexOptions.IgnoreCase)) return ".NET";
             if (Regex.IsMatch(t, @"^[^-]{2,60} - [^-]{2,60} - |\bDriver Update\b|\bFirmware\b", RegexOptions.IgnoreCase)) return "Driver";
             if (Regex.IsMatch(t, @"Cumulative Update|Security Update|Servicing Stack|^\d{4}-\d{2} (\w+ )?Update\b", RegexOptions.IgnoreCase)) return "Windows";
             if (Regex.IsMatch(t, @"Microsoft Edge|Office|Microsoft 365", RegexOptions.IgnoreCase)) return "Microsoft app";
+            if (Regex.IsMatch(t, @"\b20\d\d-\d\d\b.*\bWindows\b|\bWindows\b.*\b20\d\d-\d\d\b", RegexOptions.IgnoreCase)) return "Windows";   // "2026-12 Kumulatives Update für Windows 11"
             return "Other";
         }
 

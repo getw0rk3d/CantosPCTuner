@@ -28,7 +28,6 @@ namespace PCTuner
             bar0.Controls.Add(Ui.Btn("Quick virus scan", (s, e) => OpenScan()));
             bar0.Controls.Add(Ui.Btn("Open Windows Security", (s, e) => Util.Open("windowsdefender:")));
             gChk = Ui.Grid();
-            gChk.MultiSelect = false;
             var dot = Ui.Col(gChk, "", 4);
             dot.AutoSizeMode = DataGridViewAutoSizeColumnMode.None; dot.Width = Ui.S(34); dot.SortMode = DataGridViewColumnSortMode.NotSortable;
             dot.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
@@ -65,7 +64,6 @@ namespace PCTuner
             Act(bar1, "Refresh", LoadExts, false, "Reading browser extensions…");
             gExt = Ui.Grid();
             Ui.Filter(bar1, gExt);
-            gExt.MultiSelect = false;
             var d1 = Ui.Col(gExt, "", 4);
             d1.AutoSizeMode = DataGridViewAutoSizeColumnMode.None; d1.Width = Ui.S(34); d1.SortMode = DataGridViewColumnSortMode.NotSortable;
             d1.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
@@ -88,18 +86,17 @@ namespace PCTuner
             Act(bar2, "Refresh", LoadUses, false, "Reading which apps used them…");
             bar2.Controls.Add(Ui.Btn("Open privacy settings", (s, e) =>
             {
-                var u = Ui.Selected<DeviceUse>(gUse).FirstOrDefault();
+                var u = Ui.One<DeviceUse>(gUse);
                 Util.Open(Privacy.Settings(u == null ? "webcam" : u.Capability));
             }, true));
             bar2.Controls.Add(Ui.Btn("Open file location", (s, e) =>
             {
-                var u = Ui.Selected<DeviceUse>(gUse).FirstOrDefault();
+                var u = Ui.One<DeviceUse>(gUse);
                 if (u == null || u.Path == null || !System.IO.File.Exists(u.Path)) { SetStatus("Select a desktop program in the list first (Store apps have no file to show)."); return; }
                 Util.ShowInExplorer(u.Path);
             }));
             gUse = Ui.Grid();
             Ui.Filter(bar2, gUse);
-            gUse.MultiSelect = false;
             Ui.Col(gUse, "App", 30);
             Ui.Tr(Ui.Col(gUse, "Used", 13));
             var lu = Ui.Tr(Ui.Col(gUse, "Last used", 16)); lu.SortMode = DataGridViewColumnSortMode.NotSortable;
@@ -218,7 +215,7 @@ namespace PCTuner
 
         async Task OpenExt()
         {
-            var x = Ui.Selected<BrowserExt>(gExt).FirstOrDefault();
+            var x = Ui.One<BrowserExt>(gExt);
             if (x == null) { SetStatus("Pick an extension in the list first."); return; }
             string err = await Task.Run(() => Extensions.Open(x));
             if (err != null) Tell(err);

@@ -14,6 +14,7 @@ namespace PCTuner
     // What the Gaming page looks at. Filled from the PC (Gaming.Read) or made up by the self-test.
     class GameInput
     {
+        public bool Arm;
         public List<ScreenFacts> Screens = new List<ScreenFacts>();
         public List<RamStick> Ram = new List<RamStick>();
         public int Slots;
@@ -78,7 +79,7 @@ namespace PCTuner
             var i = new GameInput { Screens = facts.Screens, Ram = facts.Ram, Slots = facts.Slots };
             i.Laptop = Battery.Present();
             i.OnBattery = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline;
-            i.Win11 = Environment.OSVersion.Version.Build >= 22000;
+            i.Win11 = Environment.OSVersion.Version.Build >= 22000; i.Arm = Util.Arm;
             var mouse = Mouse();
             i.MouseAccel = mouse == null ? (bool?)null : mouse[2] != 0;
             object gm = Util.RegVal(RegistryHive.CurrentUser, RegistryView.Registry64, @"Software\Microsoft\GameBar", "AutoGameModeEnabled");
@@ -99,6 +100,7 @@ namespace PCTuner
         public static List<Finding> Judge(GameInput i)
         {
             var l = new List<Finding>();
+            if (i.Arm) l.Add(F(Sev.Info, L.T("This PC has an ARM processor"), L.T("Games are made for Intel and AMD, so they run translated here, and slower. Some online games don't start at all, because of their protection. Look for the game at worksonwoa.com before you buy it.")));
 
             // Screens: Windows often leaves a fast screen at 60 Hz. One or two Hz apart is the same rate (59/60, 143/144).
             foreach (var s in i.Screens.Where(s => s.Hz > 1))
@@ -106,7 +108,7 @@ namespace PCTuner
                 string name = !string.IsNullOrEmpty(s.Name) ? s.Name : i.Screens.Count > 1 ? L.F("Screen {0}", i.Screens.IndexOf(s) + 1) : L.T("The screen");
                 if (s.MaxHz > s.Hz + 2 && s.MaxHz >= s.Hz * 1.08)
                     l.Add(F(i.Laptop && i.OnBattery ? Sev.Info : Sev.Warn, L.F("{0} runs at {1} Hz, but can do {2} Hz", name, s.Hz, s.MaxHz),
-                        L.T("A higher refresh rate makes games and the mouse look smoother. Pick it in Settings → System → Display → Advanced display, under Choose a refresh rate.")).WithFix("url:ms-settings:display-advanced", "Open Settings"));
+                        L.T("A higher refresh rate makes games and the mouse look smoother.")).WithFix("screens", "Set it"));
                 else l.Add(F(Sev.Good, L.F("{0} runs at {1} Hz", name, s.Hz), L.F("The most it offers at {0} × {1}.", s.W, s.H)));
             }
 
@@ -180,19 +182,10 @@ namespace PCTuner
             var p0 = new Panel { BackColor = Theme.Bg };
             var bar = Ui.Toolbar();
             Act(bar, "Check again", Check, true, "Checking…");
-            bar.Controls.Add(Ui.Btn("Game boost", (s, e) => BoostDialog.Open(this)));
-            bar.Controls.Add(Ui.Btn("Record a game", (s, e) => SessionDialog.Open(this)));
-            bar.Controls.Add(Ui.Btn("Counter in the corner", (s, e) => CornerDialog.Open(this)));
-            bar.Controls.Add(Ui.Btn("Live graphs", (s, e) => LiveDialog.Open()));
-            bar.Controls.Add(Ui.Btn("Speed and stress test", (s, e) => SpeedDialog.Open(this)));
-            bar.Controls.Add(Ui.Btn("Graphics card test", (s, e) => GpuDialog.Open(this)));
-            bar.Controls.Add(Ui.Btn("Ping to game servers", (s, e) => PingDialog.Open(this)));
-            bar.Controls.Add(Ui.Btn("Controller test", (s, e) => PadDialog.Open(this)));
             bar.Controls.Add(Ui.Btn("Graphics settings", (s, e) => Util.Open("ms-settings:display-advancedgraphics")));
             bar.Controls.Add(Ui.Btn("Game Mode settings", (s, e) => Util.Open("ms-settings:gaming-gamemode")));
-            summary = new Label { UseMnemonic = false, Font = Theme.Bold, ForeColor = Theme.Text, Dock = DockStyle.Top, AutoSize = false, Height = Ui.S(30), TextAlign = ContentAlignment.MiddleLeft };
+            summary = new Label { UseMnemonic = false, Font = Theme.Bold, ForeColor = Theme.Text, Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleLeft }; Ui.Grow(summary, 30, 12);
             gCheck = Ui.Grid();
-            gCheck.MultiSelect = false;
             var dot = Ui.Col(gCheck, "", 4);
             dot.AutoSizeMode = DataGridViewAutoSizeColumnMode.None; dot.Width = Ui.S(34); dot.SortMode = DataGridViewColumnSortMode.NotSortable;
             dot.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
@@ -207,6 +200,8 @@ namespace PCTuner
             gCheck.CellClick += async (s, e) =>
             {
                 var f = e.RowIndex >= 0 && e.ColumnIndex == ActCol ? gCheck.Rows[e.RowIndex].Tag as Finding : null;
+                if (f != null && f.Fix == "recording") { SessionDialog.Open(this); return; }
+                if (f != null && f.Fix == "screens") { ScreensDialog.Open(this); return; }
                 if (f != null && f.Fix != null && f.Fix.StartsWith("go:")) { Main.Go("thispc:1", f.Item); return; }
                 if (f != null && f.Fix != null && f.Sev != Sev.Good) await Run(L.F("Fixing: {0}…", f.Title), () => DoFix(f));
             };
@@ -219,15 +214,18 @@ namespace PCTuner
             var p1 = new Panel { BackColor = Theme.Bg };
             var bar1 = Ui.Toolbar();
             bar1.Controls.Add(Ui.Btn("Play", (s, e) => Play(), true));
-            bar1.Controls.Add(Ui.Btn("Open folder", (s, e) => { var g = Ui.Selected<Game>(gGames).FirstOrDefault(); if (g == null) SetStatus("Select a game first."); else if (Directory.Exists(g.Folder ?? "")) Util.ShowInExplorer(g.Folder); else SetStatus("Its folder isn't known."); }));
-            bar1.Controls.Add(Ui.Btn("Uninstall in its launcher", (s, e) => Uninstall()));
             var runs = Ui.Btn("Will my games run?", async (s, e) => await Runs()); bar1.Controls.Add(runs); Guard(runs); bar1.Controls.Add(Ui.Btn("Will a game start here?", (s, e) => GameStartDialog.Open(this)));
-            bar1.Controls.Add(Ui.Btn("Best settings", (s, e) => { var g = Ui.Selected<Game>(gGames).FirstOrDefault(); tuneFor = g == null ? null : g.Name; tabs.Select(2); }));
-            bar1.Controls.Add(Ui.Btn("Back up saved games", (s, e) => GameSavesDialog.Open(this, games ?? new List<Game>())));
-            var shaders = Ui.Btn("Clear its shader cache", async (s, e) => await Shaders()); Ui.TipOn(shaders, L.T("For a game that stutters or shows wrong colors since an update. The game builds it again, so the first start afterwards takes longer.")); bar1.Controls.Add(shaders); Guard(shaders);
+            bar1.Controls.Add(Ui.Btn("Best settings", (s, e) => { var g = Ui.One<Game>(gGames); tuneFor = g == null ? null : g.Name; tabs.Select(2); }));
+            bar1.Controls.Add(Ui.Btn("Why does it crash?", (s, e) => { var g = Ui.One<Game>(gGames); GameCrashDialog.Open(this, g == null ? null : g.Name); }));
             Act(bar1, "Refresh", LoadGames, false, "Looking for games…");
+            var more = Ui.More("Its folder, its shader cache, uninstalling it, and a copy of your saved games.", new Dictionary<string, Action>
+            {
+                { "Open folder", () => { var g = Ui.One<Game>(gGames); if (g == null) SetStatus("Select a game first."); else if (Directory.Exists(g.Folder ?? "")) Util.ShowInExplorer(g.Folder); else SetStatus("Its folder isn't known."); } },
+                { "Clear its shader cache", async () => await Shaders() },
+                { "Back up saved games", () => GameSavesDialog.Open(this, games ?? new List<Game>()) },
+                { "Uninstall in its launcher", Uninstall },
+            }); bar1.Controls.Add(more); Guard(more);
             gGames = Ui.Grid();
-            gGames.MultiSelect = false;
             Ui.Col(gGames, "Game", 34);
             Ui.Col(gGames, "Launcher", 13);
             var sz = Ui.Col(gGames, "Size", 11); sz.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
@@ -243,6 +241,9 @@ namespace PCTuner
             tabs.Add("My games", p1);
             tabs.Add("Best settings", pTune);
             tabs.Add("Faster PC", FasterTab());
+            // After those four, so links to them keep their number.
+            tabs.Add("While you play", RepairPage.Cards(() => Main, "boost", "record-game", "ready", "corner", "phone", "live"));
+            tabs.Add("Tests", RepairPage.Cards(() => Main, "screens", "gpu-test", "speed", "ping", "pad", "motion"));
             tabs.Changed += i =>
             {
                 Task t; if (Busy) return; if (i == 1 && games == null) t = Run("Looking for games…", LoadGames);
@@ -260,7 +261,7 @@ namespace PCTuner
         {
             Ui.Empty(gCheck, null);
             var i = sample ?? await Task.Run(() => Gaming.Read());
-            found = Gaming.Judge(i);
+            found = Gaming.Judge(i); if (sample == null) try { found.InsertRange(0, await Task.Run(() => SlowerNow.Look(PlaySession.All(), DateTime.Now))); } catch (Exception ex) { Util.Log("Gaming: " + ex.Message); }
             Fill();
             SetStatus("");
         }
@@ -286,6 +287,7 @@ namespace PCTuner
 
         async Task DoFix(Finding f)
         {
+            if (f.Fix == "screens") { ScreensDialog.Open(this); return; }
             if (f.Fix.StartsWith("url:")) { Util.Open(f.Fix.Substring(4)); SetStatus("Windows' own settings page is open. Press Check again when you're done."); return; }
             string err, done;
             if (f.Fix == "power-balanced")
@@ -357,7 +359,7 @@ namespace PCTuner
         // Only this one game's cache; the driver's own holds all games together and is under Cleaner.
         async Task Shaders()
         {
-            var g = Ui.Selected<Game>(gGames).FirstOrDefault(); if (g == null) { SetStatus("Select a game first."); return; } if (Busy) return; List<string> l = null; long size = 0;
+            var g = Ui.One<Game>(gGames); if (g == null) { SetStatus("Select a game first."); return; } if (Busy) return; List<string> l = null; long size = 0;
             await Run("Checking…", async () => { await Task.Run(() => { l = GameSaves.Shaders(g, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)); size = GameSaves.Size(l); }); SetStatus(""); }); if (l == null || IsDisposed) return;
             if (l.Count == 0 || size == 0) { SetStatus(L.F("{0} keeps no shader cache of its own. The graphics card's cache for all games is under Cleaner.", g.Name)); return; }
             if (!Ask(L.F("Clear the shader cache of {0}?\n\n{1}\n\nClose the game first. It builds the cache again, so the next start takes longer and it may stutter for a while.", g.Name, Util.Size(size)))) return; int left = 0;
@@ -366,7 +368,7 @@ namespace PCTuner
 
         void Play()
         {
-            var g = Ui.Selected<Game>(gGames).FirstOrDefault();
+            var g = Ui.One<Game>(gGames);
             if (g == null) { SetStatus("Select a game first."); return; }
             if (g.PlayUrl == null) { SetStatus(L.F("{0} can only be started from {1}.", g.Name, g.Launcher)); return; }
             Unelevated.Start(g.PlayUrl, "");   // as you, not as administrator
@@ -375,7 +377,7 @@ namespace PCTuner
 
         void Uninstall()
         {
-            var g = Ui.Selected<Game>(gGames).FirstOrDefault();
+            var g = Ui.One<Game>(gGames);
             if (g == null) { SetStatus("Select a game first."); return; }
             if (g.Launcher == "Steam") { Unelevated.Start("steam://uninstall/" + g.Id, ""); SetStatus(L.F("Steam asks you about {0}.", g.Name)); }
             else if (g.Launcher == "Epic") { Unelevated.Start("com.epicgames.launcher://", ""); SetStatus(L.F("In Epic: Library → the three dots next to {0} → Uninstall.", g.Name)); }

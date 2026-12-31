@@ -31,7 +31,7 @@ namespace PCTuner
                 if (d.ShowDialog(form) != DialogResult.OK) return;
                 file = d.FileName;
             }
-            try { File.WriteAllText(file, text(CultureInfo.CurrentCulture), new UTF8Encoding(true)); }
+            try { File.WriteAllText(file, text(L.Steady(L.Region, !L.Es)), new UTF8Encoding(true)); }
             catch (Exception ex) { MessageBox.Show(form, ex.Message, "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             Util.Log("Saved a list of " + rows + " rows");
             if (MessageBox.Show(form, L.F("Saved {0} to:\n{1}\n\nOpen the folder?", Util.Plural(rows, "row", "rows"), file), "Cantos PC Tuner", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes) Util.ShowInExplorer(file);
@@ -70,7 +70,7 @@ namespace PCTuner
         {
             string sep = Separator(region);
             var rows = g.Rows.Cast<DataGridViewRow>().Where(r => r.Visible && !r.IsNewRow).ToList();
-            var cols = g.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible).OrderBy(c => c.DisplayIndex).ToList();
+            var cols = g.Columns.Cast<DataGridViewColumn>().Where(WordGrid.Shows).OrderBy(c => c.DisplayIndex).ToList();
             var heads = new List<string>(); var cells = new List<string[]>();
             foreach (var c in cols)
             {

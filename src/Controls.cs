@@ -161,6 +161,19 @@ namespace PCTuner
     {
         protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
 
+        // The open list is as wide as its longest line, and the box itself as wide as what's chosen, as far as its row has the room.
+        void Room()
+        {
+            if (Items.Count == 0) return; int most = 0, arrow = SystemInformation.VerticalScrollBarWidth; for (int i = 0; i < Items.Count && i < 500; i++) most = Math.Max(most, PCTuner.Words.Wide(GetItemText(Items[i]), Font));
+            int open = Math.Max(Width, most + Ui.S(6) + (Items.Count > MaxDropDownItems ? arrow : 0)); if (DropDownWidth != open) DropDownWidth = open;
+            var row = Parent as FlowLayoutPanel; if (row == null || Dock != DockStyle.None) return; int room = row.Dock == DockStyle.None && row.AutoSize ? (row.MaximumSize.Width > 0 ? row.MaximumSize.Width : row.Parent == null ? 0 : row.Parent.ClientSize.Width - row.Left) : row.ClientSize.Width;
+            int need = Math.Min(PCTuner.Words.Wide(Text, Font) + arrow + Ui.S(8), room - row.Padding.Horizontal - Margin.Horizontal); if (need > Width) Width = need;
+        }
+        protected override void OnSelectedIndexChanged(EventArgs e) { Room(); base.OnSelectedIndexChanged(e); }
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Room(); }
+        protected override void OnParentChanged(EventArgs e) { base.OnParentChanged(e); var row = Parent as FlowLayoutPanel; if (row != null) row.SizeChanged += (s, x) => { if (!IsDisposed && Parent == row) Room(); }; }
+        protected override void OnDropDown(EventArgs e) { Room(); base.OnDropDown(e); }
+
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);

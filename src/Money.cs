@@ -57,7 +57,7 @@ namespace PCTuner
         // " ≈ 27,000–30,000 DOP", or nothing.
         public static string Also(int lo, int hi) { Read(); return code == null ? "" : " ≈ " + Say(lo * rate) + (hi > lo && Neat(hi * rate) > Neat(lo * rate) ? "–" + Say(hi * rate) : "") + " " + code; }
         public static string Name(string c) { var x = All.FirstOrDefault(q => q[0] == c); return x == null ? c : L.T(x[1]) + " (" + c + ")"; }
-        internal static string Guess { get { try { string c = new RegionInfo(CultureInfo.CurrentCulture.Name).ISOCurrencySymbol; return All.Any(x => x[0] == c) ? c : null; } catch (ArgumentException) { return null; } } }
+        internal static string Guess { get { try { string c = new RegionInfo(L.Land).ISOCurrencySymbol; return All.Any(x => x[0] == c) ? c : null; } catch (ArgumentException) { return null; } } }
     }
 
     // "Prices in my money"

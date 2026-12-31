@@ -23,6 +23,8 @@ namespace PCTuner
 
         // Tool cards and settings sections: their title (and description, for matching).
         static readonly Dictionary<Control, string[]> named = new Dictionary<Control, string[]>();
+        static readonly Dictionary<Control, string[]> menus = new Dictionary<Control, string[]>();   // what's in the menu of a "More" button
+        public static void InMenu(Button b, IEnumerable<string> names) { menus[b] = names.Select(L.T).ToArray(); b.Disposed += (s, e) => menus.Remove(b); }
         public static void Name(Control c, string title, string desc) { named[c] = new[] { L.T(title), L.T(desc ?? "") }; }
 
         // Words people may type for each page, in both languages (matching ignores case and accents).
@@ -56,8 +58,11 @@ namespace PCTuner
             { "web-notes", "spam pop-up popup virus warning browser push ventana emergente aviso navegador" }, { "suspect", "scam phishing virus email link url fake estafa correo enlace falso" }, { "rename", "batch bulk photos names lote fotos nombres" }, { "shrink", "compress resize smaller whatsapp email comprimir reducir tamano correo" },
             { "whats-wrong", "help problem trouble broken question not working ayuda problema falla no funciona pregunta" }, { "help-file", "helper support friend family remote report send apoyo soporte amigo familia enviar informe" }, { "bios", "uefi firmware flash board motherboard placa base firmware" }, { "or-new", "worth it budget replace buy vale la pena presupuesto cambiar comprar" },
             { "old-worth", "sell used price second hand ad vender usado precio segunda mano anuncio" }, { "corner", "fps overlay counter frames temperature osd superposicion cuadros temperatura" }, { "game-start", "secure boot tpm anti-cheat anticheat vanguard ricochet valorant fortnite battlefield arranque seguro antitrampas" },
-            { "screens", "monitor refresh rate hz hertz hercios hdr resolution hdmi displayport blurry frecuencia resolucion borroso pantalla" }, { "repair-install", "reinstall in-place upgrade iso reset keep files reinstalar restablecer conservar archivos" }, { "scam", "fraud estafa estafado hacked teamviewer anydesk remote access gift card phone call support fraude hackeado acceso remoto llamada tarjeta de regalo" },
-            { "lost-file", "find file search missing document photo find deleted recycle bin buscar perdido documento foto borrado papelera" }, { "opens", "default app association file type extension pdf browser predeterminada asociacion extension navegador" }, { "empty", "empty blank folders clean up directories vacias limpiar" }
+            { "screens", "monitor refresh rate hz hertz hercios hdr resolution hdmi displayport blurry best sharp worth set frecuencia resolucion borroso pantalla mejor nitida" }, { "repair-install", "reinstall in-place upgrade iso reset keep files reinstalar restablecer conservar archivos" }, { "scam", "fraud estafa estafado hacked teamviewer anydesk remote access gift card phone call support fraude hackeado acceso remoto llamada tarjeta de regalo" },
+            { "lost-file", "find file search missing document photo find deleted recycle bin buscar perdido documento foto borrado papelera" }, { "opens", "default app association file type extension pdf browser predeterminada asociacion extension navegador" }, { "empty", "empty blank folders clean up directories vacias limpiar" },
+            { "game-crash", "crash closes itself stops desktop freeze exit cierra solo se congela falla" }, { "ready", "headset audio device hdr notifications focus assist do not disturb auriculares notificaciones no molestar" }, { "phone", "fps temperature second screen remote mobile qr celular movil telefono segunda pantalla temperatura" }, { "worst", "backup recovery key bitlocker emergency disaster prepared stolen dead respaldo clave recuperacion emergencia robo preparado" },
+            { "changed-back", "reset settings undone after update restored default privacy telemetry restablecidos despues de actualizar cambio configuracion" }, { "block", "firewall offline no internet program stop phone home cortafuegos sin conexion bloquear programa" }, { "error-code", "0x code number message hresult stop code blue screen codigo numero mensaje pantalla azul" }, { "icons", "desktop layout position arrange mixed up moved shortcuts escritorio posicion ordenar mezclados accesos directos" },
+            { "awake", "caffeine sleep insomnia stay on no sleep presentation download cafeina no dormir despierta encendida presentacion descarga" }, { "pick-screen", "monitor display buy 4k oled 144hz ultrawide comprar pantalla" }, { "quiet", "noise loud fan silent hum whine ruido ruidosa ventilador silenciosa silencio zumbido" }
         };
 
         // Buttons that say what they do only next to their card or list: "Run", "Open", "Refresh"…
@@ -135,6 +140,7 @@ namespace PCTuner
                     list.Add(new Spot { Text = nm[0], Where = w, Words = nm[1], Key = key, Tab = t, Target = ch });
                     w = w + " › " + nm[0];
                 }
+                else if (menus.ContainsKey(ch)) foreach (string one in menus[ch]) list.Add(new Spot { Text = one, Where = w, Key = key, Tab = t, Target = ch });
                 else if ((ch is ButtonBase) && ch.Text.Length > 1 && ch.Text.Length < 70 && !generic.Contains(ch.Text.Trim()))
                     list.Add(new Spot { Text = ch.Text, Where = w, Key = key, Tab = t, Target = ch });
                 Crawl(ch, key, w, t, tabOf, list);

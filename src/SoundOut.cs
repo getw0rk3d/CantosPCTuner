@@ -86,11 +86,25 @@ namespace PCTuner
             return o;
         }
 
+        [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IDevices { [PreserveSig] int GetCount(out int n); [PreserveSig] int Item(int i, out IDevice d); }
+
+        // Everything that's plugged in and switched on, by its id. mic: microphones instead of speakers and headphones.
+        internal static List<KeyValuePair<string, string>> Devices(bool mic)
+        {
+            var l = new List<KeyValuePair<string, string>>(); try
+            {
+                IntPtr p; if (((IEnumerator)new Enumerator()).EnumAudioEndpoints(mic ? 1 : 0, 1, out p) != 0 || p == IntPtr.Zero) return l; var all = (IDevices)Marshal.GetObjectForIUnknown(p); Marshal.Release(p); int n; if (all.GetCount(out n) != 0) return l;
+                for (int i = 0; i < n; i++) { IDevice d; string id; if (all.Item(i, out d) == 0 && d != null && d.GetId(out id) == 0) l.Add(new KeyValuePair<string, string>(id, FriendlyName(id))); }
+            }
+            catch (Exception ex) { Util.Log("Sound: " + ex.Message); } return l;
+        }
+
         static IDevice Find(string id) { IDevice d; return ((IEnumerator)new Enumerator()).GetDevice(id, out d) == 0 ? d : null; }
 
-        static bool IsActive(string id) { try { int s; var d = Find(id); return d != null && d.GetState(out s) == 0 && s == 1; } catch { return false; } }
+        internal static bool IsActive(string id) { try { int s; var d = Find(id); return d != null && d.GetState(out s) == 0 && s == 1; } catch { return false; } }
 
-        static bool Choose(string id, int role)
+        internal static bool Choose(string id, int role)
         {
             try { int r = ((IPolicy)new Policy()).SetDefaultEndpoint(id, role); if (r != 0) Util.Log("Sound: the default device couldn't be put back (0x" + r.ToString("X") + ")"); return r == 0; }
             catch (Exception ex) { Util.Log("Sound: the default device couldn't be put back: " + ex.Message); return false; }

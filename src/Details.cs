@@ -68,7 +68,7 @@ namespace PCTuner
         {
             ver++;
             builtWidth = Width;
-            var row = grid.CurrentRow ?? (grid.SelectedRows.Count > 0 ? grid.SelectedRows[0] : null);
+            var row = grid.CurrentRow ?? (Ui.OneRow(grid));
             if (row != null && !row.Visible) row = null;   // hidden by the search box
             flow.SuspendLayout();
             var old = new List<Control>();
@@ -79,6 +79,7 @@ namespace PCTuner
             {
                 Add(L.T("Details"), Theme.Head, Theme.Text, 0);
                 Add(L.T("Select a row to see everything about it here: the full name and path, what it is, and buttons to search for it online or open its folder."), Theme.Base, Theme.Muted, 6);
+                Add(L.T("Drag over the rows to pick several at once; a right-click shows what you can do with them."), Theme.Base, Theme.Muted, 8);
                 flow.ResumeLayout();
                 return;
             }
@@ -89,7 +90,7 @@ namespace PCTuner
             var shown = new List<Tuple<string, string, string>>();   // header, text, what the column means
             foreach (DataGridViewColumn col in grid.Columns)
             {
-                if (!col.Visible || col is DataGridViewCheckBoxColumn || col is DataGridViewImageColumn) continue;
+                if (!WordGrid.Shows(col) || col is DataGridViewCheckBoxColumn || col is DataGridViewImageColumn) continue;
                 string v = CellText(row, col);
                 if (v == null) continue;
                 if (title == null) { title = v; continue; }

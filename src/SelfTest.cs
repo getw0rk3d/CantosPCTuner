@@ -18,6 +18,9 @@ namespace PCTuner
 
         static void Check(string what, bool ok) { log.AppendLine((ok ? "PASS " : "FAIL ") + what); if (!ok) fails++; }
 
+        // "1,92 TB" in Germany, "1.92 TB" in the USA.
+        static string Dot(string s) { return s == null ? null : System.Text.RegularExpressions.Regex.Replace(s, @"(?<=\d)" + System.Text.RegularExpressions.Regex.Escape(L.Culture.NumberFormat.NumberDecimalSeparator) + @"(?=\d)", "."); }
+
         static object Get(string sub, string name)
         {
             using (var b = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
@@ -38,6 +41,7 @@ namespace PCTuner
         {
             string data = Environment.GetEnvironmentVariable("CANTOSPCTUNER_DATA");
             if (string.IsNullOrEmpty(data) || !Util.AppDir.Equals(data)) { Console.Error.WriteLine("Set CANTOSPCTUNER_DATA to an empty test folder first."); return 2; }
+            System.Windows.Forms.Application.EnableVisualStyles(); System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false);   // text is drawn and measured as in the real app
             LikeTheApp();
             try
             {
@@ -866,13 +870,13 @@ namespace PCTuner
                       + "; graphics " + (pcGpu == null ? "-" : pcGpu.Detail) + "; laptop " + (pcLapRow == null ? "-" : pcLapRow.Name),
                       pcParts.Count == 10 && pcRow("Computer") == null
                       && pcMem != null && pcMem.Name == "32 GB" && pcMem.Detail.StartsWith("2 of 4 slots used: 2 × 16 GB DDR4, 3200 MT/s") && pcMem.Detail.Contains("Corsair")
-                      && pcCpu != null && pcCpu.Name == "AMD Ryzen 7 5800X 8-Core Processor" && pcCpu.Detail == "8 cores, 16 threads; base speed 3.8 GHz"
+                      && pcCpu != null && pcCpu.Name == "AMD Ryzen 7 5800X 8-Core Processor" && Dot(pcCpu.Detail) == "8 cores, 16 threads; base speed 3.8 GHz"
                       && pcGpu != null && pcGpu.Detail.StartsWith("12 GB of video memory; driver 32.0.15.7680")
                       && pcWin != null && pcWin.Name == "Windows 11 Pro 24H2" && pcWin.Detail.StartsWith("build 26100.4061, 64-bit")
-                      && pcDrives.Count == 2 && pcDrives[0].Detail == "932 GB, SSD, NVMe" && pcDrives[1].Detail == "1.82 TB, hard disk, SATA"
+                      && pcDrives.Count == 2 && pcDrives[0].Detail == "932 GB, SSD, NVMe" && Dot(pcDrives[1].Detail) == "1.82 TB, hard disk, SATA"
                       && pcScreens.Count == 2 && pcScreens[0].Detail == "2560 × 1440, 165 Hz, scale 100%, main display" && pcScreens[1].Name == "Display 2"
                       && pcLapRow != null && pcLapRow.Name == "Dell Inc. XPS 15 9520"
-                      && ThisPc.Gb(17179869184L) == "16 GB" && ThisPc.Gb(34282979328L) == "31.9 GB" && ThisPc.Ddr(34) == "DDR5" && ThisPc.Ddr(2) == null
+                      && ThisPc.Gb(17179869184L) == "16 GB" && Dot(ThisPc.Gb(34282979328L)) == "31.9 GB" && ThisPc.Ddr(34) == "DDR5" && ThisPc.Ddr(2) == null
                       && ThisPc.Clean(" Intel(R) Core(TM)  i7-10700K ") == "Intel Core i7-10700K"
                       && pcText.Contains("Memory: 32 GB (2 of 4 slots") && !pcText.Contains(Environment.MachineName)
                       && !System.Text.RegularExpressions.Regex.IsMatch(pcText, "([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}"));
@@ -916,16 +920,7 @@ namespace PCTuner
                        lfCmd = lfMake("ZqxwCmdRunner", "run.py"), lfOld = lfMake("ZqxwOldTool", "tool.dll"), lfScripts = lfMake("ZqxwScriptsOnly", "job.ps1");
                 var lfAgo = DateTime.UtcNow.AddDays(-200);
                 foreach (var d in Directory.GetDirectories(lfRoot)) { foreach (var f in Directory.GetFiles(d)) File.SetLastWriteTimeUtc(f, lfAgo); Directory.SetLastWriteTimeUtc(d, lfAgo); }
-                Action<string, string, string> lfLink = (lnk, target, work) => Util.Sta(() =>
-                {
-                    Type wt = Type.GetTypeFromProgID("WScript.Shell");
-                    object sh = Activator.CreateInstance(wt);
-                    object sc = wt.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { lnk });
-                    var lst = sc.GetType();
-                    lst.InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { target });
-                    lst.InvokeMember("WorkingDirectory", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { work });
-                    lst.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, sc, null);
-                });
+                Action<string, string, string> lfLink = (lnk, target, work) => Lnk.Make(lnk, target, work, null);
                 lfLink(Path.Combine(lfStart, "sleep_listener.pyw - Shortcut.lnk"), Path.Combine(lfSleep, "sleep_listener.pyw"), lfBase);
                 lfLink(Path.Combine(lfStart, "Notes.lnk"), Util.Sys("notepad.exe"), lfWork);
                 File.WriteAllText(Path.Combine(lfStart, "runner.cmd"), "@echo off\r\nstart \"\" pythonw.exe \"" + lfCmd + "\\run.py\"\r\n");

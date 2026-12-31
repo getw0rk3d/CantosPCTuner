@@ -288,7 +288,7 @@ namespace PCTuner
             Size = new Size(Ui.S(980), Ui.S(520)); MinimumSize = new Size(Ui.S(640), Ui.S(380));
             Padding = new Padding(Ui.S(18), Ui.S(14), Ui.S(18), Ui.S(12));
             head = Ui.Lbl("", Theme.Base, Theme.Muted);
-            head.Dock = DockStyle.Top; head.AutoSize = false; head.Height = Ui.S(58);
+            head.Dock = DockStyle.Top; Ui.Grow(head, 58);
             grid = Ui.Grid();
             Ui.CheckCol(grid);
             Ui.Col(grid, "Folder", 26);

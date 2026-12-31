@@ -288,7 +288,7 @@ namespace PCTuner
 
         internal static List<Row> Rows(SpeedMark m, List<SpeedMark> old)
         {
-            string d = m.Drive.Length > 0 ? m.Drive : "C:";
+            string d = m.Drive.Length > 0 ? m.Drive : Util.WinDrive;
             bool disk = m.Kind == "Hard disk", nvme = m.Kind == "NVMe SSD", ssd = nvme || m.Kind == "SSD", usb = m.Kind == "USB drive";
             Func<double, string> mb = v => L.F("{0} MB/s", v.ToString(v < 10 ? "0.0" : "#,0", L.Culture));
             return new List<Row>
@@ -586,7 +586,7 @@ namespace PCTuner
         void ShowLast()
         {
             var all = Speed.Load(); var last = all.LastOrDefault();
-            if (last == null) { Table(new SpeedMark { Drive = (Chosen ?? "C:").TrimEnd('\\') }, all); copy.Enabled = false; return; }
+            if (last == null) { Table(new SpeedMark { Drive = (Chosen ?? Util.WinDrive).TrimEnd('\\') }, all); copy.Enabled = false; return; }
             string d = (Chosen ?? last.Drive).TrimEnd('\\');
             if (last.Drive != d)
             {

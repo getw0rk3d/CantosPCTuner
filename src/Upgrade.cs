@@ -26,7 +26,7 @@ namespace PCTuner
     // Part is English (the list translates it); everything else is in the app's language already.
     class Upgrade
     {
-        public string Key, Part, Have = "", Short = "", Why = "", Note, Do, DoText, Fill; public Worth Worth = Worth.Fine; public int Score; public bool NewPc;   // Fill: the box of "My parts" for it
+        public string Key, Part, Have = "", Short = "", Why = "", Note, Do, DoText, Fill; public Worth Worth = Worth.Fine; public int Score; public bool NewPc, Virtual;   // Fill: the box of "My parts" for it
         public List<Offer> Offers = new List<Offer>(); public List<string> Steps = new List<string>(), Common = new List<string>();   // Common: what to check for every offer
     }
 
@@ -41,7 +41,7 @@ namespace PCTuner
         internal readonly double CardI; internal readonly string CardName; readonly bool ownCard, unknownCard;
         internal readonly string Ddr; readonly bool stickKnown;
         internal readonly int Pcie;
-        Offer cardPick;
+        Offer cardPick; internal bool NoDriver; int mobileCard = -1;   // the memory of a graphics card made for laptops, -1 for another one
 
         public static readonly string[] Uses = { "everyday", "games", "work" };
         public static string UseName(string u) { return u == "games" ? "Games" : u == "work" ? "Video, photos and heavy work" : "Everyday use"; }
@@ -65,8 +65,9 @@ namespace PCTuner
                 if (c != null) i = c.I * (n.IndexOf("Laptop", StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("Max-Q", StringComparison.OrdinalIgnoreCase) >= 0 ? 0.75 : 1);
                 else { i = BuiltInSpeed(n); own = i == 0 && Regex.IsMatch(n, @"NVIDIA|GeForce|Quadro|Radeon|FirePro", RegexOptions.IgnoreCase); if (i == 0 && !own) continue; }
                 if (CardName != null && i <= CardI) continue;
-                CardI = i; CardName = c != null ? c.Name : n; Card = c; ownCard = own; unknownCard = own && c == null;
+                CardI = i; mobileCard = c != null && i < c.I ? (int)Math.Round(g.Vram / GiB) : -1; CardName = c != null ? c.Name : n; Card = c; ownCard = own; unknownCard = own && c == null;
             }
+            NoDriver = CardName == null && f.Gpus.Any(g => Regex.IsMatch(g.Name ?? "", @"Basic Display|Standard VGA|^(?!.*(?:Hyper-V|Remote|Virtual|Matrox)).*\bMicrosoft\b", RegexOptions.IgnoreCase));   // Windows' own simple driver, by its name in any language
             Ddr = f.Ram.Select(r => ThisPc.Ddr(r.Type)).FirstOrDefault(t => t != null);
             stickKnown = Ddr != null && !Ddr.StartsWith("LP");
             Pcie = Lanes();
@@ -138,7 +139,7 @@ namespace PCTuner
             l.Add(Motherboard(cpu));
             if (!Fixed) l.Add(Power());
             l.Add(Wifi());
-            if (f.Screens.Count > 0) l.Add(Display());
+            if (f.Screens.Any(s => s.W > 0 && s.H > 0)) l.Add(Display());
             if (Laptop && f.Batteries.Any(b => b.Percent > 0)) l.Add(Battery());
             foreach (var u in l.Where(u => u.Offers.Count > 1))
             {
@@ -153,6 +154,11 @@ namespace PCTuner
                 if (blank && u.Do == null) { u.Do = "mine:" + u.Key; u.DoText = "Fill it in yourself"; }
             }
             PutPrices(l); PutSpeeds(l);
+            if (ThisPc.Virtual(f))
+            {
+                l.RemoveAll(u => u.Worth == Worth.Free);
+                foreach (var u in l) { u.Virtual = true; u.Worth = Worth.No; u.NewPc = false; u.Do = u.DoText = u.Note = null; u.Offers.Clear(); u.Steps.Clear(); u.Common.Clear(); u.Short = L.T("Made up by the virtual PC"); u.Why = L.T("Windows runs inside another PC here (a virtual machine). How much memory, how many cores and how big a drive it gets is set in the program it runs in."); }
+            }
             var best = l.Where(u => u.Worth == Worth.Good).OrderByDescending(u => u.Score).FirstOrDefault();
             if (best != null) best.Worth = Worth.Best;
             return l.Select((u, i) => new { u, i }).OrderBy(x => x.u.Worth).ThenByDescending(x => x.u.Worth == Worth.Good ? x.u.Score : 0).ThenBy(x => x.i).Select(x => x.u).ToList();
@@ -161,6 +167,7 @@ namespace PCTuner
         // The line above the list.
         public static string Summary(List<Upgrade> l)
         {
+            if (l.Count > 0 && l.All(u => u.Virtual)) return L.T("This is a PC inside another PC (a virtual machine), so there's nothing to buy for it. Look at the PC it runs on.");
             var free = l.Where(u => u.Worth == Worth.Free).Select(u => L.T(u.Part)).ToList(); var best = l.FirstOrDefault(u => u.Worth == Worth.Best);
             string s = free.Count > 0 ? L.F("Free, so do this first: {0}.", string.Join(", ", free)) + " " : "";
             var maybe = l.Where(u => u.Worth == Worth.Maybe).Select(u => L.T(u.Part)).ToList();
@@ -287,12 +294,14 @@ namespace PCTuner
 
         internal static string Tb(int gb) { return gb >= 1000 ? (gb / 1000) + " TB" : gb + " GB"; }
 
+        static string Bracket(params string[] t) { string s = string.Join(", ", t.Where(x => !string.IsNullOrEmpty(x))); return s.Length == 0 ? "" : "(" + s + ")"; }
+
         Upgrade Drives()
         {
             var u = new Upgrade { Key = "drives", Part = "Drives" };
             var inside = f.Drives.Where(d => d.Bus != "USB" && d.Bus != "SD").ToList();
             var win = inside.FirstOrDefault(d => d.Windows) ?? (inside.Count == 1 ? inside[0] : null);
-            u.Have = string.Join("; ", inside.Select(d => ThisPc.Clean(d.Name) + " (" + Util.Size(d.Bytes) + (d.Media == 3 ? ", " + L.T("hard disk") : d.Media == 4 ? ", " + L.T("SSD") : "") + ")"));
+            u.Have = string.Join("; ", inside.Select(d => ThisPc.Join(ThisPc.Clean(d.Name), Bracket(d.Bytes > 0 ? Util.Size(d.Bytes) : null, d.Media == 3 ? L.T("hard disk") : d.Media == 4 ? L.T("SSD") : null))).Where(t => t.Length > 0)); if (u.Have.Length == 0) u.Have = L.T("Not recognized");
             var sick = inside.FirstOrDefault(d => d.Health == 1 || d.Health == 2); var disk = inside.FirstOrDefault(d => d.Media == 3 && !d.Windows);
             bool hdd = win != null && win.Media == 3, full = f.SizeC > 0 && (f.FreeC < f.SizeC * 0.1 || f.FreeC < 15 * GiB), nvme = win != null && win.Bus == "NVMe", flash = win != null && win.Bus == "MMC", games = false;
             if (sick != null) { u.Worth = Worth.Good; u.Score = 110; u.Short = L.T("A drive reports a problem: replace it"); u.Why = L.F("Windows gets a warning from {0}. Copy your files to another drive today, then replace it. A drive can keep working for months after a warning, or stop tomorrow.", ThisPc.Clean(sick.Name)); u.Do = "back up"; u.DoText = "Back up my files"; }
@@ -301,8 +310,10 @@ namespace PCTuner
             else if (flash) { u.Short = L.T("Simple storage, soldered to the board"); u.Why = L.T("This PC keeps Windows on simple storage that's soldered to the board. It can't be swapped; some models have a free slot for an SSD beside it."); }
             else if (use == "games" && disk != null && !Fixed) { games = true; u.Worth = Worth.Maybe; u.Short = L.T("A second SSD, if your games are on the hard disk"); u.Why = L.F("Windows is on an SSD, that's good. Games on the hard disk ({0}) load slowly, and some new ones stutter there. A second SSD fixes that.", ThisPc.Clean(disk.Name)); }
             else if (win != null && !nvme && Pcie > 0 && use != "everyday" && !Fixed) { u.Worth = Worth.Maybe; u.Short = L.T("Good already; a newer kind copies big files faster"); u.Why = L.T("Windows is already on an SSD. A newer kind (NVMe) copies big files several times faster, but Windows, games and most programs open only a little quicker."); }
-            else { u.Short = L.T("Fast, with enough room"); u.Why = win == null ? L.T("Windows doesn't say which drive it's on.") : L.T("Windows is on an SSD with enough room. A newer one wouldn't feel different in daily use."); }
+            else if (win == null || win.Media != 4 && win.Bus != "NVMe") { u.Worth = Worth.Look; u.Short = L.T("Windows doesn't say what kind of drive it is"); u.Why = L.T("If Windows starts in under half a minute, it's an SSD and all is well. With a hard disk you hear it work, and an SSD would be the change you notice most."); }
+            else { u.Short = L.T("Fast, with enough room"); u.Why = L.T("Windows is on an SSD with enough room. A newer one wouldn't feel different in daily use."); }
             if (flash && !full && sick == null) return u;
+            if (Fixed && Regex.IsMatch(f.Maker ?? "", @"^Apple\b", RegexOptions.IgnoreCase)) { u.Why += " " + L.T("Apple uses SSDs of its own, or solders them to the board, so a normal one doesn't fit. A drive in a USB case works."); return u; }
 
             // Sizes: at least one and a half times what's used now, and the next one up.
             double used = (f.SizeC - f.FreeC) / 1e9; int a = new[] { 500, 1000, 2000, 4000, 8000 }.First(s => s >= Math.Min(8000, (full ? Math.Max(used * 1.5, f.SizeC / 1e9 * 1.4) : used * 1.5))), b = a >= 4000 ? a : a * 2;
@@ -313,9 +324,9 @@ namespace PCTuner
             Action<Ssd> add = s =>
             {
                 var o = new Offer { Title = L.F("{0}, {1}", s.Name, sizes), Query = s.Name + " " + Tb(a) + " SSD", Sizes = a == b ? null : new[] { a, b }, New = p.IsNew(s.Since), Buy = new[] { s.Name + (s.Kind == "nvme" ? " NVMe SSD " : " SATA SSD ") + Tb(a) } };
-                bool m2 = s.Kind == "nvme";
-                if (!m2) { bool swap = win != null && (win.Bus == "SATA" || win.Bus == "ATA") && !games; o.Fit = L.T(swap ? "Fits in place of the old one" : Laptop ? "Check the slot" : "Check for a free place"); o.FitSev = swap ? Sev.Good : Sev.Info; }
-                else { bool swap = nvme && !games; o.Fit = L.T(swap ? "Fits in place of the old one" : Slot2 == true ? "Fits" : "Check for a free M.2 slot"); o.FitSev = swap || Slot2 == true ? Sev.Good : Sev.Info; }
+                bool m2 = s.Kind == "nvme", bare = !m2 && win != null && Regex.IsMatch(win.Name ?? "", @"NGFF|M\.2|\b22(?:30|42|60|80)\b", RegexOptions.IgnoreCase);   // bare: the one in there is a SATA SSD of the small, flat kind
+                if (!m2) { bool swap = win != null && (win.Bus == "SATA" || win.Bus == "ATA") && !games && !bare; o.Fit = L.T(swap ? "Fits in place of the old one" : Laptop ? "Check the slot" : "Check for a free place"); o.FitSev = swap ? Sev.Good : Sev.Info; }
+                else { bool swap = nvme && !games, tiny = swap && Fixed && Regex.IsMatch((f.Model ?? "") + "|" + (win.Name ?? ""), @"\bAlly\b|Legion Go|\bClaw\b|Surface|Steam|\b22(?:30|42)\b|SN[57][23]0|SN740|PM991|\bBG[3-6]\b|_24[05]0\b", RegexOptions.IgnoreCase); o.Fit = L.T(tiny ? "Check its length first" : swap ? "Fits in place of the old one" : Slot2 == true ? "Fits" : "Check for a free M.2 slot"); o.FitSev = !tiny && (swap || Slot2 == true) ? Sev.Good : Sev.Info; }
                 int cap = m2 ? Math.Min(s.Mbs, Pcie == 3 ? 3500 : Pcie == 4 ? 7300 : 99999) : s.Mbs;
                 o.Gain = hdd ? L.T("Windows starts in well under a minute, programs open almost at once, and the drive makes no sound.")
                        : games ? L.T("Games load in a fraction of the time, and there's room for more of them.")
@@ -325,6 +336,7 @@ namespace PCTuner
                 if (s.Was != null) o.Check.Add(L.F("Shops may still have it under its old name, {0}.", s.Was));
                 if (m2 && !(nvme && !games) && Slot2 == null) o.Check.Add(L.T("Look for a free M.2 slot on the board first: a small flat connector with a screw, often under a metal cover. The board's manual shows how many there are."));
                 if (m2 && !Laptop && plain && !(nvme && !games)) o.Check.Add(L.T("On some boards an SSD in that slot turns one or two SATA ports off. The manual says which."));
+                if (bare) o.Check.Add(L.T("The SSD in there seems to be a small flat one (M.2 SATA). This one has the size of a small book, so it needs a place and a plug of its own, or take an M.2 SATA one."));
                 if (m2 && Laptop) o.Check.Add(L.T("Check the length: most laptops take 2280 (80 mm), some small ones only 2230 or 2242."));
                 if (!m2 && !Laptop) o.Check.Add(L.T("It needs a SATA cable to the board and a plug from the power supply. A desktop case may need a small bracket for it."));
                 u.Offers.Add(o);
@@ -362,8 +374,11 @@ namespace PCTuner
         {
             var u = new Upgrade { Key = "graphics", Part = "Graphics card" };
             var s = f.Screens.FirstOrDefault(x => x.Main) ?? f.Screens.FirstOrDefault(); string res = s == null ? "" : s.W + " × " + s.H;
-            u.Have = CardName == null ? L.T("Not recognized") : CardName + (Card != null && Card.Gb > 0 ? " (" + Card.Gb + " GB)" : !ownCard ? " (" + L.T("built into the processor") + ")" : "");
-            double r = CardI / Wanted;
+            u.Have = CardName == null ? L.T("Not recognized") : mobileCard >= 0 ? CardName + " Laptop" + (mobileCard > 0 ? " (" + mobileCard + " GB)" : "") : CardName + (Card != null && Card.Gb > 0 ? " (" + Card.Gb + " GB)" : !ownCard ? " (" + L.T("built into the processor") + ")" : "");
+            double r = CardI / Wanted; string shown = f.Gpus.Select(g => ThisPc.Clean(g.Name)).FirstOrDefault(n => n.Length > 0);
+            if (CardName == null && shown != null && !NoDriver) u.Have = shown;
+            if (NoDriver) { u.Worth = Worth.Free; u.Short = L.T("Its driver is missing"); u.Why = L.T("Windows shows the picture with a simple driver of its own, so it can't say which graphics card this is. Until the right driver is in, everything on the screen is slow and the screen doesn't reach its best size. Install it, then check again."); u.Do = "drivers"; u.DoText = "Download drivers"; return u; }
+            if (CardName == null && shown == null) { u.Worth = Fixed ? Worth.No : Worth.Look; u.Short = L.T("Windows doesn't say which one it is"); u.Why = L.T("Without knowing what's in there, nothing can be compared. You can fill it in yourself."); return u; }
             if (use == "everyday") { u.Short = L.T("Enough for daily use"); u.Why = L.T("For websites, video and office work the graphics you have is enough. A faster card wouldn't change any of that."); if (!Fixed) u.Why += " " + L.T("To see which cards fit this PC, pick “Games” above the list."); }
             else if (CardName == null || unknownCard) { u.Worth = Worth.Maybe; u.Short = L.T("This card isn't in the list"); u.Why = L.T("This graphics card isn't in the parts list, so it can't be compared. It's probably an old one or one for professional work."); }
             else if (use == "work") { u.Worth = CardI < 40 ? Worth.Good : CardI < 100 ? Worth.Maybe : Worth.Fine; u.Score = 60; u.Short = L.T(CardI < 40 ? "A real card speeds up video and 3D" : CardI < 100 ? "Fine, a newer one exports video faster" : "Strong enough for this work"); u.Why = L.T("Video editing, 3D and AI programs let the graphics card do much of the work. Many of them work best with an NVIDIA card, and like one with a lot of memory of its own. Photo editing depends on it much less."); }
@@ -486,6 +501,7 @@ namespace PCTuner
         Upgrade Processor()
         {
             var u = new Upgrade { Key = "processor", Part = "Processor", Have = Short(f.Cpu ?? "") + (f.Cores > 0 ? " (" + Util.Plural(f.Cores, "core", "cores") + ")" : "") };
+            if (ThisPc.Clean(f.Cpu).Length == 0) { u.Have = L.T("Not recognized"); u.Worth = Fixed ? Worth.No : Worth.Look; u.Short = L.T("Windows doesn't say which one it is"); u.Why = L.T("Without knowing what's in there, nothing can be compared. You can fill it in yourself."); return u; }
             if (Cpu.Core <= 0) { u.Worth = Fixed ? Worth.No : Worth.Look; u.Short = L.T("This processor isn't in the list"); u.Why = L.T("This processor isn't in the parts list, so it can't be compared. The board's own support list says which processors fit."); if (!Fixed) Support(u); return u; }
             string say, why; int score; u.Worth = CpuNeed(out score, out say, out why); u.Score = score; u.Short = say; u.Why = why;
             if (Fixed) { if (u.Worth != Worth.Fine) { u.Worth = Worth.No; u.Short = L.T("Part of the board, so it can't be changed"); } u.Why += " " + L.T("In a laptop, an all-in-one or a mini PC the processor is soldered or made for that model, so it can't be changed."); return u; }
@@ -640,6 +656,7 @@ namespace PCTuner
                 if (now > 0) u.Why += " " + L.F("With your {0} it should be about {1} watts or more.", CardName, now);
                 u.Why += " " + L.T("A new one doesn't make the PC faster. Change it when a new graphics card needs more, when it's more than about ten years old, or when the PC turns off by itself under load.");
             }
+            if (own == 0 && Cpu.Core <= 0 && Regex.IsMatch(f.Cpu ?? "", @"Threadripper|EPYC|Xeon.*\bW\b|Xeon\(R\) (?:Gold|Platinum|Silver)|i9-\d+XE?\b", RegexOptions.IgnoreCase)) need = Math.Max(need, 1000);   // these take twice as much as a normal processor
             int last = 0, shown = 0;
             foreach (int w in p.Psus.SelectMany(x => x.W).Distinct().OrderBy(x => x))
             {
@@ -693,6 +710,7 @@ namespace PCTuner
 
         Upgrade Display()
         {
+            if (NoDriver) { var x = f.Screens.FirstOrDefault(y => y.Main) ?? f.Screens[0]; return new Upgrade { Key = "screen", Part = "Screen", Worth = Worth.Look, Have = x.W + " × " + x.H, Short = L.T("First the graphics driver"), Why = L.T("Without it Windows can't say what this screen can do.") }; }
             var s = f.Screens.FirstOrDefault(x => x.Main) ?? f.Screens[0]; int hz = Math.Max(s.Hz, s.MaxHz); long px = (long)s.W * s.H; const long hd = 1920L * 1080;
             var u = new Upgrade { Key = "screen", Part = "Screen", Have = (string.IsNullOrEmpty(s.Name) ? "" : s.Name + ", ") + s.W + " × " + s.H + (hz > 1 ? ", " + hz + " Hz" : "") };
             if (px < hd * 0.95 && s.W > s.H) { u.Worth = Worth.Good; u.Score = 45; u.Short = L.T("Little room and not sharp"); u.Why = L.T("This screen shows less than 1920 × 1080. A bigger, sharper one makes everything you do nicer, and it lasts longer than any other part."); }
@@ -713,7 +731,9 @@ namespace PCTuner
                 add("27 inches, 2560 × 1440", "Room for two windows side by side, and sharper text.", "27 inch 1440p IPS monitor", false, 1440, 60);
                 if (CardI >= 5 || Cpu.Core >= 95) add("27 to 32 inches, 3840 × 2160 (4K)", "Text as sharp as in print, and much more of a photo or a timeline in view.", "27 inch 4K IPS monitor", use == "work", 2160, 60);
             }
-            return u;
+            // The exact models for each kind, the cheapest first; a click looks one up.
+            foreach (var o in u.Offers) { int lines = o.Query.Contains("4K") ? 2160 : o.Query.Contains("1440p") ? 1440 : 1080; bool fast = o.Query.Contains("144Hz"); var m = p.ScreenModels.Where(x => x.H == lines && x.W < x.H * 2 && x.Usd != null && (lines == 2160 || x.Inch < 29) && (fast ? x.Hz >= 144 : !x.Oled)).OrderBy(x => x.Usd.Lo).Take(fast ? 5 : 3).Select(x => x.Name).ToArray(); if (m.Length > 0) { o.Names = m; o.Query = null; } }
+            if (p.ScreenModels.Count > 0 && u.Do == null) { u.Do = "pick-screen"; u.DoText = "Pick a screen"; } return u;
         }
 
         Upgrade Battery()

@@ -236,7 +236,7 @@ namespace PCTuner
             l.Add(new Tweak
             {
                 Id = "trim", Group = S, Name = "TRIM for SSDs", Admin = true, Hidden = true, Desc = "",
-                ReadCustom = () => { var r = Util.Run(Util.Sys("fsutil.exe"), "behavior query DisableDeleteNotify", 15000); return Regex.IsMatch(r.Out, @"NTFS DisableDeleteNotify\s*=\s*0") ? true : Regex.IsMatch(r.Out, @"NTFS DisableDeleteNotify\s*=\s*1") ? (bool?)false : null; },
+                ReadCustom = () => { var r = Util.Run(Util.Sys("fsutil.exe"), "behavior query DisableDeleteNotify", 15000); return Trim(r.Out); },
                 ApplyCustom = on => { var r = Util.Run(Util.Sys("fsutil.exe"), "behavior set DisableDeleteNotify " + (on ? "0" : "1"), 15000); return r.Code == 0 ? null : (r.Out + r.Err).Trim(); }
             });
             return l;
@@ -268,6 +268,14 @@ namespace PCTuner
         }
 
         public static string BalancedGuid { get { return Balanced; } }
+
+        // "NTFS DisableDeleteNotify = 0  (Disabled)": TRIM is on. Older Windows 10 leaves the NTFS out; the line for ReFS doesn't count.
+        internal static bool? Trim(string output) { var m = Regex.Match(output ?? "", @"(?<!ReFS\s?)DisableDeleteNotify\s*[=:\uFF1D]\s*([01])"); return m.Success ? m.Groups[1].Value == "0" : (bool?)null; }
+
+        // The plan's name as powercfg gives it: "Power Scheme GUID: 381b4222-…  (Balanced)". Its brackets can be wide ones (Chinese, Japanese).
+        internal static string PlanName(string output) { var m = Regex.Match(output ?? "", @"[(\uFF08]([^()\uFF08\uFF09]+)[)\uFF09]\s*\*?\s*$"); return m.Success ? m.Groups[1].Value.Trim() : null; }
+        // Power saver, in any language: Windows' own plan by its number, a PC maker's by its name.
+        internal static bool IsSaver(string output) { return (output ?? "").IndexOf(Gaming.PowerSaver, StringComparison.OrdinalIgnoreCase) >= 0 || (PlanName(output) ?? "").IndexOf("saver", StringComparison.OrdinalIgnoreCase) >= 0; }
 
         // Switches the power plan and records it in History (undo switches back to the plan before).
         public static string SetPowerPlan(string guid, string label, string area)

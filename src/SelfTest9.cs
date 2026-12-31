@@ -51,7 +51,7 @@ namespace PCTuner
             var p = PartList.BuiltIn(); var pcs = MadeUpPcs(); var uses = new[] { "everyday", "games", "work" }; var wrong = new List<string>();
 
             // 121. Reading an ad: names as people write them, in English and Spanish, and what isn't a part.
-            for (int i = 0; i < Ads.Length; i += 2) { string s = Said(Ads[i], p); if (s != Ads[i + 1]) wrong.Add("“" + Ads[i] + "” = " + s); }
+            for (int i = 0; i < Ads.Length; i += 2) { string s = Dot(Said(Ads[i], p)); if (s != Ads[i + 1]) wrong.Add("“" + Ads[i] + "” = " + s); }
             Check("found: " + Ads.Length / 2 + " ads read right" + (wrong.Count > 0 ? " NOT: " + string.Join("; ", wrong) : ""), wrong.Count == 0); wrong.Clear();
 
             // 122. Everything the advice offers can go on the list: it's read back as that part, and it's never called wrong for the same PC.

@@ -79,7 +79,7 @@ namespace PCTuner
             Size = new Size(Ui.S(720), Ui.S(500)); StartPosition = FormStartPosition.CenterScreen;
             MinimizeBox = false; MaximizeBox = false; ShowInTaskbar = true; Padding = new Padding(Ui.S(16));
             var head = Ui.Lbl("Cantos PC Tuner ran into a problem it didn't expect", Theme.Head, Theme.Text);
-            head.Dock = DockStyle.Top; head.AutoSize = false; head.Height = Ui.S(30);
+            head.Dock = DockStyle.Top; Ui.Grow(head, 30);
             var say = Ui.Hint("You can carry on. If it keeps happening, press Copy details and paste them into a new report on GitHub (Report the problem). The details only hold the version, Windows and the error itself.");
             say.Dock = DockStyle.Top; say.TextAlign = ContentAlignment.TopLeft;
             var box = new ConsoleBox { Dock = DockStyle.Fill, Text = details };

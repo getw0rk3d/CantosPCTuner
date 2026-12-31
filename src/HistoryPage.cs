@@ -21,7 +21,7 @@ namespace PCTuner
             Bar.Controls.Add(Ui.Btn("Refresh", (s, e) => Reload()));
             Bar.Controls.Add(Ui.Btn("Open backups folder", (s, e) =>
             {
-                var h = Ui.Selected<HistoryEntry>(grid).FirstOrDefault();
+                var h = Ui.One<HistoryEntry>(grid);
                 string dir = h != null && h.UndoKind == "reg-folder" && Directory.Exists(h.UndoData) ? h.UndoData : History.BackupDir;
                 if (Directory.Exists(dir)) Util.Open(dir); else SetStatus("No backups yet.");
             }));
@@ -70,21 +70,17 @@ namespace PCTuner
             SetStatus(entries.Count == 0 ? "Nothing has been changed yet." : L.F("{0}, {1} can be undone here.", Util.Plural(entries.Count, "change", "changes"), undoable));
         }
 
-        async Task Undo()
+        internal async Task Undo()
         {
-            var h = Ui.Selected<HistoryEntry>(grid).FirstOrDefault();
-            if (h == null) { SetStatus("Select a change first."); return; }
-            if (!h.CanUndo) { Tell(h.Undone ? "That change was already undone." : L.F("This one can't be undone here.{0}", (h.Hint.Length > 0 ? "\n\n" + h.Hint : ""))); return; }
-            if (h.UndoKind != "recycle" && !Ask(L.F("Undo this change?\n\n{0}", h.Title))) return;
-            string err = await Task.Run(() => History.Undo(h));
-            if (err == "OPENED") { SetStatus("The Recycle Bin is open: right-click the item and choose Restore."); return; }
-            Reload();
-            if (err != null) Tell(L.F("Couldn't undo it:\n\n{0}", err));
-            else
-            {
-                Main.State.Startup = null;
-                SetStatus(L.F("Undone: {0}.", h.Title));
-            }
+            var l = Ui.Selected<HistoryEntry>(grid); if (l.Count == 0) { SetStatus("Select a change first."); return; }
+            var can = l.Where(x => x.CanUndo && (l.Count == 1 || x.UndoKind != "recycle")).OrderByDescending(x => x.When).ToList();   // the newest first: a later change may sit on an earlier one
+            if (can.Count == 0) { var x = l[0]; Tell(l.Count > 1 ? L.T("None of these can be undone here.") : x.Undone ? "That change was already undone." : L.F("This one can't be undone here.{0}", (x.Hint.Length > 0 ? "\n\n" + x.Hint : ""))); return; }
+            var h = can[0]; if (h.UndoKind != "recycle" && !Ask(can.Count == 1 ? L.F("Undo this change?\n\n{0}", h.Title) : L.F("Undo these {0} changes?\n\n{1}", can.Count, string.Join("\n", can.Take(12).Select(x => x.Title)) + (can.Count > 12 ? "\n" + L.F("… and {0} more", can.Count - 12) : "")))) return;
+            var bad = new List<string>(); int done = 0; string first = null;
+            await Task.Run(() => { foreach (var x in can) { string err = History.Undo(x); if (err == "OPENED") first = err; else if (err != null) bad.Add((can.Count > 1 ? x.Title + ": " : "") + err); else done++; } });
+            if (first == "OPENED") { SetStatus("The Recycle Bin is open: right-click the item and choose Restore."); return; }
+            Reload(); if (done > 0) { Main.State.Startup = null; SetStatus(done == 1 && bad.Count == 0 ? L.F("Undone: {0}.", h.Title) : L.F("Undone: {0}.", Util.Plural(done, "change", "changes"))); }
+            if (bad.Count > 0) Tell(L.F("Couldn't undo it:\n\n{0}", string.Join("\n\n", bad.Take(8))));
         }
     }
 }

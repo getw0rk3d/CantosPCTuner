@@ -421,7 +421,6 @@ namespace PCTuner
             strip.Set(samples, DateTime.Now, TimeSpan.FromMinutes(30));
             t.Controls.Add(strip);
             grid = Ui.Grid();
-            grid.MultiSelect = false;
             var dot = Ui.Col(grid, "", 4);
             dot.AutoSizeMode = DataGridViewAutoSizeColumnMode.None; dot.Width = Ui.S(34); dot.SortMode = DataGridViewColumnSortMode.NotSortable;
             dot.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;

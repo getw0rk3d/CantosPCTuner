@@ -43,7 +43,7 @@ namespace PCTuner
             bar0.Controls.Add(Ui.Btn("Start-up times", (s, e) => BootHistoryDialog.Open(this)));
             bar0.Controls.Add(Ui.Btn("Open file location", (s, e) =>
             {
-                var i = Ui.Selected<StartupItem>(grid).FirstOrDefault();
+                var i = Ui.One<StartupItem>(grid);
                 if (i == null) return;
                 string exe = Util.ExeFromCommand(i.Command);
                 if (exe != null && File.Exists(exe)) Util.ShowInExplorer(exe); else SetStatus("Couldn't find that program's file.");
@@ -56,7 +56,7 @@ namespace PCTuner
             Ui.Col(grid, "Name", 22);
             Ui.Col(grid, "Publisher", 18);
             Ui.Tip(Ui.Tr(Ui.Col(grid, "Starts from", 16)), "Where Windows finds it: a registry entry (for everyone or just your account), a Start-up folder, or a scheduled task.");
-            Ui.Col(grid, "Command", 50);
+            Ui.Col(grid, "Command", 50); ((WordGrid)grid).Spare("Command");
             Lookup.Attach(grid, 2, 5, null, 3);
             var hint = Ui.Hint("Turning an app off works like Task Manager's Startup tab and can be undone. Start later keeps an app but starts it a little after you sign in, so the desktop is ready sooner (good for chat, game launchers and cloud drives). Keep antivirus, audio and touchpad tools as they are.");
             Ui.Layout(p0, grid, bar0, hint);

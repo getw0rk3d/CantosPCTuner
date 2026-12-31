@@ -34,7 +34,7 @@ namespace PCTuner
             Ui.Col(gSvc, "Name", L.Es ? 23 : 26);
             Ui.Col(gSvc, "Publisher", 18);
             Ui.Tip(Ui.Tr(Ui.Col(gSvc, "Kind", L.Es ? 12 : 9)), "Security (antivirus, firewall, VPN) and Hardware (sound, graphics, touchpad): leave these alone. Updater: usually fine set to When needed.");
-            Ui.Col(gSvc, "What it does", L.Es ? 32 : 40);
+            Ui.Col(gSvc, "What it does", L.Es ? 32 : 40); ((WordGrid)gSvc).Spare("Kind");
             Lookup.Attach(gSvc, 2, -1, L.T("Windows service"));
             var hint = Ui.Hint("Other companies' background services (Windows' own aren't listed). \"Start only when needed\" is the safe choice: the service still starts when its program asks for it. Leave audio, graphics, touchpad, VPN and antivirus services as they are. Changes take effect at the next restart and can be undone in History.");
             Ui.Layout(p, gSvc, bar, hint);
@@ -68,7 +68,7 @@ namespace PCTuner
 
         void SvcSummary()
         {
-            if (services == null) return;
+            if (services == null) return; if (services.Count == 0 && Util.NoWmi) { SetStatus(Util.NoWmiText); return; }
             int auto = services.Count(s => s.Mode == "Automatic"), upd = services.Count(s => s.Mode == "Automatic" && s.Kind == "Updater");
             SetStatus(L.F("{0} from other companies; {1} with Windows.", Util.Plural(services.Count, "service", "services"), auto) +
                       (upd > 0 ? " " + L.F("{0} can safely start only when needed.", Util.Plural(upd, "updater", "updaters")) : "") +
@@ -130,6 +130,7 @@ namespace PCTuner
             tasks = await Task.Run(() => Background.Tasks());
             FillTasks();
             TaskSummary();
+            if (tasks.Count == 0 && await Task.Run(() => Util.NoScripts)) SetStatus(Util.NoScriptsText);
         }
 
         void FillTasks()

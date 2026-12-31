@@ -575,7 +575,7 @@ namespace PCTuner
             t.Controls.Add(r1);
             note = Wide("", Theme.Base, Theme.Muted, 0, 8); t.Controls.Add(note);
 
-            grid = Ui.Grid(); grid.MultiSelect = false; grid.AccessibleName = L.T("What to copy");
+            grid = Ui.Grid(); grid.AccessibleName = L.T("What to copy");
             Ui.CheckCol(grid);
             Ui.Col(grid, "Folder", 18); Ui.Col(grid, "Where it is", 50);
             foreach (var h in new[] { "Files", "Size" }) { var c = Ui.Col(grid, h, 13); c.DefaultCellStyle.Alignment = c.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleRight; c.SortMode = DataGridViewColumnSortMode.NotSortable; }

@@ -49,7 +49,7 @@ namespace PCTuner
             add("map", "Drive map", "What fills a drive, as a map and a list of the biggest folders and files.", "\uE8B7", "Disk space", m => m.Go("disk:0"));
             add("dupes", "Duplicates & old downloads", "Files that are exact copies of each other, and downloads you forgot about.", "\uE8C8", "Disk space", m => m.Go("disk:1"));
             add("drive-health", "Drive health", "How worn each drive is, its temperature and its errors, and how that changes.", "\uEDA2", "Disk space", m => m.Go("disk:3"));
-            add("boost", "Game boost", "Closes the apps you pick while you play and opens them again after the game.", "\uE945", "Gaming", BoostDialog.Open);
+            add("boost", "Game boost", "Closes the apps you pick while you play and opens them again after the game.", "\uE945", "Gaming|While you play", BoostDialog.Open);
             add("games", "Will my games run?", "What a game asks for next to what this PC has, with what holds it back.", "\uE7FC", "This PC|What can I upgrade?", m => Know(m, (f, p) => GamesDialog.Open(m, f, p)));
             add("upgrade", "What can I upgrade?", "Which parts are worth changing in this PC, what fits, about what it costs and what you'd notice.", "\uE950", "This PC", m => m.Go("thispc:1"));
             add("found-part", "Check a part I found", "Paste an ad or a part's name: does it fit this PC, and is it worth the price?", "\uE8EC", "This PC|What can I upgrade?", m => Know(m, (f, p) => PartCheckDialog.Open(m, new Adviser(f, p, Settings.Get("upgradeUse")), p)));
@@ -62,15 +62,19 @@ namespace PCTuner
             add("or-new", "Upgrade or buy new?", "One clear answer for the money you'd spend: new parts for this PC, or a new one, with what each brings.", "\uE8F8", "This PC|What can I upgrade?", m => Know(m, (f, p) => OrNewDialog.Open(m, new Adviser(f, p, Settings.Get("upgradeUse")), p)));
             add("old-worth", "What are my old parts worth?", "A fair used price for this PC or single parts of it, and a text for the ad.", "\uE8C9", "This PC|What can I upgrade?", m => Know(m, (f, p) => OldWorthDialog.Open(m, f, p)));
             add("used-pc", "Check a used PC", "Paste the ad: what its parts are worth, what's weak in it, and what the same money buys new.", "\uE8EC", "This PC|What can I upgrade?", m => Know(m, (f, p) => UsedPcDialog.Open(m, new Adviser(f, p, Settings.Get("upgradeUse")), p)));
+            add("pick-screen", "Pick a screen", "Exact models for your money, what you do and your graphics card.", "\uE7F4", "This PC|What can I upgrade?", m => Know(m, (f, p) => ScreenPickDialog.Open(m, new Adviser(f, p, Settings.Get("upgradeUse")), p)));
             add("laptop", "Pick a laptop", "What should be in a laptop for your money, and what to think of one you found.", "\uE7F8", "This PC|What can I upgrade?", m => Know(m, (f, p) => LaptopDialog.Open(m, new Adviser(f, p, Settings.Get("upgradeUse")), p)));
             add("my-plans", "My plans", "The plans you kept for a new PC side by side, worked out again with today's prices.", "\uE8A9", "This PC|What can I upgrade?", m => Know(m, (f, p) => { var a = new Adviser(f, p, Settings.Get("upgradeUse")); var s = PlansDialog.Open(m, a, p); if (s != null) NewPcDialog.Open(m, a, p, s.Wish); }));
             add("currency", "Prices in my money", "Shows what parts cost in the money of your country too, not only in dollars.", "\uE8C7", "This PC|What can I upgrade?", m => MoneyDialog.Open(m));
             add("price-history", "Price history", "What parts cost before and what they cost now, those on your shopping list first.", "\uE9D2", "This PC|What can I upgrade?", m => Know(m, (f, p) => PriceLogDialog.Open(m, new Adviser(f, p, Settings.Get("upgradeUse")), p)));
-            add("corner", "Small counter in the corner", "Pictures per second and the graphics card's temperature over the game, in a corner of the screen.", "\uE7B3", "Gaming", CornerDialog.Open);
-            add("game-start", "Will this game start here?", "Which online games need Secure Boot, the TPM and more, and whether this PC has them on.", "\uE72E", "Gaming", GameStartDialog.Open);
-            add("record-game", "Record a game", "Pictures a second, temperatures and what held the game back, noted while you play.", "\uE7C8", "Gaming", SessionDialog.Open);
+            add("corner", "Small counter in the corner", "Pictures per second and the graphics card's temperature over the game, in a corner of the screen.", "\uE7B3", "Gaming|While you play", CornerDialog.Open);
+            add("game-start", "Will this game start here?", "Which online games need Secure Boot, the TPM and more, and whether this PC has them on.", "\uE72E", "Gaming|My games", GameStartDialog.Open);
+            add("record-game", "Record a game", "Pictures a second, temperatures and what held the game back, noted while you play.", "\uE7C8", "Gaming|While you play", SessionDialog.Open);
             add("game-settings", "Best settings", "Measures a game while you play and finds the settings that suit this PC.", "\uE713", "Gaming", m => m.Go("gaming:2"));
             add("faster", "Make my PC faster", "Everything that starts, runs or is switched on here without games needing it. Tick it, and it's off; undo puts it back.", "\uEB9D", "Gaming", m => m.Go("gaming:3"));
+            add("ready", "Ready when a game starts", "Switches to the headset, turns HDR on and notifications off when a game starts, and puts it all back after it.", "\uE7F6", "Gaming|While you play", ReadyDialog.Open);
+            add("phone", "On my phone", "Pictures a second and temperatures on your phone while you play. Nothing to install on it.", "\uE8EA", "Gaming|While you play", PhoneDialog.Open);
+            add("game-crash", "Why does this game crash?", "What Windows and the game wrote down each time, in plain words, and what to try first.", "\uE7BA", "Gaming|My games", GameCrashDialog.Open);
             add("game-saves", "Back up saved games", "Finds saved games that are only on this PC and keeps them in one file, or puts them back.", "\uE74E", "Gaming|My games", m => GameSavesDialog.Open(m, Games.List()));
             add("monthly", "This month on my PC", "What changed in the last 30 days: the score, room on the drive, crashes and the backup.", "\uE787", "Overview", MonthlyDialog.Open);
             add("warmth", "Is my PC getting warmer?", "The temperatures over the months, which show dust in the fans early, and a reminder to clean it.", "\uE9CA", "Overview", WarmthDialog.Open);
@@ -131,7 +135,7 @@ namespace PCTuner
         // The star on a card: outlined, or filled when the tool stands on the Overview.
         public static Button Star(string id, string name)
         {
-            var b = Ui.Btn("", null); b.AutoSize = false; b.Size = new Size(Ui.S(30), Ui.S(28)); b.MinimumSize = Size.Empty; b.Padding = Padding.Empty; b.Margin = Padding.Empty;
+            var b = Ui.Btn("", null); b.AutoSize = false; b.MinimumSize = Size.Empty; b.Size = new Size(Ui.S(30), Ui.S(28)); b.Padding = Padding.Empty; b.Margin = Padding.Empty;
             b.Font = Theme.IconSmall; b.BackColor = Theme.Panel; b.FlatAppearance.MouseOverBackColor = Theme.Hover; b.Name = "star-" + id;
             Action show = () => { bool on = Has(id); b.Text = on ? "\uE735" : "\uE734"; b.ForeColor = on ? Theme.Warn : Theme.Muted; string tip = on ? "Take it off the Overview" : "Keep it on the Overview"; Ui.TipOn(b, tip); b.AccessibleName = L.T(name) + ": " + L.T(tip); };
             show(); Changed += show; b.Disposed += (s, e) => Changed -= show;
@@ -239,11 +243,11 @@ namespace PCTuner
             {
                 int i = grid.Rows.Add("", L.T(h.Name), L.T(h.Desc), MyTools.WhereText(h)); grid.Rows[i].Tag = h; Mark(grid.Rows[i]);
             }
-            open = Ui.Btn("Open", (s, e) => Take(Picked<Handy>()), true); star = Ui.Btn("Keep it on the Overview", (s, e) => Toggle(grid.SelectedRows.Count > 0 ? grid.SelectedRows[0] : null));
+            open = Ui.Btn("Open", (s, e) => Take(Picked<Handy>()), true); star = Ui.Btn("Keep it on the Overview", (s, e) => Toggle(Ui.OneRow(grid)));
             foot.Controls.Add(open); foot.Controls.Add(star);
             grid.CellClick += (s, e) => { if (e.RowIndex >= 0 && e.ColumnIndex == 0) Toggle(grid.Rows[e.RowIndex]); };
             grid.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0 && e.ColumnIndex > 0) Take(grid.Rows[e.RowIndex].Tag as Handy); };
-            grid.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { Take(Picked<Handy>()); e.Handled = true; } else if (e.KeyCode == Keys.Space) { Toggle(grid.SelectedRows.Count > 0 ? grid.SelectedRows[0] : null); e.Handled = true; } };
+            grid.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { Take(Picked<Handy>()); e.Handled = true; } else if (e.KeyCode == Keys.Space) { Toggle(Ui.OneRow(grid)); e.Handled = true; } };
             grid.SelectionChanged += (s, e) => Where(); Where();
             Shown += (s, e) => { grid.ClearSelection(); Where(); find.Focus(); };
         }

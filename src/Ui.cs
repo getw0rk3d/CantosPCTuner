@@ -305,6 +305,18 @@ namespace PCTuner
 
         public static string TipOf(Control c) { return tipper == null ? "" : tipper.GetToolTip(c); }
 
+        // "More ▾": what's needed less often, in a small menu instead of a third row of buttons. The search still finds each one.
+        public static Button More(string tip, Dictionary<string, Action> what)
+        {
+            Button b = null;
+            b = Btn("More ▾", (s, e) =>
+            {
+                var m = Lookup.NewMenu(); foreach (var w in what) { var act = w.Value; Lookup.Add(m, L.T(w.Key), () => act(), false); }
+                m.Closed += (s2, e2) => { if (Lookup.Shown == m) Lookup.Shown = null; if (b.IsHandleCreated) b.BeginInvoke(new Action(m.Dispose)); }; Lookup.Shown = m; m.Show(b, new Point(0, b.Height));
+            });
+            if (tip != null) TipOn(b, L.T(tip)); Finder.InMenu(b, what.Keys); return b;
+        }
+
         public static void Style(Button b, bool primary)
         {
             b.BackColor = primary ? Theme.Accent : Theme.Panel2;
@@ -332,14 +344,23 @@ namespace PCTuner
         public static Label Hint(string text)
         {
             var l = Lbl(text, Theme.Base, Theme.Muted);
-            l.Dock = DockStyle.Bottom; l.AutoSize = false; l.Height = S(26); l.TextAlign = ContentAlignment.BottomLeft;
+            l.Dock = DockStyle.Bottom; l.TextAlign = ContentAlignment.BottomLeft;
+            return Grow(l, 26, 8);
+        }
+
+        // How high a line has to be so all its words show at this width.
+        public static int High(string text, Font f, int width) { return TextRenderer.MeasureText(text, f, new Size(width, int.MaxValue), Words.Flags).Height; }
+
+        // A line docked above or below a list: as high as its words need, at least `least`.
+        public static Label Grow(Label l, int least, int extra = 6)
+        {
+            l.AutoSize = false; l.Height = S(least);
             // Sized in the host's Layout event, which runs before docking places the controls, so the list above makes room.
             LayoutEventHandler fit = (s, e) =>
             {
                 int w = ((Control)s).DisplayRectangle.Width - l.Padding.Horizontal;
                 if (w <= 0) return;
-                var sz = TextRenderer.MeasureText(l.Text, l.Font, new Size(w, int.MaxValue), TextFormatFlags.WordBreak);
-                int h = Math.Max(S(26), sz.Height + S(8));
+                int h = Math.Max(S(least), High(l.Text, l.Font, w) + S(extra) + l.Padding.Vertical);
                 if (l.Height != h) l.Height = h;
             };
             Control host = null;
@@ -443,7 +464,7 @@ namespace PCTuner
 
         public static DataGridView Grid()
         {
-            var g = new DataGridView
+            var g = new WordGrid
             {
                 Dock = DockStyle.Fill, BackgroundColor = Theme.Panel, BorderStyle = BorderStyle.None,
                 GridColor = Theme.Border, CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
@@ -609,9 +630,10 @@ namespace PCTuner
         {
             var c = new DataGridViewTextBoxColumn
             {
-                HeaderText = L.T(header), FillWeight = fill, ReadOnly = true,
+                HeaderText = L.T(header), FillWeight = fill, ReadOnly = true, CellTemplate = new WordCell(),
                 SortMode = DataGridViewColumnSortMode.Automatic, MinimumWidth = S(40)
             };
+            if (format == null) c.DefaultCellStyle.WrapMode = DataGridViewTriState.True;   // every word shows: the row gets higher (see Lists.cs)
             if (format != null) c.DefaultCellStyle.Format = format;
             // A date is never cut short ("2026-04…"): the column keeps room for the whole date.
             if (format != null && format.StartsWith("yyyy"))
@@ -628,7 +650,7 @@ namespace PCTuner
                 g.Columns[c].DefaultCellStyle.WrapMode = DataGridViewTriState.True;
                 g.Columns[c].DefaultCellStyle.Padding = new Padding(S(4), S(6), S(4), S(6));
             }
-            g.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
+            if (!(g is WordGrid)) g.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
         }
 
         // tickAll: clicking ✓ ticks or unticks every row. Off where each row has to be looked at first.
@@ -660,6 +682,14 @@ namespace PCTuner
             }
             return l;
         }
+
+        // The row a button for one thing works on: the picked one, and when several are picked the one with the cursor.
+        public static DataGridViewRow OneRow(DataGridView g)
+        {
+            if (g.SelectedRows.Count == 0) return null; var c = g.CurrentRow;
+            return g.SelectedRows.Count > 1 && c != null && c.Selected && c.Visible ? c : g.SelectedRows.Cast<DataGridViewRow>().FirstOrDefault(r => r.Visible) ?? g.SelectedRows[0];
+        }
+        public static T One<T>(DataGridView g) where T : class { var r = OneRow(g); return r == null || !r.Visible ? null : r.Tag as T; }
 
         public static List<T> Selected<T>(DataGridView g) where T : class
         {
@@ -733,7 +763,8 @@ namespace PCTuner
         public readonly string Title;
         protected readonly Panel Body;
         protected readonly FlowLayoutPanel Bar;
-        readonly Label status;
+        readonly Label status, sub;
+        readonly Panel head, foot, spinWrap;
         readonly ProgressBar spinner;
         readonly List<Control> actions = new List<Control>();
         bool shownOnce;
@@ -747,20 +778,32 @@ namespace PCTuner
             Padding = new Padding(Ui.S(28), Ui.S(18), Ui.S(28), Ui.S(8));
 
             Body = new Panel { BackColor = Theme.Bg };
-            var foot = new Panel { Dock = DockStyle.Bottom, Height = Ui.S(30), BackColor = Theme.Bg };
-            var spinWrap = new Panel { Dock = DockStyle.Right, Width = Ui.S(150), Padding = new Padding(Ui.S(10), Ui.S(13), 0, 0), BackColor = Theme.Bg };
+            foot = new Panel { Dock = DockStyle.Bottom, Height = Ui.S(30), BackColor = Theme.Bg };
+            spinWrap = new Panel { Visible = false, Dock = DockStyle.Right, Width = Ui.S(150), Padding = new Padding(Ui.S(10), Ui.S(13), 0, 0), BackColor = Theme.Bg };
             spinner = new ThinBar { Style = ProgressBarStyle.Marquee, Dock = DockStyle.Top, Height = Ui.S(5), Visible = false, MarqueeAnimationSpeed = 25 };
             spinWrap.Controls.Add(spinner);
             status = new Label { UseMnemonic = false, Dock = DockStyle.Fill, ForeColor = Theme.Muted, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
             foot.Controls.Add(status); foot.Controls.Add(spinWrap);
 
             Bar = Ui.Toolbar();
-            var head = new Panel { Dock = DockStyle.Top, Height = Ui.S(68), BackColor = Theme.Bg };
+            head = new Panel { Dock = DockStyle.Top, Height = Ui.S(68), BackColor = Theme.Bg };
             var t = Ui.Lbl(title, Theme.Title, Theme.Text); t.Location = new Point(0, 0);   // Title itself stays English (History areas)
-            var s = Ui.Lbl(subtitle, Theme.Sub, Theme.Muted); s.Location = new Point(Ui.S(2), Ui.S(40));
-            head.Controls.Add(t); head.Controls.Add(s);
+            sub = Ui.Lbl(subtitle, Theme.Sub, Theme.Muted); sub.AutoSize = false; sub.Location = new Point(Ui.S(2), Ui.S(40));
+            head.Controls.Add(t); head.Controls.Add(sub);
 
             Ui.Layout(this, Body, head, Bar, foot);
+            Layout += (x, e) => Frame();
+            status.TextChanged += (x, e) => { if (!Busy) PerformLayout(); };
+        }
+
+        // The line under the title and the one at the bottom take as many lines as their words need. While something runs
+        // the bottom one stays a single line: it changes many times a second then.
+        void Frame()
+        {
+            int w = DisplayRectangle.Width; if (w < Ui.S(100)) return;
+            int h = Ui.High(sub.Text, sub.Font, w - Ui.S(4)) + Ui.S(2); if (sub.Width != w - Ui.S(4) || sub.Height != h) sub.Size = new Size(w - Ui.S(4), h);
+            h = Math.Max(Ui.S(68), sub.Top + h + Ui.S(6)); if (head.Height != h) head.Height = h;
+            h = Busy ? Ui.S(30) : Math.Max(Ui.S(30), Ui.High(status.Text, status.Font, w) + Ui.S(12)); if (foot.Height != h) foot.Height = h;
         }
 
         public void Activate()
@@ -879,7 +922,7 @@ namespace PCTuner
             if (Busy) return;
             Busy = true;
             foreach (var a in actions) a.Enabled = false;
-            spinner.Visible = true;
+            spinWrap.Visible = spinner.Visible = true;
             text = L.T(text);
             busyText = text;
             status.Text = text;
@@ -888,7 +931,7 @@ namespace PCTuner
             catch (Exception ex) { Util.Log("Error: " + ex); err = ex.Message; }
             Busy = false;
             foreach (var a in actions) a.Enabled = true;
-            spinner.Visible = false;
+            spinWrap.Visible = spinner.Visible = false; PerformLayout();
             if (err != null)
             {
                 status.Text = L.F("Something went wrong: {0}", err);
@@ -918,19 +961,22 @@ namespace PCTuner
             SetStatus("Making a restore point first (can take a minute)…");
             var r = await Task.Run(() => Fixes.EnsureRestorePoint(Title));
             if (r.Ok) return true;
-            bool go = MessageBox.Show(this, L.F("A restore point couldn't be made:\n\n{0}\n\nCarry on without it?\n\n(Settings → Safety turns off making a restore point first.)", L.T(r.Message)),
+            bool go = MessageBox.Show(this, L.F("A restore point couldn't be made:\n\n{0}\n\nCarry on without it?\n\n(Settings → Safety and choices turns off making a restore point first.)", L.T(r.Message)),
                 L.T("Restore point"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
             if (!go) SetStatus("Stopped: no restore point was made, so nothing was changed.");
             return go;
         }
 
+        internal static Func<string, bool> Answers;   // the self-test answers instead of somebody
         protected bool Ask(string text, string caption = "Cantos PC Tuner")
         {
+            if (Answers != null) return Answers(L.T(text));
             return MessageBox.Show(this, L.T(text), L.T(caption), MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
         }
 
         protected void Tell(string text, string caption = "Cantos PC Tuner")
         {
+            if (Answers != null) { Answers(L.T(text)); return; }
             MessageBox.Show(this, L.T(text), L.T(caption), MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
     }
@@ -1005,9 +1051,11 @@ namespace PCTuner
     {
         bool lastProgress;
         int progressStart;
+        readonly bool quiet;   // takes no room until it has something to say
 
-        public ConsoleBox(int height = 180)
+        public ConsoleBox(int height = 180, bool quiet = false)
         {
+            this.quiet = quiet; if (quiet) Visible = false;
             Dock = DockStyle.Bottom; Height = Ui.S(height);
             AccessibleName = L.T("Output");
             BackColor = Theme.ConsoleBg; ForeColor = Theme.ConsoleText;
@@ -1019,7 +1067,7 @@ namespace PCTuner
         public void Line(string s, bool progress = false)
         {
             if (InvokeRequired) { BeginInvoke(new Action(() => Line(s, progress))); return; }
-            s = L.Exact(s);
+            s = L.Exact(s); if (quiet) Visible = true;
             if (lastProgress && progressStart <= TextLength)
             {
                 Select(progressStart, TextLength - progressStart);
@@ -1158,7 +1206,7 @@ namespace PCTuner
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            if (selected) using (var b = new SolidBrush(Theme.Accent)) e.Graphics.FillRectangle(b, 0, Ui.S(10), Ui.S(3), Height - Ui.S(20));
+            if (selected) using (var b = new SolidBrush(Theme.Accent)) e.Graphics.FillRectangle(b, 0, Height / 4, Ui.S(3), Height - Height / 4 * 2);
         }
     }
 
@@ -1178,7 +1226,12 @@ namespace PCTuner
             foreach (Control c in new Control[] { this, val, cap }) c.Click += click;
         }
 
-        public void Set(string v, Color c) { val.Text = v; val.ForeColor = c; }
+        public void Set(string v, Color c) { val.Text = v; val.ForeColor = c; Room(); }
+
+        // How high it has to be at this width: the words under the number may need two lines. A long number gets smaller letters.
+        public int High(int w) { return Math.Max(Ui.S(88), Padding.Vertical + val.Height + Ui.High(cap.Text, cap.Font, w - Padding.Horizontal) + Ui.S(2)); }
+        void Room() { var f = Words.Wide(val.Text, Theme.Big) > val.Width - Ui.S(4) ? Theme.Brand : Theme.Big; if (val.Font != f) val.Font = f; }
+        protected override void OnLayout(LayoutEventArgs e) { base.OnLayout(e); if (val != null) Room(); }
     }
 
     // The health score: a ring that fills up to the score, with the number in the middle.
@@ -1210,7 +1263,7 @@ namespace PCTuner
             var g = e.Graphics;
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-            int d = Height - Ui.S(18), th = Ui.S(7);
+            int d = Math.Min(Height, Ui.S(88)) - Ui.S(18), th = Ui.S(7);
             var r = new Rectangle(Ui.S(12), (Height - d) / 2, d, d);
             Color c = score == null ? Theme.Muted : Theme.ForScore(score.Value);
             using (var back = new Pen(Theme.Panel2, th)) g.DrawEllipse(back, r);

@@ -10,14 +10,17 @@ namespace PCTuner
     class WhatsNewDialog : Form
     {
         // Rewritten for each version: { title, text }.
-        internal const string For = "3.2";
+        internal const string For = "3.3";
         internal static readonly string[][] Items =
         {
-            new[] { "What's wrong?", "Say it in your own words, answer a few questions, and you're at the tool that helps. Simple mode now shows a few big buttons, with everything else one click away." },
-            new[] { "For your money", "“Upgrade or buy new?” gives one clear answer with the cost of both. Your old parts get a fair used price and a text for the ad." },
-            new[] { "For your games", "“Will this game start here?” knows what online games ask for, like Secure Boot. A small counter in the corner shows pictures per second while you play, and “Check my screens” finds screens that run too slow. “Best settings” measures while you play and finds what suits your PC: smooth, but not too hot. “Faster PC” lists what starts, runs or is switched on without games needing it, and turns off what you tick." },
-            new[] { "When it's serious", "Steps for repairing Windows without losing anything, for updating the BIOS of your board, and for the day somebody scammed you." },
-            new[] { "Every day", "Find a lost file, see which program opens what, and clear out empty folders. Five new guides show how to put in a processor, a cooler, fans, a board, or a whole PC." }
+            new[] { "Your recordings say more", "“Record a game” names the program behind a dip, tells you when a game got slower after an update, and compares two recordings. One key starts it while you play and marks a moment that felt bad." },
+            new[] { "When a game starts", "Headset, HDR and silence come on by themselves and go back after the game. The numbers can be on your phone. “Best settings” now also sets Call of Duty, League of Legends, Halo Infinite and Rocket League." },
+            new[] { "When something goes wrong", "“Why does this game crash?” and “What does this error mean?” answer in plain words. “Ready for the worst?” looks at backup, keys and rescue stick, with a page to print." },
+            new[] { "Every day", "Your desktop icons go back to their place, a program stays off the internet, the PC stays awake until a download is done, and you see which of your settings Windows changed back." },
+            new[] { "Your screen at its best", "“Check my screens” sets the sharpest picture and the highest refresh rate with one click, says whether HDR is worth it on yours, and lists what to pick with the buttons on the screen." },
+            new[] { "Everything in sight", "Gaming and Settings have more tabs, and no word is cut off any more. In every list you pick rows by dragging, and dragging over the boxes ticks them." },
+            new[] { "New parts", "Exact screens and laptops for your money, a button for the shops of your country, and steps for a quieter PC." },
+            new[] { "On every PC", "It works the same whatever language and region Windows has. The advice knows more kinds of PC: handhelds, Macs, Snapdragon laptops, virtual PCs, and a graphics card without its driver." }
         };
 
         // True when this version's notes haven't been shown on this PC yet (never on a first run: the welcome note covers that).

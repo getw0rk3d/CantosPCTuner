@@ -287,7 +287,6 @@ namespace PCTuner
             verdict = new Label { UseMnemonic = false, Font = Theme.Bold, AutoSize = true, Margin = new Padding(0, 0, 0, Ui.S(10)) };
             t.Controls.Add(verdict, 0, 1);
             grid = Ui.Grid();
-            grid.MultiSelect = false;
             var dot = Ui.Col(grid, "", 4);
             dot.AutoSizeMode = DataGridViewAutoSizeColumnMode.None; dot.Width = Ui.S(34); dot.SortMode = DataGridViewColumnSortMode.NotSortable;
             dot.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter; dot.DefaultCellStyle.Font = new Font("Segoe UI", 12f);

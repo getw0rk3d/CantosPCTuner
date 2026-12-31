@@ -254,7 +254,6 @@ namespace PCTuner
             top.Controls.Add(summary);
 
             grid = Ui.Grid();
-            grid.MultiSelect = false;
             Ui.Tr(Ui.Col(grid, "Change", 13));
             Ui.Tr(Ui.Col(grid, "Kind", 14));
             Ui.Col(grid, "Name", 30);
@@ -275,7 +274,7 @@ namespace PCTuner
             Load += async (s, e) => await Reload();
         }
 
-        Changes.Change Sel() { return grid.SelectedRows.Count > 0 ? grid.SelectedRows[0].Tag as Changes.Change : null; }
+        Changes.Change Sel() { return Ui.One<Changes.Change>(grid); }
 
         void Act()
         {

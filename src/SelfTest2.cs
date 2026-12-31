@@ -135,7 +135,7 @@ $w32tm='FakeTime'; $Fast=$true; $global:tries=0; $syncAt=2; $stuck='';
                 && Broken.Inside(@"C:\Start Menu", @"C:\Start Menu\Programs\Zqxw\Sub\a.lnk") == "Zqxw › Sub" && Broken.Inside(@"C:\Start Menu\", @"C:\Start Menu\Programs\a.lnk") == "" && Broken.Inside(@"C:\Desk", @"C:\Desk\a.lnk") == "");
             string dir = Path.Combine(Util.AppDir, "links"), real = Path.Combine(dir, "real.txt"), dead = Path.Combine(dir, "Zqxw dead.lnk");
             Directory.CreateDirectory(Path.Combine(dir, "Sub")); File.WriteAllText(real, "x");
-            Util.PS("$w=New-Object -ComObject WScript.Shell; $d='" + dir.Replace("'", "''") + "'; foreach ($x in @('Zqxw dead.lnk','C:\\Zqxw folder\\gone.exe'),@('Sub\\Zqxw good.lnk',($d+'\\real.txt'))) { $l=$w.CreateShortcut((Join-Path $d $x[0])); $l.TargetPath=$x[1]; $l.Save() }", 60000);
+            Lnk.Make(dead, @"C:\Zqxw folder\gone.exe", null, null); Lnk.Make(Path.Combine(dir, "Sub", "Zqxw good.lnk"), real, null, null);
             var place = new List<Broken.Place> { new Broken.Place { Dir = dir, Name = "Desktop" } };
             var found = Broken.Find(place); bool one = found.Count == 1 && found[0].Path == dead && found[0].Target == @"C:\Zqxw folder\gone.exe";
             var failed = one ? Broken.Remove(found) : null; bool removed = one && failed.Count == 0 && !File.Exists(dead) && Broken.Find(place).Count == 0;
@@ -232,7 +232,7 @@ $w32tm='FakeTime'; $Fast=$true; $global:tries=0; $syncAt=2; $stuck='';
                 SpeedDialog.Tester = (r, x, say, c) => { say("Zqxw"); x.When = DateTime.Now; x.One = 777; x.Drive = "C:"; x.Kind = "SSD"; x.Read = 555; x.Others = 31; return null; };
                 using (var d = new SpeedDialog(new List<string> { "C:\\" }, new DateTime(2026, 12, 3, 14, 5, 0)))
                 {
-                    var h = d.Handle; bool warned = d.VerdictNow.Contains("Dec") || d.VerdictNow.Contains("dic");
+                    var h = d.Handle; bool warned = d.VerdictNow.Contains(new DateTime(2026, 12, 3).ToString("MMM", L.Culture).TrimEnd('.').Substring(0, 2)) || d.VerdictNow.Contains(new DateTime(2026, 12, 3, 14, 5, 0).ToString("g", L.Culture));
                     Finish(d.Test());
                     Check("speed test window: shows, keeps and copies the result, and tells of a PC that went off", warned && d.Cells.Contains("777") && d.Cells.Contains("555 MB/s") && d.SaysNow.Contains("31%") && Speed.OthersOf(36.25, 16) == 30 && Speed.OthersOf(5, 16) == 0 && d.AsText().Contains("777") && Speed.Load().Count == results.Count + 1 && Speed.Load().Last().One == 777);
                     SpeedDialog.Tester = (r, x, say, c) => { c.WaitHandle.WaitOne(5000); c.ThrowIfCancellationRequested(); return null; };
@@ -422,7 +422,7 @@ $w32tm='FakeTime'; $Fast=$true; $global:tries=0; $syncAt=2; $stuck='';
             var quiet = new Dictionary<string, double> { { "0 E:", 100 }, { "1 C:", 100 }, { "2", 100 } };
             Check("live graphs: the busiest drive, C: when all are idle", LiveMeter.Letters(LiveMeter.Busiest(idle)) == "C: D:" && LiveMeter.Letters(LiveMeter.Busiest(quiet)) == "C:" && LiveMeter.Letters("2").EndsWith("2") && LiveMeter.Busiest(new Dictionary<string, double>()) == null);
             string nice = string.Join(" ", new[] { 0, 1.2e6, 3e6, 87e6, 940e6, 2.4e9 }.Select(v => (LiveRow.Nice(v, 1e6) / 1e6).ToString("0")));
-            string speeds = string.Join(" | ", new[] { 0, 5e4, 1.26e6, 12.34e6, 940e6, 2.36e9 }.Select(LiveDialog.Speed)).Replace(",", ".");
+            string speeds = string.Join(" | ", new[] { 0, 5e4, 1.26e6, 12.34e6, 940e6, 2.36e9 }.Select(LiveDialog.Speed).Select(Dot));
             Check("live graphs: scale " + nice + "; speeds " + speeds, nice == "1 2 5 100 1000 5000" && speeds == "0 Mbps | 0.1 Mbps | 1.3 Mbps | 12 Mbps | 940 Mbps | 2.4 Gbps");
             Func<string, bool, int, string> rows = (card, warm, load) =>
             {
@@ -763,7 +763,7 @@ $w32tm='FakeTime'; $Fast=$true; $global:tries=0; $syncAt=2; $stuck='';
             slow.Screens.Add(new ScreenFacts { Name = "Zqxw 27", W = 2560, H = 1440, Hz = 60, MaxHz = 165, Main = true }); slow.Screens.Add(new ScreenFacts { W = 1920, H = 1080, Hz = 59, MaxHz = 60 });
             slow.Ram.Add(new RamStick { Bytes = 1L << 34, Speed = 2133, Rated = 2133, Part = "CMK32GX4M2D3600C18  " });
             var bad = Gaming.Judge(slow);
-            Check("gaming: a badly set PC: " + string.Join("; ", bad.Where(f => f.Sev >= Sev.Warn).Select(f => f.Title)), bad.Count(f => f.Sev >= Sev.Warn) == 3 && find(slow, "165").Fix.StartsWith("url:ms-settings:") && find(slow, "3600").Sev == Sev.Warn
+            Check("gaming: a badly set PC: " + string.Join("; ", bad.Where(f => f.Sev >= Sev.Warn).Select(f => f.Title)), bad.Count(f => f.Sev >= Sev.Warn) == 3 && find(slow, "165").Fix == "screens" && find(slow, "3600").Sev == Sev.Warn
                   && bad.Count(f => f.Sev >= Sev.Info && f.Title.Contains("59")) == 0 && string.Join(" ", bad.Where(f => f.Fix != null && f.Fix.StartsWith("tweak:")).Select(f => f.Fix.Substring(6)).OrderBy(x => x)) == "gamedvr gamemode hags mouse-accel windowed" && bad.Where(f => f.Fix != null && f.Fix.StartsWith("tweak:")).All(f => Tweaks.Get(f.Fix.Substring(6)) != null || f.Fix == "tweak:hags" || f.Fix == "tweak:windowed"));
             var good = new GameInput { Slots = 2, MouseAccel = false, GameMode = true, Recording = false, Hags = true, Vrr = true, Windowed = true };
             good.Screens.Add(new ScreenFacts { Name = "Zqxw 27", W = 2560, H = 1440, Hz = 143, MaxHz = 144 });

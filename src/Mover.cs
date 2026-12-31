@@ -566,7 +566,7 @@ namespace PCTuner
             to = Ui.Combo(380); to.AccessibleName = L.T("Move to"); r2.Controls.Add(to); t.Controls.Add(r2);
             note = Wide("", Theme.Base, Theme.Muted, 2, 8); t.Controls.Add(note);
 
-            grid = Ui.Grid(); grid.MultiSelect = false; grid.AccessibleName = L.T("Folders you moved");
+            grid = Ui.Grid(); grid.AccessibleName = L.T("Folders you moved");
             Ui.Col(grid, "Folder", 34); Ui.Col(grid, "Now in", 34); Ui.Col(grid, "Size", 11).DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight; Ui.Col(grid, "What's left to do", 32);
             Ui.Wrap(grid, 3);
             Ui.Empty(grid, "Folders you move are listed here, with a button to bring them back.");
@@ -621,7 +621,7 @@ namespace PCTuner
         static FlowLayoutPanel Row() { return new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, BackColor = Theme.Bg, Margin = new Padding(0, 0, 0, Ui.S(2)) }; }
         static Label Word(string s) { var l = Ui.Lbl(s, Theme.Bold, Theme.Text); l.AutoSize = false; l.Size = new Size(Ui.S(84), Ui.S(22)); l.Margin = new Padding(0, Ui.S(8), Ui.S(4), 0); return l; }
 
-        MovedFolder Picked { get { return grid.SelectedRows.Count > 0 ? grid.SelectedRows[0].Tag as MovedFolder : null; } }
+        MovedFolder Picked { get { return Ui.One<MovedFolder>(grid); } }
         internal string Says { get { return says.Text; } }
         internal string NoteSays { get { return note.Text; } }
         void Tell(Sev s, string text) { says.Text = text; says.ForeColor = s == Sev.Info ? Theme.Text : Theme.For(s); }

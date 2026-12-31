@@ -249,7 +249,7 @@ namespace PCTuner
                             }
                             foreach (var g in Inner(f).OfType<DataGridView>().Where(x => x.Visible && x.Height < Ui.S(90))) bad.Add(win.Key + " (" + size + "): the list is only " + g.Height + " high");
                             dark.AddRange(Unreadable(f).Select(x => win.Key + ": " + x));
-                            f.Close();
+                            Look17(win.Key, f, bad); f.Close();
                         }
                     }
                     catch (Exception ex) { bad.Add(win.Key + ": " + ex.GetType().Name + " " + ex.Message); }

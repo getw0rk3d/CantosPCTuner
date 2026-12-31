@@ -221,8 +221,7 @@ namespace PCTuner
                     if (!atRoot || !(name == "Windows.old" || name == "$Windows.~BT" || name == "$Windows.~WS")) continue;
                     if (!Directory.Exists(d)) continue;
                     long before = Fs.DirSize(d, ct);
-                    Util.Run(Util.Sys("takeown.exe"), "/F \"" + d + "\" /R /A /D Y", 3600000);
-                    Util.Run(Util.Sys("icacls.exe"), "\"" + d + "\" /grant *S-1-5-32-544:F /T /C /Q", 3600000);
+                    Util.TakeOver(d, 3600000);
                     Util.Run(Util.Sys("cmd.exe"), "/c rd /s /q \"" + d + "\"", 3600000);
                     long after = Directory.Exists(d) ? Fs.DirSize(d, ct) : 0;
                     r.Freed += Math.Max(0, before - after);

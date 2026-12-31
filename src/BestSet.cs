@@ -67,7 +67,12 @@ namespace PCTuner
 
         // ---- The step to take ----
 
-        class Knob { public string Key, Name, Why; public double[] Cost; public bool Chip, Switch; public int Max { get { return Switch ? 1 : 3; } } }
+        // Values, Words: for a game with a form of its own (MoreGames.cs), what's in its file and what the menu calls it, from low to high. High: not above this one here. Soft: helps the processor too.
+        internal class Knob { public string Key, Name, Why; public double[] Cost; public string[] Values, Words; public int High = -1; public bool Chip, Switch, Soft, Memory; public int Size { get { return Switch ? 1 : Cost.Length - 1; } } public int Max { get { return High >= 0 ? High : Size; } } }
+        static Knob[] Of(GameFile f) { return f.Form == null ? knobs : f.Form.Knobs; }
+        static Knob Any(string key) { return knobs.Concat(GameForm.All.SelectMany(g => g.Knobs)).FirstOrDefault(k => k.Key == key); }
+        static int Memory(int gb) { return gb >= 11 ? 3 : gb >= 8 ? 2 : gb >= 6 ? 1 : 0; }
+        static int At(string key, string v) { var k = Any(key); int i = k == null || k.Values == null ? -1 : Array.IndexOf(k.Values, v); double d; return i >= 0 ? i : v == "True" ? 1 : v == "False" ? 0 : double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d) ? (int)d : 0; }
         // In the order in which they're worth it. Cost: about how much of a picture's time each step takes. Only rough, but the next recording shows what it really cost.
         static readonly Knob[] knobs =
         {
@@ -76,18 +81,18 @@ namespace PCTuner
             K("Volumetrics", "Fog and rays of light", "Pretty, but it costs a lot.", 0, .03, .06, .1), K("Shadow", "Shadows", "They cost a lot and you hardly notice a step less.", 0, .04, .09, .15), K("PostProcess", "Glow and blur", "Mostly a matter of taste.", 0, .02, .05, .08), K("GlobalIllumination", "Lighting", "Light that bounces off walls. The most expensive one.", 0, .08, .18, .3), S("bRayTracing", "Ray tracing", "It costs a third to half of the pictures a second.", .35),
         };
         static Knob S(string key, string name, string why, double cost) { return new Knob { Key = key, Name = name, Why = why, Cost = new[] { 0, cost, cost, cost }, Switch = true }; }
-        static Knob K(string key, string name, string why, double a, double b, double c, double d, bool chip = false) { return new Knob { Key = "sg." + key + "Quality", Name = name, Why = why, Cost = new[] { a, b, c, d }, Chip = chip }; }
+        static Knob K(string key, string name, string why, double a, double b, double c, double d, bool chip = false) { return new Knob { Key = "sg." + key + "Quality", Name = name, Why = why, Cost = new[] { a, b, c, d }, Chip = chip, Memory = key == "Texture", Soft = key == "Foliage" || key == "Shadow" }; }
         internal static readonly int[] Caps = { 30, 60, 75, 90, 100, 120, 144, 165, 170, 175, 180, 200, 240, 280, 300, 360, 480, 500, 540 };
         internal static int CapFor(int hz) { return Caps.Where(c => c <= hz + 1).DefaultIfEmpty(60).Max(); }
 
-        internal static double Cost(GameFile f, Dictionary<string, int> at, double res) { double sum = 0.45; foreach (var k in knobs) { int v; if (at.TryGetValue(k.Key, out v)) sum += k.Cost[v]; } double q = res / 100; return sum * (0.3 + 0.7 * q * q); }
+        internal static double Cost(GameFile f, Dictionary<string, int> at, double res) { double sum = 0.45; foreach (var k in Of(f)) { int v; if (at.TryGetValue(k.Key, out v)) sum += k.Cost[v]; } double q = res / 100; return sum * (0.3 + 0.7 * q * q); }
 
         // A step the way the game's own menu calls it.
         static string Step(GameFile f, Knob k, int i)
         {
-            if (k.Switch) return L.T(i > 0 ? "On" : "Off"); if (!f.Fort) return GameTune.Step(i); if (k.Key == "sg.GlobalIlluminationQuality") return L.T(new[] { "Off", "Ambient occlusion", "Lumen High", "Lumen Epic" }[i]); if (k.Key == "sg.ReflectionQuality") return L.T(new[] { "Off", "Screen space", "Lumen High", "Lumen Epic" }[i]); return i == 3 ? L.T("Epic") : GameTune.Step(i);
+            if (k.Words != null) return L.T(k.Words[i]); if (k.Switch) return L.T(i > 0 ? "On" : "Off"); if (!f.Fort) return GameTune.Step(i); if (k.Key == "sg.GlobalIlluminationQuality") return L.T(new[] { "Off", "Ambient occlusion", "Lumen High", "Lumen Epic" }[i]); if (k.Key == "sg.ReflectionQuality") return L.T(new[] { "Off", "Screen space", "Lumen High", "Lumen Epic" }[i]); return i == 3 ? L.T("Epic") : GameTune.Step(i);
         }
-        static BestChange Change(GameFile f, Knob k, int to) { return new BestChange { Key = k.Key, Name = k.Name, Why = k.Why, From = Step(f, k, f.Level[k.Key]), To = Step(f, k, to), Old = f.Raw[k.Key], New = k.Switch ? (to > 0 ? "True" : "False") : GameFile.Like(f.Raw[k.Key], to) }; }
+        static BestChange Change(GameFile f, Knob k, int to) { return new BestChange { Key = k.Key, Name = k.Name, Why = k.Why, From = Step(f, k, f.Level[k.Key]), To = Step(f, k, to), Old = f.Raw[k.Key], New = k.Values != null ? k.Values[to] : k.Switch ? (to > 0 ? "True" : "False") : GameFile.Like(f.Raw[k.Key], to) }; }
 
         // Fortnite can draw in two ways: "Performance" leaves out shadows, light and reflections, and DirectX 12 has it all. The step to start
         // with there, for this graphics card and screen; 0: better not. Epic asks for an RTX 3070 (145 in our list) for its highest step.
@@ -130,19 +135,19 @@ namespace PCTuner
         internal static void Keep(string game, int wish, string pc, GameFile f)
         {
             string key = KeyOf(game) + "." + wish; if (f == null) { if (Settings.Get(key) != null) Settings.Set(key, null); return; } var l = new List<string> { pc.Replace(";", "") }; if (f.Fort && f.Raw.ContainsKey(ModeKey)) l.Add(ModeKey + "=" + f.Raw[ModeKey]); if (f.CanRes) l.Add("res=" + f.Res.ToString("0.##", CultureInfo.InvariantCulture)); if (f.Cap > 0) l.Add("cap=" + f.Cap);
-            l.AddRange(knobs.Where(k => f.Level.ContainsKey(k.Key) && !f.Sets(k.Key)).Select(k => k.Key + "=" + f.Level[k.Key])); string s = string.Join(";", l); if (Settings.Get(key) != s) Settings.Set(key, s);
+            l.AddRange(Of(f).Where(k => f.Level.ContainsKey(k.Key) && !f.Sets(k.Key)).Select(k => k.Key + "=" + f.Level[k.Key])); string s = string.Join(";", l); if (Settings.Get(key) != s) Settings.Set(key, s);
         }
         internal static string Kept(string game, int wish, string pc) { string s = Settings.Get(KeyOf(game) + "." + wish); return s != null && s.Split(';')[0] == pc.Replace(";", "") ? s : null; }
         internal static List<BestChange> Again(GameFile f, string kept)
         {
             var to = kept.Split(';').Skip(1).Select(x => x.Split(new[] { '=' }, 2)).Where(x => x.Length == 2).GroupBy(x => x[0]).ToDictionary(g => g.Key, g => g.First()[1]); var l = new List<BestChange>(); string v; double res; int i;
             if (f.Fort && to.TryGetValue(ModeKey, out v) && f.Raw.ContainsKey(ModeKey) && Regex.IsMatch(v, "^(es31|sm5|sm6)$") && !f.Is(ModeKey, v)) l.Add(ModeTo(f, v, v == "es31" ? LightWhy : ModeWhy)); if (f.CanRes && to.TryGetValue("res", out v) && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out res) && res >= 25 && res <= 100) l.AddRange(Sharper(f, res));
-            foreach (var k in knobs.Where(k => f.Level.ContainsKey(k.Key) && !f.Sets(k.Key))) if (to.TryGetValue(k.Key, out v) && int.TryParse(v, out i) && i >= 0 && i <= k.Max && i != f.Level[k.Key]) l.Add(Change(f, k, i)); if (to.TryGetValue("cap", out v) && int.TryParse(v, out i) && i >= 30 && i <= 1000) l.AddRange(Limit(f, i)); return l;
+            foreach (var k in Of(f).Where(k => f.Level.ContainsKey(k.Key) && !f.Sets(k.Key))) if (to.TryGetValue(k.Key, out v) && int.TryParse(v, out i) && i >= 0 && i <= k.Size && i != f.Level[k.Key]) l.Add(Change(f, k, i)); if (to.TryGetValue("cap", out v) && int.TryParse(v, out i) && i >= 30 && i <= 1000) l.AddRange(Limit(f, i)); return l;
         }
         // Whether these make the picture less work than now, or more. 0: not to compare, in another mode.
         internal static double Shift(GameFile f, List<BestChange> l)
         {
-            if (Switches(l)) return 0; var at = f.Level.Where(k => f.Uses(k.Key)).ToDictionary(k => k.Key, k => k.Value); double was = Cost(f, at, f.Res), res = f.Res; foreach (var c in l) { if (c.Key == "sg.ResolutionQuality") res = double.Parse(c.New, CultureInfo.InvariantCulture); else if (at.ContainsKey(c.Key)) at[c.Key] = c.New == "True" ? 1 : c.New == "False" ? 0 : (int)double.Parse(c.New, CultureInfo.InvariantCulture); } return Cost(f, at, res) - was;
+            if (Switches(l)) return 0; var at = f.Level.Where(k => f.Uses(k.Key)).ToDictionary(k => k.Key, k => k.Value); double was = Cost(f, at, f.Res), res = f.Res; foreach (var c in l) { if (c.Key == "sg.ResolutionQuality") res = double.Parse(c.New, CultureInfo.InvariantCulture); else if (at.ContainsKey(c.Key)) at[c.Key] = At(c.Key, c.New); } return Cost(f, at, res) - was;
         }
 
         static IEnumerable<BestChange> Sharper(GameFile f, double res)
@@ -151,7 +156,7 @@ namespace PCTuner
             if (res > f.Res - 0.5 && f.Is("bUseDynamicResolution", "True")) yield return new BestChange { Key = "bUseDynamicResolution", Name = "Dynamic 3D resolution", Why = DynWhy, From = L.T("On"), To = L.T("Off"), Old = f.Raw["bUseDynamicResolution"], New = "False" };
         }
         const string DynWhy = "The game makes the picture blurrier by itself when there's much to do. Switched off, it stays sharp.";
-        static IEnumerable<BestChange> Limit(GameFile f, int cap) { if (cap != f.Cap && f.Raw.ContainsKey("FrameRateLimit")) yield return new BestChange { Key = "FrameRateLimit", Name = "Limit (pictures a second)", Why = "More than the screen can show only makes the card warm and loud.", From = f.Cap < 0 ? L.T("none") : f.Cap.ToString(), To = cap.ToString(), Old = f.Raw["FrameRateLimit"], New = GameFile.Like(f.Raw["FrameRateLimit"], cap) }; }
+        static IEnumerable<BestChange> Limit(GameFile f, int cap) { if (f.Form != null) cap = Math.Min(cap, f.Form.MostCap); if (cap != f.Cap && f.Raw.ContainsKey("FrameRateLimit")) yield return new BestChange { Key = "FrameRateLimit", Name = "Limit (pictures a second)", Why = "More than the screen can show only makes the card warm and loud.", From = f.Cap < 0 ? L.T("none") : f.Cap.ToString(), To = cap.ToString(), Old = f.Raw["FrameRateLimit"], New = GameFile.Like(f.Raw["FrameRateLimit"], cap) }; }
 
         // gb: the graphics card's memory. chip: how busy the processor was, in percent. deep: see Deep, 0 when the player wants it smooth
         // rather than beautiful. rays: the card can do ray tracing.
@@ -159,22 +164,22 @@ namespace PCTuner
         {
             if (deep == 0 && f.Fort && !f.Light && f.Raw.ContainsKey(ModeKey) && (b.Way == Way.Chip || b.Way == Way.Down && b.Room < 0.85)) return Fastest(f, gb, hz, chip, strong);   // far too slow for that goal: not in many small steps
             if (b.Way == Way.Up && deep > 0 && f.Fort && !f.Deep && f.Raw.ContainsKey(ModeKey)) return Everything(f, deep, gb, hz, chip);
-            var use = knobs.Where(k => f.Level.ContainsKey(k.Key) && f.Uses(k.Key)).ToList(); var at = use.ToDictionary(k => k.Key, k => f.Level[k.Key]); double res = f.Res; bool sharp = f.CanRes; double from = Cost(f, at, res), may = from * (b.Room <= 1.4 ? b.Room : Math.Min(3, 1.4 + (b.Room - 1.4) * 0.7)); Func<double> cost = () => Cost(f, at, res); int cap = f.Cap;
+            var use = Of(f).Where(k => f.Level.ContainsKey(k.Key) && f.Uses(k.Key)).ToList(); var at = use.ToDictionary(k => k.Key, k => f.Level[k.Key]); double res = f.Res; bool sharp = f.CanRes; double from = Cost(f, at, res), may = from * (b.Room <= 1.4 ? b.Room : Math.Min(3, 1.4 + (b.Room - 1.4) * 0.7)); Func<double> cost = () => Cost(f, at, res); int cap = f.Cap;
             if (b.Way == Way.Up)
             {
-                foreach (var k in use.Where(k => k.Key == "sg.TextureQuality")) for (int i = 0; i < (card < 50 ? 2 : card < 75 ? 1 : 0); i++) if (at[k.Key] < (gb >= 11 ? 3 : gb >= 8 ? 2 : gb >= 6 ? 1 : 0)) at[k.Key]++;   // free, as long as there's memory
+                foreach (var k in use.Where(k => k.Memory)) for (int i = 0; i < (card < 50 ? 2 : card < 75 ? 1 : 0); i++) if (at[k.Key] < Memory(gb)) at[k.Key]++;   // free, as long as there's memory
                 bool wait = f.Fast && b.Room < 1.8;   // the upscaler first: see Also
                 Action<double> clear = to => { while (sharp && res + 5 <= to + 0.01) { res += 5; if (cost() > may) { res -= 5; break; } } }; clear(70);   // a blurry picture first
-                for (int round = 0; round < 3 && !wait; round++) foreach (var k in use.Where(k => k.Key != "sg.TextureQuality" && !(k.Chip && (chip > 70 || round > 0)))) if (at[k.Key] < k.Max && (!sharp || res >= 65) && (k.Key != "bRayTracing" || rays && round == 2)) { at[k.Key]++; if (cost() > may) at[k.Key]--; }
+                for (int round = 0; round < 3 && !wait; round++) foreach (var k in use.Where(k => !k.Memory && !(k.Chip && (chip > 70 || round > 0)))) if (at[k.Key] < k.Max && (!sharp || res >= 65) && (k.Key != "bRayTracing" || rays && round == 2)) { at[k.Key]++; if (cost() > may) at[k.Key]--; }
                 clear(100);
             }
             else if (b.Way == Way.Down || b.Way == Way.Hot)
             {
-                for (int round = 0; round < (sharp ? 3 : 1) && cost() > may; round++) { foreach (var k in Enumerable.Reverse(use).Where(k => k.Cost[3] > 0)) if (at[k.Key] > 0 && cost() > may) at[k.Key]--; while (sharp && cost() > may && res - 5 >= (round == 0 ? 70 : 50)) res -= 5; }
+                for (int round = 0; round < (sharp ? 3 : 1) && cost() > may; round++) { foreach (var k in Enumerable.Reverse(use).Where(k => k.Cost[k.Cost.Length - 1] > 0)) if (at[k.Key] > 0 && cost() > may) at[k.Key]--; while (sharp && cost() > may && res - 5 >= (round == 0 ? 70 : 50)) res -= 5; }
                 if (b.Way == Way.Hot && cap != 0) { int now = cap < 0 ? CapFor(hz) : cap; cap = Math.Max(60, Caps.Where(c => c < now).DefaultIfEmpty(60).Max()); }
             }
-            else if (b.Way == Way.Chip) foreach (var k in use.Where(k => k.Chip || k.Key == "sg.FoliageQuality" || k.Key == "sg.ShadowQuality")) at[k.Key] = Math.Max(0, at[k.Key] - 1);
-            else if (b.Way == Way.Card) foreach (var k in use.Where(k => k.Key == "sg.TextureQuality")) at[k.Key] = Math.Max(0, at[k.Key] - 1);
+            else if (b.Way == Way.Chip) foreach (var k in use.Where(k => k.Chip || k.Soft)) at[k.Key] = Math.Max(0, at[k.Key] - 1);
+            else if (b.Way == Way.Card) foreach (var k in use.Where(k => k.Memory)) at[k.Key] = Math.Max(0, at[k.Key] - 1);
             if (b.Way != Way.NotYet && b.Way != Way.Crashed && b.Way != Way.Hot && hz >= 60 && (cap < 0 || cap > hz + 5)) cap = CapFor(hz);   // more than the screen shows only makes heat
 
             var l = new List<BestChange>(); if (sharp && (b.Way == Way.Up || Math.Abs(res - f.Res) > 0.5)) l.AddRange(Sharper(f, res)); foreach (var k in use) if (at[k.Key] != f.Level[k.Key]) l.Add(Change(f, k, at[k.Key]));
@@ -184,7 +189,7 @@ namespace PCTuner
         static string Pct(double v) { return Math.Round(v).ToString("0") + "%"; }
 
         // What the file says now, for the list.
-        internal static List<TuneLine> Now(GameFile f) { var l = new List<TuneLine>(); if (f.Fort && f.Raw.ContainsKey(ModeKey)) l.Add(new TuneLine { Name = ModeName, Value = Mode(f.Raw[ModeKey]), Why = ModeWhy }); if (f.CanRes) l.Add(new TuneLine { Name = "3D resolution", Value = Pct(f.Res), Why = "How sharp the picture is: the game draws a smaller one and stretches it." }); if (f.CanRes && f.Raw.ContainsKey("bUseDynamicResolution")) l.Add(new TuneLine { Name = "Dynamic 3D resolution", Value = L.T(f.Is("bUseDynamicResolution", "True") ? "On" : "Off"), Why = DynWhy }); l.AddRange(knobs.Where(k => f.Level.ContainsKey(k.Key) && f.Uses(k.Key)).Select(k => new TuneLine { Name = k.Name, Value = Step(f, k, f.Level[k.Key]), Why = k.Why })); if (f.Cap != 0) l.Add(new TuneLine { Name = "Limit (pictures a second)", Value = f.Cap < 0 ? L.T("none") : f.Cap.ToString(), Why = "More than the screen can show only makes the card warm and loud." }); return l; }
+        internal static List<TuneLine> Now(GameFile f) { var l = new List<TuneLine>(); if (f.Fort && f.Raw.ContainsKey(ModeKey)) l.Add(new TuneLine { Name = ModeName, Value = Mode(f.Raw[ModeKey]), Why = ModeWhy }); if (f.CanRes) l.Add(new TuneLine { Name = "3D resolution", Value = Pct(f.Res), Why = "How sharp the picture is: the game draws a smaller one and stretches it." }); if (f.CanRes && f.Raw.ContainsKey("bUseDynamicResolution")) l.Add(new TuneLine { Name = "Dynamic 3D resolution", Value = L.T(f.Is("bUseDynamicResolution", "True") ? "On" : "Off"), Why = DynWhy }); l.AddRange(Of(f).Where(k => f.Level.ContainsKey(k.Key) && f.Uses(k.Key)).Select(k => new TuneLine { Name = k.Name, Value = Step(f, k, f.Level[k.Key]), Why = k.Why })); if (f.Cap != 0) l.Add(new TuneLine { Name = "Limit (pictures a second)", Value = f.Cap < 0 ? L.T("none") : f.Cap.ToString(), Why = "More than the screen can show only makes the card warm and loud." }); return l; }
 
         // What counts most in a game with an upscaler or ray tracing, but only its own menu can set.
         internal static List<TuneLine> Also(GameFile f, BestLook b)
@@ -214,7 +219,7 @@ namespace PCTuner
             var f = GameFile.Read(path); if (f == null) return L.T("The game's settings can't be read any more."); if (f.Locked) return L.T("You made the game's settings file read-only, so it stays as it is."); if (l.Any(c => !f.Raw.ContainsKey(c.Key) || f.Raw[c.Key] != c.Old)) return L.T("The game's settings changed in the meantime. Look again.");
             try
             {
-                File.Copy(path, Path.Combine(History.NewBackupFolder(), Path.GetFileName(path)), true); var to = l.ToDictionary(c => c.Key, c => c.New); var also = f.Follow(to); foreach (var k in also) to[k.Key] = k.Value; var old = to.Keys.ToDictionary(k => k, k => f.Raw[k]);
+                string keep = History.NewBackupFolder(); foreach (var p in f.Files) File.Copy(p, Path.Combine(keep, Path.GetFileName(p)), true); var to = l.ToDictionary(c => c.Key, c => c.New); var also = f.Follow(to); foreach (var k in also) to[k.Key] = k.Value; var old = to.Keys.ToDictionary(k => k, k => f.Raw[k]);
                 f.Save(to); var back = GameFile.Read(path); if (back == null || to.Any(k => back.Raw[k.Key] != k.Value)) return L.T("The game's settings couldn't be saved.");
                 History.Add("Gaming", L.F("Settings of {0}", game), string.Join(", ", l.Select(c => L.T(c.Name) + ": " + c.From + " → " + c.To)), "gameset", path + "\n" + (folder ?? "") + "\n" + string.Join("\n", old.Select(k => k.Key + "=" + k.Value).Concat(to.Select(k => ">" + k.Key + "=" + k.Value)))); return null;   // ">": what it was set to, for Lost
             }
@@ -227,15 +232,23 @@ namespace PCTuner
         internal static List<string> Lost(GameFile f)
         {
             var l = new List<string>(); var h = f == null ? null : Last(f.Path); if (h == null) return l; var set = h.UndoData.Split('\n').Where(x => x.StartsWith(">", StringComparison.Ordinal)).Select(x => x.Substring(1).Split(new[] { '=' }, 2)).Where(x => x.Length == 2).GroupBy(x => x[0]).ToDictionary(g => g.Key, g => g.First()[1]);
-            foreach (var k in set) { if (f.Sets(k.Key)) continue; string now, own = GameFile.Master(k.Key), name = k.Key == ModeKey ? ModeName : k.Key == "sg.ResolutionQuality" ? "3D resolution" : k.Key == "bUseDynamicResolution" ? "Dynamic 3D resolution" : k.Key == "FrameRateLimit" ? "Limit (pictures a second)" : knobs.Where(q => q.Key == k.Key).Select(q => q.Name).FirstOrDefault(); if (name == null) continue; string key = own != null && set.ContainsKey(own) ? own : k.Key; double x, y; if (!f.Raw.TryGetValue(key, out now)) continue; if (double.TryParse(now, NumberStyles.Float, CultureInfo.InvariantCulture, out x) && double.TryParse(set[key], NumberStyles.Float, CultureInfo.InvariantCulture, out y) ? Math.Abs(x - y) > 0.5 : !now.Equals(set[key], StringComparison.OrdinalIgnoreCase)) l.Add(name); } return l.Contains(ModeName) ? new List<string> { ModeName } : l;   // the rest comes with it
+            foreach (var k in set) { if (f.Sets(k.Key)) continue; string now, own = GameFile.Master(k.Key), name = k.Key == ModeKey ? ModeName : k.Key == "sg.ResolutionQuality" ? "3D resolution" : k.Key == "bUseDynamicResolution" ? "Dynamic 3D resolution" : k.Key == "FrameRateLimit" ? "Limit (pictures a second)" : Any(k.Key) == null ? null : Any(k.Key).Name; if (name == null) continue; string key = own != null && set.ContainsKey(own) ? own : k.Key; double x, y; if (!f.Raw.TryGetValue(key, out now)) continue; if (double.TryParse(now, NumberStyles.Float, CultureInfo.InvariantCulture, out x) && double.TryParse(set[key], NumberStyles.Float, CultureInfo.InvariantCulture, out y) ? Math.Abs(x - y) > 0.5 : !now.Equals(set[key], StringComparison.OrdinalIgnoreCase)) l.Add(name); } return l.Contains(ModeName) ? new List<string> { ModeName } : l;   // the rest comes with it
         }
+
+        // A game's settings in short, for a recording: which mode, how sharp, the limit, and every step. And their names, for comparing two of them.
+        internal static List<KeyValuePair<string, string>> Said(GameFile f)
+        {
+            var l = new List<KeyValuePair<string, string>>(); Action<string, string> add = (k, v) => l.Add(new KeyValuePair<string, string>(k, v)); if (f.Fort && f.Raw.ContainsKey(ModeKey)) add(ModeKey, f.Raw[ModeKey]); if (f.CanRes) add("res", f.Res.ToString("0.##", CultureInfo.InvariantCulture)); add("cap", f.Cap.ToString(CultureInfo.InvariantCulture)); foreach (var k in Of(f).Where(k => f.Level.ContainsKey(k.Key) && f.Uses(k.Key))) add(k.Key, f.Level[k.Key].ToString()); return l;
+        }
+        internal static string SaidName(string key) { return L.T(key == ModeKey ? ModeName : key == "res" ? "3D resolution" : key == "cap" ? "Limit (pictures a second)" : Any(key) == null ? key : Any(key).Name); }
+        internal static string SaidValue(string key, string v) { int i; var k = Any(key); if (key == ModeKey) return Mode(v); if (key == "res") return v + "%"; if (!int.TryParse(v, out i)) return v; if (key == "cap") return i <= 0 ? L.T("none") : v; return k == null ? v : k.Words != null ? L.T(k.Words[Math.Max(0, Math.Min(k.Size, i))]) : k.Switch ? L.T(i > 0 ? "On" : "Off") : GameTune.Step(Math.Max(0, Math.Min(3, i))); }
 
         // For History: puts back the lines that were changed, and leaves what the game changed since.
         internal static string Undo(string data)
         {
-            var p = data.Split('\n'); if (p.Length < 3 || !Path.GetFileName(p[0]).Equals(GameFile.Name, StringComparison.OrdinalIgnoreCase)) return "Bad history entry."; if (Runs(p[1])) return L.T("Close the game first: it writes its settings again when it's closed.");
+            var p = data.Split('\n'); if (p.Length < 3 || !Path.GetFileName(p[0]).Equals(GameFile.Name, StringComparison.OrdinalIgnoreCase) && GameForm.Of(p[0]) == null) return "Bad history entry."; if (Runs(p[1])) return L.T("Close the game first: it writes its settings again when it's closed.");
             var f = GameFile.Read(p[0]); if (f == null) return L.T("The game's settings can't be read any more."); if (f.Locked) return L.T("You made the game's settings file read-only, so it stays as it is.");
-            f.Save(p.Skip(2).Select(x => x.Split(new[] { '=' }, 2)).Where(x => x.Length == 2 && f.Raw.ContainsKey(x[0]) && GameFile.Fine(x[1])).ToDictionary(x => x[0], x => x[1])); return null;
+            f.Save(p.Skip(2).Select(x => x.Split(new[] { '=' }, 2)).Where(x => x.Length == 2 && f.Raw.ContainsKey(x[0]) && (f.Form != null ? f.Form.Good(x[0], x[1]) : GameFile.Fine(x[1]))).ToDictionary(x => x[0], x => x[1])); return null;
         }
 
         // ---- What's kept for each game: what matters to the player, how the PC compares with what was expected, and since when ----
@@ -262,7 +275,7 @@ namespace PCTuner
     class GameFile
     {
         internal const string Name = "GameUserSettings.ini"; const string Part = "[ScalabilityGroups]";
-        public string Path; public bool Locked, Light, CanRes, Fast, Rays, Fort; public double Res = 100; public int Cap; public Dictionary<string, int> Level = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase); public Dictionary<string, string> Raw = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); string text; Encoding enc; byte[] mark;
+        public GameForm Form; public string Path; public bool Locked, Light, CanRes, Fast, Rays, Fort; public double Res = 100; public int Cap; public Dictionary<string, int> Level = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase); public Dictionary<string, string> Raw = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); string text; Encoding enc; byte[] mark;
         static readonly string[] extra = { "FrameRateLimit", "ResolutionSizeX", "ResolutionSizeY", "DesiredScreenWidth", "DesiredScreenHeight", "LastUserConfirmedDesiredScreenWidth", "LastUserConfirmedDesiredScreenHeight", "NeverUpscaledResolutionQuality", "DesiredGlobalIlluminationQuality", "DesiredReflectionQuality" }, words = { "PreferredFeatureLevel", "PreferredRHI", "FortAntiAliasingMethod", "bUseDynamicResolution", "bUseNanite", "bRayTracing" };   // words: only Fortnite's
         internal bool Deep { get { return Fort && !Light && !Is("PreferredFeatureLevel", "sm5"); } }   // Fortnite with DirectX 12
         internal bool Is(string key, string value) { string v; return Raw.TryGetValue(key, out v) && v.Equals(value, StringComparison.OrdinalIgnoreCase); }
@@ -274,7 +287,7 @@ namespace PCTuner
         internal static string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         internal static string Find(string folder)
         {
-            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return null; var names = new List<string>();
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return null; string own = GameForm.Find(folder); if (own != null) return own; var names = new List<string>();
             try { names.AddRange(new DirectoryInfo(folder).GetDirectories().Where(d => !d.Name.Equals("Engine", StringComparison.OrdinalIgnoreCase) && Directory.Exists(System.IO.Path.Combine(d.FullName, "Binaries"))).Select(d => d.Name)); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             if (names.Count == 0) return null; names.Add(new DirectoryInfo(folder).Name); FileInfo best = null;
             foreach (var n in names) foreach (var os in new[] { "WindowsClient", "Windows", "WindowsNoEditor", "WinGDK", "WinGDKClient" }) { var f = new FileInfo(System.IO.Path.Combine(Local, n, "Saved", "Config", os, Name)); if (f.Exists && f.Length < 4 * 1048576 && (best == null || f.LastWriteTimeUtc > best.LastWriteTimeUtc)) best = f; } return best == null ? null : best.FullName;
@@ -286,6 +299,7 @@ namespace PCTuner
             {
                 if (path == null || !File.Exists(path)) return null; var b = File.ReadAllBytes(path); var f = new GameFile { Path = path, Locked = (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0 }; bool wide = b.Length > 1 && b[0] == 0xFF && b[1] == 0xFE, utf = b.Length > 2 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF;
                 f.mark = b.Take(wide ? 2 : utf ? 3 : 0).ToArray(); f.enc = wide ? new UnicodeEncoding(false, false) : Encoding.GetEncoding(28591); f.text = f.enc.GetString(b, f.mark.Length, b.Length - f.mark.Length); if (!f.enc.GetBytes(f.text).SequenceEqual(b.Skip(f.mark.Length))) return null;   // must come out exactly as it went in
+                f.Form = GameForm.Of(path); if (f.Form != null) { f.Form.Fill(f, f.text); foreach (var p in f.Files) if ((File.GetAttributes(p) & FileAttributes.ReadOnly) != 0) f.Locked = true; return f.Level.Count == 0 ? null : f; }
                 int at = f.text.IndexOf(Part, StringComparison.OrdinalIgnoreCase); if (at < 0) return null; f.Fort = f.text.IndexOf("FortGameUserSettings]", StringComparison.OrdinalIgnoreCase) >= 0;
                 foreach (Match m in Regex.Matches(f.Groups_(), @"(?m)^(sg\.\w+)=(-?\d+(?:\.\d+)?)[ \t]*\r?$")) if (!f.Raw.ContainsKey(m.Groups[1].Value)) { f.Raw[m.Groups[1].Value] = m.Groups[2].Value; int v; if (int.TryParse(m.Groups[2].Value, out v) && v >= 0 && v <= 3) f.Level[m.Groups[1].Value] = v; }
                 foreach (var k in extra) { var m = Regex.Match(f.text, @"(?m)^" + k + @"=(-?\d+(?:\.\d+)?)[ \t]*\r?$"); if (m.Success) f.Raw[k] = m.Groups[1].Value; }
@@ -312,7 +326,7 @@ namespace PCTuner
         // The lines that belong to those: where the game keeps one of them twice, and the size of the picture that belongs to the 3D resolution, where it matches now.
         internal Dictionary<string, string> Follow(Dictionary<string, string> to)
         {
-            var l = new Dictionary<string, string>(); string v; double res; if (Fort) foreach (var k in to) { string own = Master(k.Key); if (own != null && Raw.ContainsKey(own)) l[own] = Like(Raw[own], double.Parse(k.Value, CultureInfo.InvariantCulture)); }
+            var l = new Dictionary<string, string>(); string v; double res; if (Form != null) { string on = Form.Id + "." + Form.CapOn; if (to.ContainsKey("FrameRateLimit") && Raw.ContainsKey(on) && Raw[on] != "true") l[on] = "true"; return l; } if (Fort) foreach (var k in to) { string own = Master(k.Key); if (own != null && Raw.ContainsKey(own)) l[own] = Like(Raw[own], double.Parse(k.Value, CultureInfo.InvariantCulture)); }
             if (to.TryGetValue("PreferredFeatureLevel", out v) && v == "sm6") { if (Raw.ContainsKey("PreferredRHI") && !Is("PreferredRHI", "dx12")) l["PreferredRHI"] = "dx12"; if (Raw.ContainsKey("FortAntiAliasingMethod") && Regex.IsMatch(Raw["FortAntiAliasingMethod"], "^(FXAA|Disabled|None|Off)$", RegexOptions.IgnoreCase)) l["FortAntiAliasingMethod"] = "TAA"; }   // DirectX 12 without smooth edges flickers
             else if (v == "es31" && Is("PreferredRHI", "dx12")) l["PreferredRHI"] = "dx11";
             if (!to.TryGetValue("sg.ResolutionQuality", out v) || !double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out res)) return l; double was = Num("sg.ResolutionQuality");
@@ -324,8 +338,9 @@ namespace PCTuner
 
         internal string With(Dictionary<string, string> to)
         {
-            string s = text; foreach (var k in to.Where(k => Fine(k.Value))) { int from = k.Key.StartsWith("sg.", StringComparison.OrdinalIgnoreCase) ? s.IndexOf(Part, StringComparison.OrdinalIgnoreCase) : 0; var m = new Regex(@"^" + Regex.Escape(k.Key) + @"=(-?\d+(?:\.\d+)?|[A-Za-z]\w{0,23})(?=[ \t]*\r?$)", RegexOptions.Multiline | RegexOptions.IgnoreCase).Match(s, from); if (m.Success) s = s.Substring(0, m.Groups[1].Index) + k.Value + s.Substring(m.Groups[1].Index + m.Groups[1].Length); } return s;
+            if (Form != null) return Form.With(text, to); string s = text; foreach (var k in to.Where(k => Fine(k.Value))) { int from = k.Key.StartsWith("sg.", StringComparison.OrdinalIgnoreCase) ? s.IndexOf(Part, StringComparison.OrdinalIgnoreCase) : 0; var m = new Regex(@"^" + Regex.Escape(k.Key) + @"=(-?\d+(?:\.\d+)?|[A-Za-z]\w{0,23})(?=[ \t]*\r?$)", RegexOptions.Multiline | RegexOptions.IgnoreCase).Match(s, from); if (m.Success) s = s.Substring(0, m.Groups[1].Index) + k.Value + s.Substring(m.Groups[1].Index + m.Groups[1].Length); } return s;
         }
-        internal void Save(Dictionary<string, string> to) { File.WriteAllBytes(Path, mark.Concat(enc.GetBytes(With(to))).ToArray()); }
+        internal string[] Files { get { string two = Form == null ? null : Form.Twin(Path); return two == null ? new[] { Path } : new[] { Path, two }; } }
+        internal void Save(Dictionary<string, string> to) { File.WriteAllBytes(Path, mark.Concat(enc.GetBytes(With(to))).ToArray()); foreach (var p in Files.Skip(1)) File.WriteAllBytes(p, enc.GetBytes(Form.With(enc.GetString(File.ReadAllBytes(p)), to))); }
     }
 }

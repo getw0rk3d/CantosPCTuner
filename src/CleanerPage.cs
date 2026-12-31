@@ -40,7 +40,7 @@ namespace PCTuner
             weekly.Dock = DockStyle.Bottom; weekly.Padding = new Padding(0, Ui.S(6), 0, 0);
             Guard(weekly);
             weekly.CheckedChanged += async (s, e) => { if (!settingWeekly) await Run(weekly.Checked ? "Turning on the weekly clean…" : "Turning off the weekly clean…", SetWeekly); };
-            Ui.Layout(Body, grid, weekly, hint);
+            Ui.Layout(Body, grid, weekly, hint); Body.Layout += (s, e) => { int w = Body.ClientSize.Width; if (w > 0 && weekly.MaximumSize.Width != w) weekly.MaximumSize = new System.Drawing.Size(w, 0); };   // two lines in a narrow window
         }
 
         readonly CheckBox weekly;

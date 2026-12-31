@@ -36,12 +36,22 @@ namespace PCTuner
 
     static class Health
     {
+        internal static Finding NoAnswer() { return new Finding(Sev.Warn, "System", "Windows' list of hardware doesn't answer", "Parts, drivers and drives can't be checked, here or in other programs. Repair → “Repair Windows' list of hardware” helps most of the time.", "repair"); }
+
+        // Opened with an administrator's password by somebody without administrator rights.
+        internal static Finding OtherUser(string who, string asWho)
+        {
+            return new Finding(Sev.Warn, "System", L.F("Opened with the account {0}", asWho), L.F("You're signed in as {0}. What's for the whole PC works as usual, but start-up apps, personal folders and the switches for one person are the ones of {1}, not yours. For your own, open the app again and press No when Windows asks.", who, asWho), null);
+        }
+
         public static List<Finding> Checks()
         {
             var f = new List<Finding>();
             const string A = "System";
+            string who = Util.SignedIn(); if (who != null) f.Add(OtherUser(who, Environment.UserName));
 
             var os = Util.Wmi("SELECT LastBootUpTime, TotalVisibleMemorySize, FreePhysicalMemory FROM Win32_OperatingSystem").FirstOrDefault();
+            if (os == null) f.Add(NoAnswer());
             if (os != null)
             {
                 var boot = Util.CimDate(Util.Prop(os, "LastBootUpTime"));
@@ -133,17 +143,16 @@ namespace PCTuner
             if (Util.IsAdmin) f.AddRange(DiskHealth.Check());
 
             var trim = Util.Run(Util.Sys("fsutil.exe"), "behavior query DisableDeleteNotify", 15000);
-            if (Regex.IsMatch(trim.Out, @"NTFS DisableDeleteNotify\s*=\s*1"))
+            if (Tweaks.Trim(trim.Out) == false)
                 f.Add(new Finding(Sev.Warn, "Storage", "TRIM is turned off", L.T("SSDs slow down without TRIM, which keeps them fast.") + (Util.IsAdmin ? "" : " " + L.T("Turning it on needs administrator.")), null).WithFix(Util.IsAdmin ? "tweak:trim" : null, Util.IsAdmin ? "Turn on" : null));
-            else if (Regex.IsMatch(trim.Out, @"NTFS DisableDeleteNotify\s*=\s*0"))
+            else if (Tweaks.Trim(trim.Out) == true)
                 f.Add(new Finding(Sev.Good, "Storage", "TRIM is on for SSDs", "", null));
 
             var pc = Util.Run(Util.Sys("powercfg.exe"), "/getactivescheme", 15000);
-            var pm = Regex.Match(pc.Out, @"\(([^)]+)\)");
-            if (pm.Success)
+            string plan = Tweaks.PlanName(pc.Out);
+            if (plan != null)
             {
-                string plan = pm.Groups[1].Value;
-                f.Add(plan.IndexOf("saver", StringComparison.OrdinalIgnoreCase) >= 0
+                f.Add(Tweaks.IsSaver(pc.Out)
                     ? new Finding(Sev.Warn, A, L.F("Power plan: {0}", plan), "Power saver slows the PC down. Balanced is Windows' normal plan.", null).WithFix("power-balanced", "Use Balanced")
                     : new Finding(Sev.Good, A, L.F("Power plan: {0}", plan), "", null));
             }
@@ -238,6 +247,7 @@ namespace PCTuner
                 new ScanStep("Missing components", Components),
                 new ScanStep("Old driver packages", Packages),
                 new ScanStep("Windows tidy-up", Tidy),
+                new ScanStep("Windows changed it back", s => ChangedBack.Check()),
                 new ScanStep("Battery", s => Battery.Check()),
                 new ScanStep("Backup", s => Backups.Check()),
                 new ScanStep("Security", SecurityCheck)
@@ -343,6 +353,7 @@ namespace PCTuner
             var f = new List<Finding>();
             var dev = Drivers.ProblemDevices();
             var drv = Drivers.InstalledDrivers();
+            if (drv.Count == 0 && Util.NoWmi) return f;   // no answer isn't "all fine": the tile shows a dash
             s.Devices = dev; s.Drivers = drv;
             s.Keys = Drivers.KeyComponents(drv);
             foreach (var d in dev)

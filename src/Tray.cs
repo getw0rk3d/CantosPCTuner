@@ -64,7 +64,7 @@ namespace PCTuner
                         else if (id == "exit") { if (OffDialog.Waiting && MessageBox.Show(L.T("Turn off later is waiting. Close everything? Then the PC stays on."), "Cantos PC Tuner", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return; leave(); }
                     };
                     icon.ContextMenuStrip = Menu(act); icon.MouseDoubleClick += (s, e) => { if (e.Button == MouseButtons.Left) act("open"); };
-                    tick.Tick += (s, e) => { if (bye.WaitOne(0)) { leave(); return; } if (++n % 4 == 0) { Settings.Reload(); Task.Run(() => Boost.Tick()); } }; icon.Visible = true; tick.Start(); Application.Run(); icon.Visible = false;
+                    tick.Tick += (s, e) => { if (bye.WaitOne(0)) { leave(); return; } if (++n % 4 == 0) { Settings.Reload(); Task.Run(() => { Boost.Tick(); ReadyToPlay.Tick(); }); } }; icon.Visible = true; tick.Start(); Application.Run(); icon.Visible = false;
                 }
             }
             return 0;

@@ -276,16 +276,30 @@ namespace PCTuner
             return new Finding(Sev.Good, A, "Secure Boot is on", "", null);
         }
 
+        // The TPM: its name in Windows' own language, whether it's 2.0, and how it's doing. Null when there's none.
+        internal static Tuple<string, bool, string> Chip()
+        {
+            return Util.Wmi("SELECT Name, Status, HardwareID, CompatibleID FROM Win32_PnPEntity WHERE PNPClass = 'SecurityDevices'")
+                       .Select(o => ChipOf(Util.Prop(o, "Name"), ((o["HardwareID"] as string[]) ?? new string[0]).Concat((o["CompatibleID"] as string[]) ?? new string[0]), Util.Prop(o, "Status"))).FirstOrDefault(x => x != null);
+        }
+        // "Trusted Platform Module 2.0" is "Módulo de plataforma segura 2.0" in Spanish: the number MSFT0101 is the same everywhere.
+        internal static Tuple<string, bool, string> ChipOf(string name, IEnumerable<string> ids, string status)
+        {
+            string n = name ?? ""; bool two = ids.Any(x => x.IndexOf("MSFT0101", StringComparison.OrdinalIgnoreCase) >= 0 || x.IndexOf("VEN_MSFT&DEV_0101", StringComparison.OrdinalIgnoreCase) >= 0), old = ids.Any(x => x.IndexOf("PNP0C31", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (!two && !old && n.IndexOf("Trusted Platform", StringComparison.OrdinalIgnoreCase) < 0) return null;
+            return Tuple.Create(n.Length > 0 ? n : two ? "TPM 2.0" : "TPM", two || !old && !n.Contains("1.2"), status ?? "OK");
+        }
+
         static Finding Tpm()
         {
             const string A = "TPM";
-            var t = Util.Wmi("SELECT Name, Status FROM Win32_PnPEntity WHERE PNPClass = 'SecurityDevices'")
-                        .FirstOrDefault(o => (Util.Prop(o, "Name") ?? "").IndexOf("Trusted Platform", StringComparison.OrdinalIgnoreCase) >= 0);
+            var t = Chip();
+            if (t == null && Util.NoWmi) return null;
             if (t == null) return new Finding(Sev.Info, A, "No TPM found", "Windows 11, BitLocker and Windows Hello use the TPM security chip. Many PCs have one switched off in the UEFI (BIOS) settings: fTPM on AMD, PTT on Intel.", null);
-            string name = Util.Prop(t, "Name"), status = Util.Prop(t, "Status") ?? "OK";
+            string name = t.Item1, status = t.Item3;
             if (!status.Equals("OK", StringComparison.OrdinalIgnoreCase))
                 return new Finding(Sev.Warn, A, L.F("The TPM has a problem ({0})", L.T(status)), "Check it in Windows Security → Device security. A BIOS update often fixes it.", null).WithFix("sec:devicesecurity", "Open");
-            if (name.Contains("1.2")) return new Finding(Sev.Info, A, "The TPM is version 1.2", "Windows 11 asks for TPM 2.0. Some PCs can switch to 2.0 with a BIOS update.", null);
+            if (!t.Item2) return new Finding(Sev.Info, A, "The TPM is version 1.2", "Windows 11 asks for TPM 2.0. Some PCs can switch to 2.0 with a BIOS update.", null);
             return new Finding(Sev.Good, A, L.F("{0} is ready", name), "", null);
         }
 

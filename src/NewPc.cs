@@ -164,7 +164,7 @@ namespace PCTuner
             {
                 var line = x; var t = new TableLayoutPanel { ColumnCount = 4, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Theme.Panel, Margin = new Padding(0, Ui.S(8), 0, 0) }; foreach (int n in new[] { c1, c2, c3, c4 }) t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, n));
                 t.Controls.Add(Line(L.T(x.Part), Theme.Base, Theme.Muted, 0, 2, c1 - Ui.S(8)), 0, 0); var name = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Theme.Panel, Margin = Padding.Empty }; name.Controls.Add(Line(x.Name, Theme.Bold, Theme.Text, 0, 2, c2 - Ui.S(10))); name.Controls.Add(Line(x.Why, Theme.Base, Theme.Text, 0, 1, c2 - Ui.S(10))); t.Controls.Add(name, 1, 0);
-                t.Controls.Add(Line(Planner.Money(x), Theme.Base, x.Usd == null ? Theme.Good : Theme.Text, 0, 2, c3 - Ui.S(8)), 2, 0); if (x.Buy != null) { var b = UpgradePane.Small(L.T("Search online"), x.Name, () => Do("search:" + line.Buy), c4); b.Margin = Padding.Empty; t.Controls.Add(b, 3, 0); } parts.Controls.Add(t);
+                t.Controls.Add(Line(Planner.Money(x), Theme.Base, x.Usd == null ? Theme.Good : Theme.Text, 0, 2, c3 - Ui.S(8)), 2, 0); if (x.Buy != null) { var b = Stores.Button(x.Buy, x.Name, c4); b.Margin = Padding.Empty; t.Controls.Add(b, 3, 0); } parts.Controls.Add(t);
             }
             Tell(more, Sev.Info, next); parts.ResumeLayout(true); table.ResumeLayout(true);
         }

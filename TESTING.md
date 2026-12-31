@@ -231,7 +231,38 @@ Everything here is read-only or works on throwaway data, so it's safe to run on 
   224. faster pc: the tab ticks, does, undoes and explains, also without administrator and in a small window, and “Best settings” works as a tab;
   225. faster pc: the switch for windowed games changes only its own part of the text (in a test key), and start-up times before and after are compared;
   226. best settings: picking another goal shows right away what to set, also when the last match was too short to count; it sets it (made-up files), leads back exactly to what was just right for that goal, leaves the two settings Fortnite sets itself alone, and “Put the old settings back” goes back one step only;
-  227. best settings: while the game is open, “Set it for me” waits and sets it when the game is closed, starting from what the game wrote then; another goal calls it off.
+  227. best settings: while the game is open, “Set it for me” waits and sets it when the game is closed, starting from what the game wrote then; another goal calls it off;
+  228. recordings: dips are found and explained: another program, the card, heat, the memory, the game itself or waiting; marks too, and older versions can still read them;
+  229. while a game is recorded, what else is busy is noted every second, with the driver, Windows and the settings;
+  230. slower or faster since an update of the driver, Windows or the game is told, and two recordings can be compared;
+  231. one key while playing starts a recording and marks bad moments; it's off until one is picked;
+  232. why does this game crash: the reason in plain words, from Windows' notes and the game's own, with steps that fit;
+  233. ready when a game starts: headset, microphone, HDR and silence come on with a game and go back after it, also after a crash;
+  234. on my phone: off at first, only for the home network and with the secret address, shows the numbers, and can only start, stop and mark;
+  235. set it for me also in Call of Duty, League of Legends, Halo Infinite and Rocket League: only the lines their menus have, and back again;
+  236. ready for the worst: backup, key, repair menu and a second way in are looked at, and the page to print has room for what's written by hand;
+  237. Windows changed it back: only what was set here and isn't any more, set again or left with one click;
+  238. block a program from the internet: only in Windows' firewall, never Windows' own programs, and only our own rules are deleted;
+  239. what does this error mean: codes in any form, small numbers, devices, blue screens and Windows' own sentence;
+  240. remember my desktop icons: put back for each arrangement of screens, also by itself after a game, and never moved in a test;
+  241. keep the PC awake: until a time, a download or a program is done, and Windows is let go afterwards;
+  242. exact screens and laptops: read in ads, priced, and the right ones for the money, the use and the graphics card;
+  243. where to buy: only the shop's own search, by country, and nothing in the address that pays anybody;
+  244. make my PC quieter: what's busy, how the fans are set and the steps for a desktop or a laptop;
+  245. find a tool: the new ones of 3.3;
+  246. all new windows of 3.3 fit a small screen, with every button in sight and every text readable;
+  247. lists: every column gets the room its words need, and what doesn't fit goes on in the next line;
+  248. picking by dragging, with the mouse messages Windows sends: rows, tick boxes, up from the empty space, and one click for all the picked rows;
+  249. tidy pages: the settings on four tabs, nothing cut off or covered, all lists allow several rows, and "More" menus are searched too;
+  250. a screen set to its best: what would be better, a try that goes back without an answer, and undo in History (no real screen is switched);
+  251. hints: whether HDR is worth it on each screen, and a network that Windows treats as public;
+  252. several picked changes are undone after one question, the newest first;
+  253. the windows for parts, games, tools and screens: every word in sight;
+  254. Windows' own tools read right when they answer in German, Spanish, French, Japanese, Korean and more;
+  255. dates, numbers and letters in every region Windows knows (about 600);
+  256. scripts, the country and the letter of the Windows drive don't depend on the region;
+  257. more than thirty kinds of PC, from a Core 2 Duo to ARM, a handheld, a Mac, a virtual PC and one Windows says nothing about: every advice is right and nothing fails;
+  258. shortcuts named in any language, in a folder named in any language, are read and made, and the real ones read the same as Windows' older way reads them.
 
   The registry parts use `HKCU\Software\CantosPCTuner-SelfTest`, which is deleted afterwards. GitHub Actions runs the self-test on every build.
 - `CantosPCTuner.exe --report <file>` runs the full scan and writes it to a text file.

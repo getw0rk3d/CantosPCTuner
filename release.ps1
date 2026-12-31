@@ -41,17 +41,20 @@ $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 
 if (-not $Notes) {
     $Notes = @"
 **What's new in $ver**
-- "What's wrong?": say it in your own words, answer a few questions, and it opens the tool that helps
-- Simple mode has a new face: a few big buttons, with everything else one click away
-- "Upgrade or buy new?" gives one clear answer with the cost of both, and your old parts get a fair used price and a text for the ad
-- Games: a small counter in the corner (pictures per second, temperature), "Will this game start here?" for online games that ask for Secure Boot, and "Check my screens" for screens that run slower than they can
-- Best settings (Gaming): say what matters to you, smooth or beautiful. It measures while you play, says when it's just right for your PC, and sets Fortnite and many other games for you. For all others it says what to set. Nothing is overclocked
-- Faster PC (Gaming): what starts, runs or is switched on although games don't need it. Tick it, turn it off, and undo it all if you like
-- When it's serious: repair Windows and keep everything, update the BIOS of your board, and what to do after a scam, all step by step
-- Five new guides with drawings: processor, cooler, fans, motherboard, and a whole PC from start to finish
-- Every day: find a lost file, see which program opens what, clear out empty folders, and save one file without personal details for somebody who helps you
-- Install it if you want: Start menu, an entry in the list of installed apps, and clean removal. It still works without
-- Fresh prices, and prices for parts that had none
+- Record a game: it names the program behind a dip, says when a game got slower after an update of the driver, Windows or the game, and compares two recordings side by side
+- One key while you play starts a recording and marks a moment that felt bad (off until you pick a key)
+- Best settings now also sets Call of Duty, League of Legends, Halo Infinite and Rocket League
+- Ready when a game starts: switches to your headset, turns on HDR and silences notifications, and puts it all back after the game
+- On my phone: pictures per second and temperatures on your phone while you play, inside your home network and with nothing to install
+- "Why does this game crash?" and "What does this error mean?": plain words, and what to try first
+- "Ready for the worst?": backup, BitLocker key, rescue stick and a second way into Windows in one check, with a page to print
+- "Windows changed it back": shows which of your settings were reset, and sets them again
+- Block a program from the internet, remember my desktop icons, keep the PC awake until a download is done
+- Check my screens now also sets each screen to its best: the sharpest picture and the highest refresh rate with one click, back by itself after 15 seconds if you can't see it, and whether HDR is worth it on yours
+- Gaming and Settings are sorted into more tabs, no word is cut off any more, and in every list you can pick or tick rows by dragging
+- Exact screens and laptops for your money, a "Where to buy" button for the shops of your country, and steps for a quieter PC
+- Works the same whatever language and region Windows has, and the advice knows more kinds of PC: handhelds, Macs, Snapdragon laptops, virtual PCs, and a graphics card without its driver
+- When Windows can't answer (a company PC, a damaged list of hardware) it says so and how to fix it, instead of showing an empty list
 - Everything new is in Spanish too
 
 **Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. You don't have to install it. Needs Windows 10/11, 64-bit. If you have 1.1.0 or newer, the Update button at the bottom left installs this one.

@@ -28,7 +28,7 @@ namespace PCTuner
             bar.Controls.Add(Ui.Btn("End task", (s, e) => EndApps()));
             bar.Controls.Add(Ui.Btn("Open file location", (s, e) =>
             {
-                var a = Ui.Selected<RunningApp>(gRun).FirstOrDefault();
+                var a = Ui.One<RunningApp>(gRun);
                 if (a != null && a.Path != null && File.Exists(a.Path)) Util.ShowInExplorer(a.Path); else SetStatus("Windows doesn't show where that one's file is without administrator.");
             }));
             bar.Controls.Add(Ui.Btn("Live graphs", (s, e) => LiveDialog.Open()));
@@ -50,7 +50,7 @@ namespace PCTuner
             cnt.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
             Ui.Col(gRun, "Publisher", 13);
             Ui.Tip(Ui.Tr(Ui.Col(gRun, "Can it be closed?", L.Es ? 27 : 22)), "Open apps close like clicking their X. A background helper is part of an app and starts again with it. Windows' own processes, services, security software and hardware tools are best left running.");
-            Ui.Col(gRun, "Program file", 18);
+            Ui.Col(gRun, "Program file", 18); ((WordGrid)gRun).Spare("Copies", "Program file");
             // Processor ties (an idle PC shows 0.0% for most) are ordered by memory, the bigger first.
             gRun.SortCompare += (s, e) =>
             {

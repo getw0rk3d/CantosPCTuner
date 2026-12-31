@@ -82,12 +82,11 @@ namespace PCTuner
             string headText = !Util.IsAdmin ? L.T("Reading Windows' start-up measurements needs administrator. Use \"Restart as administrator\" at the bottom left.")
                             : pts.Count == 0 ? L.T("Windows hasn't recorded a start-up yet.") : BootTimes.Summary(pts);
             var head = Ui.Lbl(headText, Theme.Head, Theme.Text);
-            head.Dock = DockStyle.Top; head.AutoSize = false; head.Height = Ui.S(32);
+            head.Dock = DockStyle.Top; Ui.Grow(head, 32);
             var chart = new BootChart(pts) { Dock = DockStyle.Top, Height = Ui.S(220) };
             var key = Ui.Lbl(L.T("Line: until everything settled. Dots below it: until the desktop was ready."), Theme.Sub, Theme.Muted);
-            key.Dock = DockStyle.Top; key.AutoSize = false; key.Height = Ui.S(22);
+            key.Dock = DockStyle.Top; Ui.Grow(key, 22);
             var grid = Ui.Grid();
-            grid.MultiSelect = false;
             Ui.Col(grid, "When", 30, "g");
             var c1 = Ui.Tip(Ui.Col(grid, "Everything settled", 20), "From pressing the power button until Windows and the start-up apps finished loading."); c1.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
             var c2 = Ui.Tip(Ui.Col(grid, "Desktop ready", 20), "From pressing the power button until the desktop appeared and could be used."); c2.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;

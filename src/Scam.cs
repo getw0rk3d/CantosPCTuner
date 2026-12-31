@@ -52,7 +52,7 @@ namespace PCTuner
 
         // Where it's reported. Only addresses of the authorities themselves; elsewhere the police.
         static readonly string[][] Offices = { new[] { "US", "https://reportfraud.ftc.gov", "ReportFraud.ftc.gov" }, new[] { "CA", "https://antifraudcentre-centreantifraude.ca", "Canadian Anti-Fraud Centre" }, new[] { "AU", "https://www.scamwatch.gov.au", "Scamwatch" }, new[] { "ES", "https://www.incibe.es", "INCIBE (017)" } };
-        internal static string Land = null; static string Here() { if (Land != null) return Land; try { return RegionInfo.CurrentRegion.TwoLetterISORegionName; } catch (ArgumentException) { return ""; } }
+        internal static string Land = null; static string Here() { return Land ?? L.Land; }
 
         internal static readonly string[][] Happened =
         {

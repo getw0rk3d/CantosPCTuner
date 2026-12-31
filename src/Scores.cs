@@ -83,10 +83,9 @@ namespace PCTuner
             Padding = new Padding(Ui.S(18), Ui.S(14), Ui.S(18), Ui.S(12));
             var pts = Scores.Load();
             var head = Ui.Lbl(pts.Count == 0 ? "No scores yet: each full scan and weekly health check adds one." : (Scores.Trend(pts) ?? L.T("One score so far: each scan adds another.")), Theme.Head, Theme.Text);
-            head.Dock = DockStyle.Top; head.AutoSize = false; head.Height = Ui.S(32);
+            head.Dock = DockStyle.Top; Ui.Grow(head, 32);
             var chart = new ScoreChart(pts) { Dock = DockStyle.Top, Height = Ui.S(220) };
             var grid = Ui.Grid();
-            grid.MultiSelect = false;
             Ui.Col(grid, "When", 30, "g");
             var sc = Ui.Col(grid, "Score", 12); sc.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
             Ui.Col(grid, "", 22);

@@ -107,7 +107,7 @@ namespace PCTuner
             int r = sheet.RowCount++; for (int i = 0; i < l.Count; i++)
             {
                 var x = l[i]; var f = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MaximumSize = new Size(w, 0), BackColor = Theme.Panel, Margin = new Padding(0, Ui.S(12), 0, 0) };
-                f.Controls.Add(UpgradePane.Small(L.T("Search online"), x.Part.Name, () => Do("search:" + x.Buy), w)); Button b = null; Action name = () => { bool on = Shop.Has(new[] { x.Buy }); b.Text = on ? "✓ " + L.T("On my list") : L.T("Add to my list"); b.AccessibleName = b.Text + ": " + x.Part.Name; b.ForeColor = on ? Theme.Good : Theme.Text; };
+                f.Controls.Add(Stores.Button(x.Buy, x.Part.Name, w)); f.Controls.Add(UpgradePane.Small(L.T("Search online"), x.Part.Name, () => Do("search:" + x.Buy), w)); Button b = null; Action name = () => { bool on = Shop.Has(new[] { x.Buy }); b.Text = on ? "✓ " + L.T("On my list") : L.T("Add to my list"); b.AccessibleName = b.Text + ": " + x.Part.Name; b.ForeColor = on ? Theme.Good : Theme.Text; };
                 b = UpgradePane.Small("", x.Part.Name, () => { if (!Shop.Toggle(new[] { x.Buy })) { Tell(says, Sev.Warn, L.F("The shopping list is full ({0} parts). Remove something first.", Shop.Most)); return; } name(); }, w); name(); f.Controls.Add(b); sheet.Controls.Add(f, i + 1, r);
             }
         }

@@ -35,19 +35,18 @@ namespace PCTuner
             Act(bar0, "Refresh", LoadMain, false, "Checking devices and drivers…");
             bar0.Controls.Add(Ui.Btn("Open maker's page", (s, e) =>
             {
-                var k = Ui.Selected<KeyComponent>(gKeys).FirstOrDefault();
+                var k = Ui.One<KeyComponent>(gKeys);
                 if (k != null && k.Link != null) Util.Open(k.Link); else SetStatus("Select a component in the top list first.");
             }, true));
             bar0.Controls.Add(Ui.Btn("Search driver for device", (s, e) =>
             {
-                var d = Ui.Selected<DeviceIssue>(gDev).FirstOrDefault();
+                var d = Ui.One<DeviceIssue>(gDev);
                 if (d == null) { SetStatus("Select a device in the bottom list first."); return; }
                 Util.Open("https://www.bing.com/search?q=" + Uri.EscapeDataString(d.HardwareId + " driver"));
             }));
             bar0.Controls.Add(Ui.Btn("More driver tools ›", (s, e) => tabs.Select(6)));
 
             gKeys = Ui.Grid();
-            gKeys.MultiSelect = false;
             var dot = Ui.Col(gKeys, "", 4); dot.AutoSizeMode = DataGridViewAutoSizeColumnMode.None; dot.Width = Ui.S(30);
             dot.DefaultCellStyle.Font = new Font("Segoe UI", 12f); dot.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
             Ui.Tr(Ui.Col(gKeys, "Component", 13));
@@ -60,7 +59,7 @@ namespace PCTuner
             var keysWrap = new Panel { Dock = DockStyle.Top, Height = Ui.S(290), BackColor = Theme.Bg, Padding = new Padding(0, 0, 0, Ui.S(10)) };
             keysWrap.Controls.Add(gKeys);
             var devTitle = Ui.Lbl("Devices with a problem or a missing driver", Theme.Bold, Theme.Muted);
-            devTitle.Dock = DockStyle.Top; devTitle.AutoSize = false; devTitle.Height = Ui.S(24);
+            devTitle.Dock = DockStyle.Top; Ui.Grow(devTitle, 24);
             gDev = Ui.Grid();
             Ui.Col(gDev, "Device", 28);
             Ui.Tr(Ui.Col(gDev, "Type", 10));
@@ -68,6 +67,7 @@ namespace PCTuner
             Ui.Col(gDev, "Hardware ID (search this to find the driver)", 34);
             Lookup.Attach(gDev, r => string.IsNullOrEmpty(Lookup.Cell(r, 1)) ? null : new Lookup.Item { Name = Lookup.Clean(Lookup.Cell(r, 3)) ?? Lookup.Cell(r, 0), Hint = L.T("driver") });   // the hardware ID finds the right driver
             Ui.Layout(p0, gDev, bar0, keysWrap, devTitle);
+            p0.Layout += (s, e) => { int all = p0.ClientSize.Height - bar0.Height - Ui.S(24), h = Math.Max(Ui.S(120), Math.Min(Ui.S(430), all * 6 / 10)); if (all > 0 && keysWrap.Height != h) keysWrap.Height = h; };   // both lists keep room
             tabs.Add("Overview", p0);
 
             // --- All drivers ---
@@ -83,7 +83,7 @@ namespace PCTuner
             Ui.Col(gAll, "Maker", 14);
             Ui.Col(gAll, "Version", 13);
             Ui.Col(gAll, "Date", 9, "yyyy-MM-dd");
-            Ui.Tr(Ui.Col(gAll, "Note", 34));
+            Ui.Tr(Ui.Col(gAll, "Note", 34)); ((WordGrid)gAll).Spare("Type");
             Lookup.Attach(gAll, 0, -1, L.T("driver"));
             Ui.Layout(p1, gAll, bar1);
             tabs.Add("All drivers", p1);
@@ -102,7 +102,7 @@ namespace PCTuner
             Lookup.Attach(gWu, r => { string t = Lookup.Cell(r, 1); var kb = t == null ? null : System.Text.RegularExpressions.Regex.Match(t, @"KB\d{6,8}"); return t == null || r.Cells[0].ReadOnly ? null : new Lookup.Item { Name = kb.Success ? kb.Value : t }; });
             Ui.Col(gWu, "Details", 30);
             var mb = Ui.Col(gWu, "MB", 6); mb.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
-            cWu = new ConsoleBox(160);
+            cWu = new ConsoleBox(160, true);
             Ui.Layout(p2, gWu, bar2, cWu);
             tabs.Add("Windows Update", p2);
 
@@ -122,10 +122,9 @@ namespace PCTuner
             showDefender.CheckedChanged += (s, e) => FillHist();
             bar2b.Controls.Add(showDefender);
             pauseNote = Ui.Lbl("", Theme.Base, Theme.Muted);
-            pauseNote.Dock = DockStyle.Top; pauseNote.AutoSize = false; pauseNote.Height = Ui.S(24);
+            pauseNote.Dock = DockStyle.Top; Ui.Grow(pauseNote, 24);
             gHist = Ui.Grid();
             Ui.Filter(bar2b, gHist);
-            gHist.MultiSelect = false;
             Ui.Col(gHist, "Date", 13, "yyyy-MM-dd HH:mm");
             Ui.Col(gHist, "Update", 52);
             Ui.Tip(Ui.Col(gHist, "KB", 10), "Microsoft's number for the update. Search it to read what the update changed.");
@@ -149,11 +148,11 @@ namespace PCTuner
             Ui.Col(gPkg, "Date", 9, "yyyy-MM-dd");
             var psz = Ui.Col(gPkg, "Size", 8); psz.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             Ui.Col(gPkg, "Package", 8);
-            Ui.Tr(Ui.Col(gPkg, "Status", 18));
+            Ui.Tr(Ui.Col(gPkg, "Status", 18)); ((WordGrid)gPkg).Spare("Type", "Package");
             Lookup.Attach(gPkg, 1, -1, L.T("driver"));
-            cPkg = new ConsoleBox(130);
+            cPkg = new ConsoleBox(130, true);
             var note3 = Ui.Lbl("Only old versions that no device uses are ticked. Windows refuses to delete a driver that is in use, so this is safe.", Theme.Base, Theme.Muted);
-            note3.Dock = DockStyle.Top; note3.AutoSize = false; note3.Height = Ui.S(24);
+            note3.Dock = DockStyle.Top; Ui.Grow(note3, 24);
             Ui.Layout(p3, gPkg, bar3, note3, cPkg);
             tabs.Add("Old driver packages", p3);
 
@@ -176,8 +175,8 @@ namespace PCTuner
             Ui.Tr(Ui.Col(gRt, "Why", 38));
             Lookup.Attach(gRt, 1, -1, null);
             var note4 = Ui.Lbl("No internet? Installers saved next to this program (Offline folder, for example on a flash drive) are used instead.", Theme.Base, Theme.Muted);
-            note4.Dock = DockStyle.Top; note4.AutoSize = false; note4.Height = Ui.S(24);
-            cRt = new ConsoleBox(150);
+            note4.Dock = DockStyle.Top; Ui.Grow(note4, 24);
+            cRt = new ConsoleBox(150, true);
             Ui.Layout(p4, gRt, bar4, note4, cRt);
             tabs.Add("Missing components", p4);
 
@@ -258,8 +257,10 @@ namespace PCTuner
             FillAll();
            
             int bad = dev.Count(d => d.Sev == Sev.Bad);
-            SetStatus(bad == 0 ? "No missing or broken drivers. Double-click a component to open its driver page." : L.F("{0} a driver — see the bottom list.", Util.Plural(bad, "device needs", "devices need")));
+            SetStatus(NoList ? Util.NoWmiText : bad == 0 ? "No missing or broken drivers. Double-click a component to open its driver page." : L.F("{0} a driver — see the bottom list.", Util.Plural(bad, "device needs", "devices need")));
         }
+
+        bool NoList { get { return drivers == null || drivers.Count == 0; } }   // Windows itself brings hundreds
 
         void FillMain(List<KeyComponent> keys, List<DeviceIssue> dev)
         {
@@ -278,7 +279,7 @@ namespace PCTuner
                 gDev.Rows[i].Tag = d;
                 gDev.Rows[i].Cells[2].Style.ForeColor = Theme.For(d.Sev);
             }
-            Ui.Empty(gDev, "Every device has a working driver.");
+            Ui.Empty(gDev, NoList ? Util.NoWmiText : "Every device has a working driver.", !NoList);
         }
 
         void FillAll()
@@ -365,7 +366,7 @@ namespace PCTuner
 
         async Task UninstallUpdate()
         {
-            var h = Ui.Selected<WuHistoryEntry>(gHist).FirstOrDefault();
+            var h = Ui.One<WuHistoryEntry>(gHist);
             if (h == null) { SetStatus("Select an update in the list first."); return; }
             if (!Util.IsAdmin) { Tell("Removing updates needs administrator rights. Use \"Restart as administrator\" at the bottom left."); return; }
             if (h.Removal || h.Failed) { SetStatus("That update isn't installed."); return; }
@@ -410,7 +411,7 @@ namespace PCTuner
             Main.State.Packages = pkgs;
             FillPkgs();
             var old = pkgs.Where(p => p.Old).ToList();
-            SetStatus(old.Count == 0 ? L.F("No old driver versions found ({0} driver packages).", pkgs.Count) : L.F("{0} can go, freeing about {1}.", Util.Plural(old.Count, "old driver version", "old driver versions"), Util.Size(old.Where(p => p.Bytes > 0).Sum(p => p.Bytes))));
+            SetStatus(pkgs.Count == 0 ? L.T("Windows didn't give the list of driver packages.") : old.Count == 0 ? L.F("No old driver versions found ({0} driver packages).", pkgs.Count) : L.F("{0} can go, freeing about {1}.", Util.Plural(old.Count, "old driver version", "old driver versions"), Util.Size(old.Where(p => p.Bytes > 0).Sum(p => p.Bytes))));
         }
 
         void FillPkgs()

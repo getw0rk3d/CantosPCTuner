@@ -18,8 +18,8 @@ namespace PCTuner
     // folder: nothing is installed for real, no setting of Windows is changed, and nothing comes from the internet.
     static partial class SelfTest
     {
-        static void FifthChecks() { FifthA(); FifthB(); FifthC(); FifthD(); FifthE(); FifthF(); }
-        // Six parts that don't need each other, so they can also be run side by side.
+        static void FifthChecks() { FifthA(); FifthB(); FifthC(); FifthD(); FifthE(); FifthF(); FifthG(); FifthH(); }
+        // Seven parts that don't need each other, so they can also be run side by side.
         static void FifthA() { Fifth((p, pcs) => { AskChecks(); EasyChecks(); InstallChecks(); HelpChecks(); }); }
         static void FifthB() { Fifth((p, pcs) => { OrNewChecks(p, pcs); WorthChecks(p, pcs); }); }
         static void FifthC() { Fifth((p, pcs) => { BiosChecks(pcs); StartChecks(p, pcs); ScreenChecks(); CornerChecks(); AgainChecks(pcs); ScamChecks(); PlayChecks(); }); }
@@ -479,7 +479,7 @@ namespace PCTuner
                     using (var d = win.Value())
                     {
                         Off(d); Finish(System.Threading.Tasks.Task.Delay(120)); d.PerformLayout(); if (d.Width > w || d.Height > hgt) bad.Add(win.Key + " is " + d.Width + "x" + d.Height); foreach (var b in Inner(d).OfType<Button>().Where(x => x.Visible)) { bool scrolls = false; for (var q = b.Parent; q != null && q != d; q = q.Parent) { var sc = q as ScrollableControl; if (sc != null && sc.AutoScroll) scrolls = true; } if (!scrolls && !d.ClientRectangle.Contains(d.RectangleToClient(b.RectangleToScreen(b.ClientRectangle)))) bad.Add(win.Key + ": " + b.Text + " is out of sight"); }
-                        foreach (var t in Inner(d).Where(x => x is TextBox || x is ComboBox).Where(x => x.Visible && string.IsNullOrEmpty(x.AccessibleName))) bad.Add(win.Key + ": a field without a name for screen readers"); dark.AddRange(Unreadable(d).Select(x => win.Key + ": " + x)); d.Close();
+                        foreach (var t in Inner(d).Where(x => x is TextBox || x is ComboBox).Where(x => x.Visible && string.IsNullOrEmpty(x.AccessibleName))) bad.Add(win.Key + ": a field without a name for screen readers"); dark.AddRange(Unreadable(d).Select(x => win.Key + ": " + x)); Look17(win.Key, d, bad); d.Close();
                     }
                 }
                 catch (Exception ex) { bad.Add(win.Key + ": " + ex.GetType().Name + " " + ex.Message); }

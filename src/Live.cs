@@ -189,7 +189,7 @@ namespace PCTuner
         // "1 C: D:" → the drive that's busiest now (the least idle one), never the total.
         internal static string Busiest(Dictionary<string, double> idle)
         {
-            return idle.Where(k => k.Key != "_Total").OrderBy(k => k.Value).ThenByDescending(k => k.Key.Contains("C:")).Select(k => k.Key).FirstOrDefault();
+            return idle.Where(k => k.Key != "_Total").OrderBy(k => k.Value).ThenByDescending(k => k.Key.Contains(Util.WinDrive)).Select(k => k.Key).FirstOrDefault();
         }
 
         internal static string Letters(string instance)

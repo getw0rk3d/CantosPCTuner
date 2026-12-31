@@ -125,11 +125,9 @@ namespace PCTuner
 
         // ---------- What can wake it ----------
 
-        static Encoding Oem { get { try { return Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage); } catch { return Encoding.Default; } } }
-
         static List<string> Query(string what)
         {
-            var r = Util.Run("powercfg.exe", "/devicequery " + what, 30000, Oem);
+            var r = Util.Run("powercfg.exe", "/devicequery " + what, 30000, Util.Oem);
             return r.Out.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
         }
 
@@ -143,7 +141,7 @@ namespace PCTuner
         // Wake timers in the power plan: 0 off, 1 on, 2 important ones only. { plugged in, on battery }, or null.
         public static int[] Timers()
         {
-            var r = Util.Run("powercfg.exe", "/q SCHEME_CURRENT 238c9fa8-0aad-41ed-83f4-97be242c8f20 bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d", 30000, Oem);
+            var r = Util.Run("powercfg.exe", "/q SCHEME_CURRENT 238c9fa8-0aad-41ed-83f4-97be242c8f20 bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d", 30000, Util.Oem);
             return ParseTimers(r.Out);
         }
 
@@ -164,7 +162,7 @@ namespace PCTuner
         {
             if (!Util.IsAdmin) return L.T("Needs administrator.");
             if (name.IndexOf('"') >= 0) return L.T("That name can't be used.");
-            string err = Done(Util.Run("powercfg.exe", "/devicedisablewake \"" + name + "\"", 30000, Oem));
+            string err = Done(Util.Run("powercfg.exe", "/devicedisablewake \"" + name + "\"", 30000, Util.Oem));
             if (err != null) return err;
             Util.Log("Sleep and wake: stopped " + name + " waking the PC");
             History.Add("Repair", L.F("Stopped {0} waking the PC", name), "", "wake-device", name);
@@ -174,7 +172,7 @@ namespace PCTuner
         public static string UndoDevice(string name)
         {
             if (!Util.IsAdmin) return L.T("Needs administrator.");
-            return Done(Util.Run("powercfg.exe", "/deviceenablewake \"" + name.Replace("\"", "") + "\"", 30000, Oem));
+            return Done(Util.Run("powercfg.exe", "/deviceenablewake \"" + name.Replace("\"", "") + "\"", 30000, Util.Oem));
         }
 
         public static string SetTimers(int ac, int dc, bool record)
@@ -182,9 +180,9 @@ namespace PCTuner
             var before = Timers();
             if (ac < 0 || ac > 2 || dc < 0 || dc > 2) return L.T("Nothing to put back.");
             const string s = "SCHEME_CURRENT 238c9fa8-0aad-41ed-83f4-97be242c8f20 bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d ";
-            string err = Done(Util.Run("powercfg.exe", "/setacvalueindex " + s + ac, 30000, Oem))
-                      ?? Done(Util.Run("powercfg.exe", "/setdcvalueindex " + s + dc, 30000, Oem))
-                      ?? Done(Util.Run("powercfg.exe", "/setactive SCHEME_CURRENT", 30000, Oem));
+            string err = Done(Util.Run("powercfg.exe", "/setacvalueindex " + s + ac, 30000, Util.Oem))
+                      ?? Done(Util.Run("powercfg.exe", "/setdcvalueindex " + s + dc, 30000, Util.Oem))
+                      ?? Done(Util.Run("powercfg.exe", "/setactive SCHEME_CURRENT", 30000, Util.Oem));
             if (err != null) return err;
             Util.Log("Sleep and wake: wake timers " + ac + "/" + dc);
             if (record && before != null)
@@ -224,7 +222,6 @@ namespace PCTuner
             t.Controls.Add(label("Why the PC woke up the last times it slept, and what's allowed to wake it. A network card or a wake timer can wake it at night; a mouse that gets bumped can too.", Theme.Base, Theme.Muted));
             t.Controls.Add(label("What woke it lately", Theme.Bold, Theme.Text));
             gWake = Ui.Grid();
-            gWake.MultiSelect = false;
             Ui.Col(gWake, "Woke up", 18, "g");
             Ui.Col(gWake, "Asleep for", 12);
             Ui.Tr(Ui.Col(gWake, "Woken by", 22));
@@ -234,7 +231,6 @@ namespace PCTuner
             t.Controls.Add(summary);
             t.Controls.Add(label("What can wake it", Theme.Bold, Theme.Text));
             gArmed = Ui.Grid();
-            gArmed.MultiSelect = false;
             Ui.Col(gArmed, "Device", 30);
             Ui.Tr(Ui.Col(gArmed, "Kind", 16));
             Ui.Tr(Ui.Col(gArmed, "What to do", 54));
@@ -242,7 +238,7 @@ namespace PCTuner
             Lookup.Attach(gArmed, 0, -1, L.T("device"));
             gArmed.SelectionChanged += (s, e) =>
             {
-                var r = gArmed.SelectedRows.Count > 0 ? gArmed.SelectedRows[0] : null;
+                var r = Ui.OneRow(gArmed);
                 var d = r == null ? null : r.Tag as string;
                 if (d != null) status.Text = d + ": " + L.T(Sleep.Advice(Sleep.DeviceKind(d)));
             };

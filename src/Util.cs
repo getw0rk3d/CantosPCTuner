@@ -90,6 +90,16 @@ namespace PCTuner
             catch { return false; }
         }
 
+        [System.Runtime.InteropServices.DllImport("wtsapi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern bool WTSQuerySessionInformation(IntPtr server, int session, int what, out IntPtr text, out int bytes);
+        [System.Runtime.InteropServices.DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(IntPtr p);
+        // Who is signed in here, when the app was opened with somebody else's account: a person without administrator rights has to
+        // type an administrator's password, and from then on "this user" is that administrator. Null when it's the same person.
+        internal static string SignedIn()
+        {
+            IntPtr p; int n; string who = null; if (WTSQuerySessionInformation(IntPtr.Zero, -1, 5, out p, out n)) { who = System.Runtime.InteropServices.Marshal.PtrToStringUni(p); WTSFreeMemory(p); }
+            return string.IsNullOrEmpty(who) || who.Equals(Environment.UserName, StringComparison.OrdinalIgnoreCase) ? null : who;
+        }
+
         public static void Log(string msg)
         {
             try
@@ -112,7 +122,15 @@ namespace PCTuner
             return v.ToString(v >= 100 ? "0" : v >= 10 ? "0.0" : "0.00") + " " + u[i];
         }
 
+        // "C:" on nearly every PC.
+        internal static string WinDrive { get { return (Path.GetPathRoot(W) ?? "C:").TrimEnd('\\'); } }
+
         public static string Sys(string exe) { return Path.Combine(W, "System32", exe); }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern int GetOEMCP();
+        // The letters Windows' own command-line programs write in (850 on a German PC). It belongs to Windows, not to the region picked for dates.
+        internal static readonly Encoding Oem = OemOf();
+        static Encoding OemOf() { try { return Encoding.GetEncoding(GetOEMCP()); } catch (ArgumentException) { return Encoding.Default; } catch (NotSupportedException) { return Encoding.Default; } }
 
         public static ProcResult Run(string file, string args, int timeoutMs = 120000, Encoding enc = null)
         {
@@ -124,7 +142,7 @@ namespace PCTuner
                     UseShellExecute = false, CreateNoWindow = true,
                     RedirectStandardOutput = true, RedirectStandardError = true
                 };
-                if (enc != null) { psi.StandardOutputEncoding = enc; psi.StandardErrorEncoding = enc; }
+                psi.StandardOutputEncoding = psi.StandardErrorEncoding = enc ?? Oem;
                 using (var p = Process.Start(psi))
                 {
                     var o = p.StandardOutput.ReadToEndAsync();
@@ -143,7 +161,8 @@ namespace PCTuner
 
         public static string PsArgs(string script)
         {
-            string full = "[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ProgressPreference='SilentlyContinue';" + script;
+            // Numbers and dates as programs write them, whatever the region: 0.5, not 0,5.
+            string full = "[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ProgressPreference='SilentlyContinue';[Threading.Thread]::CurrentThread.CurrentCulture=[Globalization.CultureInfo]::InvariantCulture;" + script;
             return "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(full));
         }
 
@@ -152,6 +171,33 @@ namespace PCTuner
             var r = Run(PowerShellExe, PsArgs(script), timeoutMs, new UTF8Encoding(false));
             r.Out = r.Out.TrimStart('﻿');
             return r;
+        }
+
+        // Makes administrators the owner of a folder, so that it can be removed.
+        internal static void TakeOver(string path, int timeoutMs)
+        {
+            string yes = YesLetter; var r = Run(Sys("takeown.exe"), "/F \"" + path + "\" /R /A /D " + yes, timeoutMs); if (r.Code != 0 && yes != "Y") Run(Sys("takeown.exe"), "/F \"" + path + "\" /R /A /D Y", timeoutMs);
+            Run(Sys("icacls.exe"), "\"" + path + "\" /grant *S-1-5-32-544:F /T /C /Q", timeoutMs);
+        }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern IntPtr LoadLibraryEx(string file, IntPtr zero, uint flags);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr h);
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int LoadString(IntPtr h, uint id, StringBuilder text, int size);
+        // takeown wants "yes" as the first letter in Windows' own language (J in German, S in Spanish, O in French), and does nothing with a wrong one.
+        // The program itself holds it: 410 is yes, 411 is no.
+        internal static string YesLetter
+        {
+            get
+            {
+                IntPtr h = LoadLibraryEx(Sys("takeown.exe"), IntPtr.Zero, 0x22); string y = "", n = "";
+                if (h != IntPtr.Zero) try { var s = new StringBuilder(16); if (LoadString(h, 410, s, 16) > 0) y = s.ToString().Trim(); s.Clear(); if (LoadString(h, 411, s, 16) > 0) n = s.ToString().Trim(); } finally { FreeLibrary(h); }
+                return y.Length == 1 && n.Length == 1 && y != n && char.IsLetter(y[0]) ? y.ToUpperInvariant() : YesOf(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+            }
+        }
+        internal static string YesOf(string lang)
+        {
+            foreach (var p in "J:de nl sv da nb nn no|S:es it pt|O:fr|T:pl|E:tr|K:fi|A:cs sk|I:hu|D:sl hr ro".Split('|')) if (p.Substring(2).Split(' ').Contains(lang)) return p.Substring(0, 1);
+            return "Y";
         }
 
         // Runs a program and hands each output line to onLine. progress=true means the
@@ -163,7 +209,7 @@ namespace PCTuner
                 UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardOutput = true, RedirectStandardError = true
             };
-            if (enc != null) { psi.StandardOutputEncoding = enc; psi.StandardErrorEncoding = enc; }
+            psi.StandardOutputEncoding = psi.StandardErrorEncoding = enc ?? Oem;
             using (var p = Process.Start(psi))
             {
                 var err = Task.Run(() => Pump(p.StandardError, onLine));
@@ -284,6 +330,14 @@ namespace PCTuner
             catch (Exception ex) { Log("WMI failed (" + query + "): " + ex.Message); }
             return list;
         }
+
+        // On some PCs Windows' list of hardware is damaged, or PowerShell is blocked by a company: then an empty list doesn't mean "all fine".
+        internal static bool NoWmi { get { return Wmi("SELECT Version FROM Win32_OperatingSystem").Count == 0; } }
+        internal static bool NoScripts { get { return PS("'o' + 'k'", 30000).Out.Trim() != "ok"; } }
+        // Windows for ARM processors (Snapdragon): programs for Intel and AMD, like this one, run translated there.
+        internal static bool Arm { get { return "ARM64".Equals(RegVal(RegistryHive.LocalMachine, RegistryView.Registry64, @"SYSTEM\CurrentControlSet\Control\Session Manager\Environment", "PROCESSOR_ARCHITECTURE") as string, StringComparison.OrdinalIgnoreCase); } }
+        internal const string NoWmiText = "Windows' list of hardware doesn't answer, so this can't be checked. Repair → “Repair Windows' list of hardware” helps most of the time.";
+        internal const string NoScriptsText = "PowerShell doesn't answer on this PC (some companies block it), so this list stays empty.";
 
         public static string Prop(ManagementBaseObject o, string name)
         {

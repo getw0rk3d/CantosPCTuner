@@ -51,6 +51,8 @@ namespace PCTuner
             var side = new Panel { Dock = DockStyle.Left, Width = Ui.S(226), BackColor = Theme.Side, Padding = new Padding(Ui.S(12), Ui.S(18), Ui.S(12), Ui.S(12)) };
             navHost = new Panel { BackColor = Theme.Side, AutoScroll = true };
             Ui.DarkScroll(navHost);
+            // The pages stand a little closer in a low window, so all of them are in sight.
+            navHost.Layout += (s, e) => { int n = nav.Values.Count(x => x.Visible) + (more != null && more.Visible ? 1 : 0); if (n == 0 || navHost.ClientSize.Height < Ui.S(60)) return; int h = Math.Max(Ui.S(24), Math.Min(Ui.S(44), navHost.ClientSize.Height / n)); foreach (Control c in navHost.Controls) if (c is NavItem && c.Height != h) c.Height = h; };
 
             var brand = new Panel { Dock = DockStyle.Top, Height = Ui.S(70), BackColor = Theme.Side };
             var b1 = Ui.Lbl("Cantos PC Tuner", Theme.Brand, Theme.Text); b1.Location = new Point(Ui.S(8), 0);
@@ -72,7 +74,7 @@ namespace PCTuner
                     try { Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = true, Verb = "runas" }); Application.Exit(); }
                     catch { }
                 }, true);
-                up.Margin = new Padding(0, 0, 0, Ui.S(8)); up.Padding = new Padding(Ui.S(4), Ui.S(3), Ui.S(4), Ui.S(3));   // the Spanish just fits the sidebar
+                up.Margin = new Padding(0, 0, 0, Ui.S(8)); up.Padding = new Padding(Ui.S(1), Ui.S(3), Ui.S(1), Ui.S(3));   // the Spanish just fits the sidebar
                 foot.Controls.Add(up);
             }
             versionLink = new LinkLabel { Text = L.F("v{0} · Check for updates", Updater.CurrentText), AutoSize = true, LinkColor = Theme.Muted, ActiveLinkColor = Theme.Text, Font = Theme.Base, Margin = new Padding(0, 0, 0, Ui.S(4)) };
@@ -101,11 +103,11 @@ namespace PCTuner
             more.Click += (s, e) => { all = !all; if (!all && !Few.Contains(Current)) Go("overview"); else Sidebar(); }; Sidebar();
 
             Load += (s, e) => Go(Program.FirstPage);
-            var games = new System.Windows.Forms.Timer { Interval = 4000 }; games.Tick += (s, e) => { if (Power.Armed && !Tray.Running) Task.Run(() => Boost.Tick()); }; games.Start(); Disposed += (s, e) => games.Dispose();   // Game boost
+            var games = new System.Windows.Forms.Timer { Interval = 4000 }; games.Tick += (s, e) => { if (Power.Armed && !Tray.Running) Task.Run(() => { Boost.Tick(); ReadyToPlay.Tick(); }); }; games.Start(); Disposed += (s, e) => { games.Dispose(); PlayKey.Drop(); Phone.Stop(); };   // Game boost
             Shown += async (s, e) =>
             {
                 if (Program.Testing) return;
-                Updater.CleanupOld(); AutoClean.RefreshCopy(); Installer.Refresh(); if (Power.Armed) Tray.Ensure();
+                Updater.CleanupOld(); AutoClean.RefreshCopy(); Installer.Refresh(); if (Power.Armed) { Tray.Ensure(); PlayKey.Hold(); if (Phone.On) { var up = Task.Run(() => Phone.Start()); } }
                 var purge = Task.Run(() => { try { Held.Purge(DateTime.Now); } catch (Exception ex) { Util.Log("Removed folders: " + ex.Message); } Mover.Heal(); });   // what has waited its 30 days
                 bool firstRun = !Settings.WelcomeShown;
                 if (firstRun) { Settings.WelcomeShown = true; ShowWelcome(); }

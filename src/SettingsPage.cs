@@ -11,8 +11,7 @@ namespace PCTuner
     // Settings → saved per PC (Settings.cs). Every change is saved straight away.
     class SettingsPage : Page
     {
-        readonly FlowLayoutPanel flow;
-        readonly List<Control> sections = new List<Control>();
+        readonly TabStrip tabs; readonly List<FlowLayoutPanel> flows = new List<FlowLayoutPanel>(); FlowLayoutPanel flow;   // flow: the tab the next sections go on
         readonly List<Label> wraps = new List<Label>();
         CheckBox trayOn, trayStart; ComboBox darks, lights, accents, size;
         readonly CheckBox weeklyOn, watchOn, alertNet, alertDrive, alertParts, wClean, wBackup, wApps, wCheck, restoreFirst, remember, checkUpdates, simple, details;
@@ -25,11 +24,16 @@ namespace PCTuner
 
         public SettingsPage() : base("Settings", "How Cantos PC Tuner works on this PC. Changes are saved straight away.")
         {
-            flow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Theme.Bg, Padding = new Padding(0, 0, Ui.S(10), Ui.S(10)) };
-            Body.Controls.Add(flow);
-            Ui.DarkScroll(flow);
+            tabs = new TabStrip(Body);
+            foreach (string name in new[] { "Look", "Automatic", "Safety and choices", "This program" })
+            {
+                var f = new FlowLayoutPanel { AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Theme.Bg }; Ui.DarkScroll(f);
+                flows.Add(f); tabs.Add(name, f); f.Resize += (s, e) => Relayout();
+            }
+            tabs.BringToFront(); foreach (var f in flows) f.BringToFront();   // the row of tabs stands above them
 
             // ---- Weekly maintenance ----
+            flow = flows[1];
             var w = Section("Weekly maintenance", "Runs on its own once a week, as a Windows scheduled task. If the PC is off then, it runs the next time it's on. Every run is listed in History.");
             weeklyOn = Check(w, "Run weekly maintenance", null);
             var when = Row(w);
@@ -93,6 +97,7 @@ namespace PCTuner
             };
 
             // ---- Look ----
+            flow = flows[0];
             var look = Section("Look", null);
             var themes = Row(look);
             tAuto = Radio(themes, Theme.WindowsLight() ? "Follow Windows (light now)" : "Follow Windows (dark now)");
@@ -141,6 +146,7 @@ namespace PCTuner
             foreach (var r in new[] { tAuto, tLight, tDark }) r.CheckedChanged += (s, e) => { var rb = (RadioButton)s; if (!loading && rb.Checked) SetTheme(); };
 
             // ---- Safety ----
+            flow = flows[2];
             var safe = Section("Safety", null);
             restoreFirst = Check(safe, "Make a restore point before big changes",
                 L.T("Before uninstalling programs, removing Windows apps or old drivers, installing drivers from a folder, applying tidy-ups, resetting the network and weekly app updates. Changes in a row share one restore point (a new one at most every 30 minutes). It can take a minute.") +
@@ -172,6 +178,7 @@ namespace PCTuner
             }
 
             // ---- Updates ----
+            flow = flows[3];
             var up = Section("Updates", null);
             checkUpdates = Check(up, "Check for a new version when Cantos PC Tuner opens",
                 "It only asks GitHub which version is the newest; nothing about your PC is sent. When there's a new one, an Update button appears at the bottom left.");
@@ -186,12 +193,14 @@ namespace PCTuner
             ir.Controls.Add(putIn); ir.Controls.Add(takeOut); insNote = Wrap("", Theme.Base, Theme.Text, 8, 0); ins.Controls.Add(insNote);
 
             // ---- Another PC ----
+            flow = flows[2];
             var copy = Section("Copy my setup", "Takes these settings and your Windows tidy-up and Gaming switches to another PC, in one small file. The file has no names, passwords or anything else about you or this PC. For your programs, use Programs → Set up a PC → Save this PC's apps.");
             var cr = Row(copy);
             Act(cr, "Save my setup…", SaveSetup, false, "Reading settings…");
             Act(cr, "Load a saved setup…", LoadSetup, false, "Reading settings…");
 
             // ---- Data + about ----
+            flow = flows[3];
             var data = Section("This PC's data", L.F("Settings, History, the backups that Undo uses and the action log are kept on this PC in {0}. Nothing is sent anywhere.", Util.AppDir));
             var dr = Row(data);
             dr.Controls.Add(Ui.Btn("Open the folder", (s, e) => { try { Directory.CreateDirectory(Util.AppDir); } catch { } Util.Open(Util.AppDir); }));
@@ -205,7 +214,6 @@ namespace PCTuner
             Link(links, "Code signing policy", "https://github.com/" + Updater.Repo + "#code-signing-policy");
             Link(links, "Removing it", "https://github.com/" + Updater.Repo + "#removing-it");
 
-            flow.Resize += (s, e) => Relayout();
         }
 
         protected override void OnFirstShow() { Relayout(); LoadValues(); }
@@ -351,7 +359,7 @@ namespace PCTuner
         {
             string text = await Task.Run(() => MySetup.Write(t => t.IsOn(), DateTime.Now)), err, file = SaveSetup(this, text, out err);
             if (err != null) Tell(L.F("The file couldn't be saved:\n\n{0}", err));
-            SetStatus(file == null ? "" : L.F("Saved to {0}. On the other PC: Settings → Copy my setup → Load a saved setup.", file));
+            SetStatus(file == null ? "" : L.F("Saved to {0}. On the other PC: Settings → Safety and choices → Copy my setup → Load a saved setup.", file));
         }
 
         // Asks where, and writes it. null: not saved, and err says why unless the person changed their mind.
@@ -403,7 +411,8 @@ namespace PCTuner
         }
 
         // Test aid (--snapshot): shows the bottom of the page.
-        public void ScrollToEnd() { flow.AutoScrollPosition = new Point(0, flow.DisplayRectangle.Height); }
+        public void ScrollToEnd() { tabs.Select(flows.Count - 1); var f = flows[flows.Count - 1]; f.AutoScrollPosition = new Point(0, f.DisplayRectangle.Height); }
+        public override void ShowTab(int i) { tabs.Select(i); }
 
         void Forget()
         {
@@ -424,7 +433,7 @@ namespace PCTuner
             };
             p.Controls.Add(Ui.Lbl(title, Theme.Head, Theme.Text));
             if (sub != null) p.Controls.Add(Wrap(sub, Theme.Base, Theme.Muted, 4, 2));
-            sections.Add(p);
+
             flow.Controls.Add(p);
             Finder.Name(p, title, sub);
             return p;
@@ -478,11 +487,16 @@ namespace PCTuner
         // Sections are as wide as the page allows (up to a readable width); long text wraps inside them.
         void Relayout()
         {
-            int w = Math.Max(Ui.S(480), Math.Min(Ui.S(900), flow.ClientSize.Width - Ui.S(14)));
-            flow.SuspendLayout();
-            foreach (var s in sections) { s.MinimumSize = new Size(w, 0); s.MaximumSize = new Size(w, 0); }
-            foreach (var l in wraps) l.MaximumSize = new Size(Math.Max(Ui.S(200), w - Ui.S(40) - l.Margin.Left), 0);
-            flow.ResumeLayout();
+            foreach (var f in flows)
+            {
+                int w = Math.Max(Ui.S(480), Math.Min(Ui.S(900), f.Width - SystemInformation.VerticalScrollBarWidth - Ui.S(6))); if (f.Controls.Count == 0 || f.Controls[0].MaximumSize.Width == w) continue;
+                f.SuspendLayout();
+                foreach (Control s in f.Controls) { s.MinimumSize = new Size(w, 0); s.MaximumSize = new Size(w, 0); }
+                foreach (var l in wraps.Where(l => l.Parent != null && l.Parent.Parent == f)) {
+                    int room = Math.Max(Ui.S(200), w - Ui.S(40) - l.Margin.Left); l.MaximumSize = new Size(room, 0); if (l.Text.IndexOf('\\') >= 0) { if (!(l.Tag is string)) l.Tag = l.Text; l.Text = Words.Fit((string)l.Tag, l.Font, room); }   // the data folder
+                }
+                f.ResumeLayout(); if (IsHandleCreated) { var again = f; BeginInvoke((Action)(() => { if (!again.IsDisposed) again.PerformLayout(); })); }   // otherwise the bar for scrolling sideways stays from before
+            }
         }
     }
 }

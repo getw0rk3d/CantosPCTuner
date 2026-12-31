@@ -328,19 +328,7 @@ namespace PCTuner
 
         internal static string ShortcutTarget(string lnk)
         {
-            string target = null;
-            try
-            {
-                Util.Sta(() =>
-                {
-                    Type t = Type.GetTypeFromProgID("WScript.Shell");
-                    object sh = Activator.CreateInstance(t);
-                    object sc = t.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { lnk });
-                    target = sc.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.GetProperty, null, sc, null) as string;
-                });
-            }
-            catch { }
-            return target;
+            try { var i = Lnk.Read(lnk); return i == null ? null : i.Target; } catch (Exception ex) { Util.Log("A shortcut couldn't be read: " + ex.Message); return null; }
         }
 
         internal static bool Under(string path, string folder)
@@ -631,8 +619,7 @@ namespace PCTuner
             if (Fs.ToRecycleBin(path)) { moved.Binned++; return L.F("Moved to Recycle Bin: {0}", path); }
             if (Directory.Exists(path))
             {
-                Util.Run(Util.Sys("takeown.exe"), "/F \"" + path + "\" /R /A /D Y", 600000);
-                Util.Run(Util.Sys("icacls.exe"), "\"" + path + "\" /grant *S-1-5-32-544:F /T /C /Q", 600000);
+                Util.TakeOver(path, 600000);
                 id = Held.Keep(path, out why);
                 if (id != null) { moved.Ids.Add(id); return L.F("Removed (kept for {0} days): {1}", Held.KeepDays, path); }
                 if (Fs.ToRecycleBin(path)) { moved.Binned++; return L.F("Moved to Recycle Bin (after taking ownership): {0}", path); }
@@ -811,29 +798,36 @@ namespace PCTuner
             var res = new List<AppUpdate>();
             text = Regex.Replace(text ?? "", @"\x1B\[[0-9;?]*[A-Za-z]", "");
             var lines = text.Replace("\r\n", "\n").Split('\n').Select(l => { int i = l.LastIndexOf('\r'); return i >= 0 ? l.Substring(i + 1) : l; }).ToList();
-            int h = lines.FindIndex(l => Regex.IsMatch(l, @"^\s*Name\s+Id\s+Version\s+Available"));
+            // winget speaks Windows' own language ("Nombre  Id.  Versión  Disponible  Origen"), so the title row is the one above the line of dashes.
+            int h = lines.FindIndex(l => Regex.IsMatch(l, @"^\s*-{10,}\s*$")) - 1;
             if (h < 0) return res;
-            string hdr = lines[h];
-            int cId = Regex.Match(hdr, @"\bId\b").Index;
-            int cVer = Regex.Match(hdr, @"\bVersion\b").Index;
-            int cAv = Regex.Match(hdr, @"\bAvailable\b").Index;
-            var ms = Regex.Match(hdr, @"\bSource\b");
-            int cSrc = ms.Success ? ms.Index : -1;
-            for (int i = h + 1; i < lines.Count; i++)
+            var at = Regex.Matches(lines[h], @"\S+").Cast<Match>().Select(m => Wide(lines[h].Substring(0, m.Index))).ToList(); bool titles = at.Count == 4 || at.Count == 5;
+            for (int i = h + 2; i < lines.Count; i++)
             {
-                string l = lines[i];
-                if (Regex.IsMatch(l, @"^-{5,}")) continue;
-                if (l.Trim().Length == 0 || l.Length <= cAv) break;
-                var u = new AppUpdate
-                {
-                    Name = Cut(l, 0, cId), Id = Cut(l, cId, cVer), Version = Cut(l, cVer, cAv),
-                    Available = Cut(l, cAv, cSrc > 0 ? cSrc : l.Length), Source = cSrc > 0 ? Cut(l, cSrc, l.Length) : ""
-                };
-                if (u.Id.Length == 0 || u.Id.Contains(" ")) continue;
+                string l = lines[i]; if (l.Trim().Length == 0) break;
+                var u = titles ? ByPlace(l, at) : ByWords(l); if (u == null) continue;
                 res.Add(u);
             }
             return res;
         }
+
+        // The columns start where their titles do. Chinese, Japanese and Korean letters take two places.
+        static AppUpdate ByPlace(string l, List<int> at)
+        {
+            var c = new List<int>(); int w = 0, k = 0; for (int i = 0; i <= l.Length && k < at.Count; i++) { while (k < at.Count && w >= at[k]) { c.Add(i); k++; } if (i < l.Length) w += Wide(l[i].ToString()); }
+            if (c.Count < 4 || c[3] >= l.Length || c[1] > 0 && l[c[1] - 1] != ' ') return null;   // "3 upgrades available."
+            var u = new AppUpdate { Name = Cut(l, 0, c[1]), Id = Cut(l, c[1], c[2]), Version = Cut(l, c[2], c[3]), Available = Cut(l, c[3], c.Count > 4 ? c[4] : l.Length), Source = c.Count > 4 ? Cut(l, c[4], l.Length) : "" };
+            return u.Id.Length == 0 || u.Id.Contains(" ") || u.Available.Contains(" ") ? null : u;
+        }
+
+        // Titles of two words (Korean): read from the end instead. Only the name can have spaces in it, and "< 1.2.3" as a version.
+        static AppUpdate ByWords(string l)
+        {
+            var m = Regex.Match(l.TrimEnd(), @"^(?<n>.+?)\s+(?<i>[A-Za-z0-9][\w.+-]*\.?[\w.+-]*…?)\s+(?<v>(?:[<>] )?\S+)\s+(?<a>v?\d\S*)(?:\s+(?<s>[A-Za-z]\w*))?$");
+            return m.Success ? new AppUpdate { Name = m.Groups["n"].Value.Trim(), Id = m.Groups["i"].Value, Version = m.Groups["v"].Value, Available = m.Groups["a"].Value, Source = m.Groups["s"].Value } : null;
+        }
+
+        static int Wide(string s) { return s.Sum(c => c >= 0x1100 && c <= 0x115F || c >= 0x2E80 && c <= 0xA4CF || c >= 0xAC00 && c <= 0xD7A3 || c >= 0xF900 && c <= 0xFAFF || c >= 0xFE30 && c <= 0xFE6F || c >= 0xFF00 && c <= 0xFF60 || c >= 0xFFE0 && c <= 0xFFE6 ? 2 : 1); }
 
         static string Cut(string s, int a, int b)
         {
@@ -847,7 +841,7 @@ namespace PCTuner
         public static string UpgradeArgs(AppUpdate u)
         {
             string a = "upgrade --id \"" + u.Id + "\" -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity";
-            if ((u.Version ?? "").StartsWith("<") || (u.Version ?? "").Equals("Unknown", StringComparison.OrdinalIgnoreCase)) a += " --include-unknown";
+            if ((u.Version ?? "").StartsWith("<") || Ver(u.Version) == null) a += " --include-unknown";   // "Unknown", in any language
             return a;
         }
 

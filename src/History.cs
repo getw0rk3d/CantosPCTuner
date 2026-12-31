@@ -109,7 +109,9 @@ namespace PCTuner
                     case "held": err = Held.Undo(e.UndoData); break;
                     case "sorted": err = Sorting.Undo(e.UndoData); break;
                     case "boost": err = Faster.UndoBoost(e.UndoData); break;
+                    case "fw-block": err = NetBlock.Allow(e.UndoData); break;
                     case "gameset": err = BestSet.Undo(e.UndoData); break;
+                    case "screen": err = ScreenBest.Undo(e.UndoData); break;
                     case "emptied": err = EmptyDirs.Undo(e.UndoData); break;
                     case "renamed": { int stay = Renamer.Undo(e.UndoData); err = stay < 0 ? L.T("The list of what was moved is gone.") : stay > 0 ? L.T("Some files were moved or renamed since, so they stay.") : null; break; }
                     case "recycle": Util.Open("shell:RecycleBinFolder"); return "OPENED";
@@ -119,12 +121,13 @@ namespace PCTuner
             catch (Exception ex) { err = ex.Message; }
             if (err == null)
             {
-                Write("undone", e.Id, DateTime.Now.ToString("o"));
-                e.Undone = true;
+                Done(e);
                 Util.Log("Undid: " + e.Title);
             }
             return err;
         }
+
+        internal static void Done(HistoryEntry e) { Write("undone", e.Id, DateTime.Now.ToString("o")); e.Undone = true; }
 
         internal static string ImportRegFolder(string dir)
         {

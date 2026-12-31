@@ -60,6 +60,7 @@ namespace PCTuner
                 // In a low window only one row of boxes, so the list keeps its room: what the other boxes say is in the list too.
                 int n = low ? Math.Max(1, (avail - ring.Width - Ui.S(12)) / (w + Ui.S(12))) : 4, i = 0;
                 bool other = n != shown; foreach (var t in new[] { tJunk, tUpd, tDrv, tStart }) { if (t.Width != w) { t.Width = w; other = true; } t.Visible = i++ < n; }
+                int hi = new[] { tJunk, tUpd, tDrv, tStart }.Where(t => t.Visible || !IsHandleCreated).Select(t => t.High(w)).DefaultIfEmpty(Ui.S(88)).Max(); foreach (Control t in tiles.Controls) if (t.Height != hi) { t.Height = hi; other = true; }
                 mine.Low = low;
                 if (other && IsHandleCreated) BeginInvoke((Action)(() => { if (!IsDisposed) { tiles.PerformLayout(); Body.PerformLayout(); } }));   // one row of boxes takes less room than the two that stood there while the window got narrower
                 shown = n;
@@ -67,7 +68,6 @@ namespace PCTuner
             tiles.Resize += (s, e) => fit(); Body.Resize += (s, e) => fit();
 
             grid = Ui.Grid();
-            grid.MultiSelect = false;
             var dot = Ui.Col(grid, "", 4);
             dot.AutoSizeMode = DataGridViewAutoSizeColumnMode.None; dot.Width = Ui.S(34); dot.SortMode = DataGridViewColumnSortMode.NotSortable;
             dot.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
@@ -107,9 +107,10 @@ namespace PCTuner
                 if (e.Button != MouseButtons.Right || e.RowIndex < 0) return;
                 var f = grid.Rows[e.RowIndex].Tag as Finding;
                 if (f == null) return;
-                grid.ClearSelection(); grid.Rows[e.RowIndex].Selected = true;
+                if (!grid.Rows[e.RowIndex].Selected) { grid.ClearSelection(); grid.Rows[e.RowIndex].Selected = true; }
                 var m = Menu(f);
                 if (m == null) return;
+                m.Items.Add(new ToolStripSeparator()); ((WordGrid)grid).More(m);
                 m.Closed += (s2, e2) => { if (Lookup.Shown == m) Lookup.Shown = null; grid.BeginInvoke(new Action(m.Dispose)); };
                 Lookup.Shown = m;
                 m.Show(grid, grid.PointToClient(Cursor.Position));

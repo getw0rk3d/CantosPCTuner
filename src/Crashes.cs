@@ -177,6 +177,8 @@ namespace PCTuner
             return (c & 0xF0000000) == 0x10000000 ? c & 0x0FFFFFFF : c;
         }
 
+        // By its name, as the blue screen shows it. 0: not one of them.
+        internal static uint StopOf(string name) { return StopNames.Where(x => x.Value == name).Select(x => x.Key).FirstOrDefault(); }
         public static string StopName(string code) { string n; return StopNames.TryGetValue(StopCode(code), out n) ? n : ""; }
 
         public static string StopAdvice(string code)
@@ -287,7 +289,6 @@ namespace PCTuner
             summary = label("", Theme.Bold, Theme.Text);
             t.Controls.Add(summary);
             gApps = Ui.Grid();
-            gApps.MultiSelect = false;
             Ui.Col(gApps, "Program", 18);
             Ui.Col(gApps, "Crashed", 8).DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             Ui.Col(gApps, "Froze", 7).DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
@@ -300,7 +301,6 @@ namespace PCTuner
             t.Controls.Add(gApps);
             t.Controls.Add(label("Windows itself", Theme.Bold, Theme.Text));
             gWin = Ui.Grid();
-            gWin.MultiSelect = false;
             Ui.Col(gWin, "When", 18, "g");
             Ui.Tr(Ui.Col(gWin, "What happened", 17));
             Ui.Col(gWin, "Details", 30);
@@ -322,12 +322,12 @@ namespace PCTuner
 
             gApps.SelectionChanged += (s, e) =>
             {
-                var a = gApps.SelectedRows.Count > 0 ? gApps.SelectedRows[0].Tag as CrashApp : null;
+                var a = Ui.One<CrashApp>(gApps);
                 if (a != null) status.Text = a.Name + ": " + L.T(Crashes.AppAdvice(a)) + (a.Path != null ? "  " + a.Path : "");
             };
             gWin.SelectionChanged += (s, e) =>
             {
-                var w = gWin.SelectedRows.Count > 0 ? gWin.SelectedRows[0].Tag as CrashEvent : null;
+                var w = Ui.One<CrashEvent>(gWin);
                 if (w != null) status.Text = L.T(Crashes.What(w)) + ": " + L.T(Crashes.Advice(w));
             };
 
@@ -335,7 +335,7 @@ namespace PCTuner
             var close = Ui.Btn("Close", (s, e) => Close());
             var where = Ui.Btn("Open file location", (s, e) =>
             {
-                var a = gApps.SelectedRows.Count > 0 ? gApps.SelectedRows[0].Tag as CrashApp : null;
+                var a = Ui.One<CrashApp>(gApps);
                 if (a != null && a.Path != null && File.Exists(a.Path)) Util.ShowInExplorer(a.Path); else status.Text = L.T("Select a program whose file still exists.");
             });
             var rel = Ui.Btn("Reliability history", (s, e) => Util.Open("perfmon.exe /rel"));

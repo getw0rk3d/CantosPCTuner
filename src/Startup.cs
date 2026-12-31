@@ -90,22 +90,7 @@ namespace PCTuner
 
         static string LinkTarget(string lnk)
         {
-            string target = null;
-            try
-            {
-                Util.Sta(() =>
-                {
-                    Type t = Type.GetTypeFromProgID("WScript.Shell");
-                    object sh = Activator.CreateInstance(t);
-                    object sc = t.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { lnk });
-                    var tt = sc.GetType();
-                    string path = tt.InvokeMember("TargetPath", System.Reflection.BindingFlags.GetProperty, null, sc, null) as string;
-                    string args = tt.InvokeMember("Arguments", System.Reflection.BindingFlags.GetProperty, null, sc, null) as string;
-                    target = string.IsNullOrEmpty(path) ? null : "\"" + path + "\"" + (string.IsNullOrEmpty(args) ? "" : " " + args);
-                });
-            }
-            catch { }
-            return target;
+            try { var i = Lnk.Read(lnk); return i == null || i.Target.Length == 0 ? null : "\"" + i.Target + "\"" + (i.Args.Length == 0 ? "" : " " + i.Args); } catch (Exception ex) { Util.Log("A shortcut couldn't be read: " + ex.Message); return null; }
         }
 
         static void ReadTasks(List<StartupItem> list)

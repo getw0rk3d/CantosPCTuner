@@ -469,7 +469,7 @@ namespace PCTuner
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             t.Controls.Add(Wide("The devices that answer in your home network right now: phones, TVs, consoles, cameras. One that sleeps may not answer. Turn a device off and look again to find out which one it is. Nothing leaves your home.", Theme.Base, Theme.Muted, 4, 6));
             says = Wide("", Theme.Bold, Theme.Text, 0, 8); t.Controls.Add(says);
-            grid = Ui.Grid(); grid.MultiSelect = false; grid.AccessibleName = Text;
+            grid = Ui.Grid(); grid.AccessibleName = Text;
             Ui.Col(grid, "", 8); Ui.Col(grid, "Name", 26); Ui.Col(grid, "What it is", 22); Ui.Tip(Ui.Col(grid, "Made by", 18), "Who made its network chip, from the public list built into this program. For PCs that's often the chip's maker, like Intel or Realtek.");
             Ui.Col(grid, "Address", 14);
             Ui.Tip(Ui.Col(grid, "Hardware address", 17), "The number the maker gave its network chip. Your router's page shows the same one.");
@@ -495,7 +495,7 @@ namespace PCTuner
         }
 
         static Label Wide(string text, Font f, Color c, int top, int bottom) { var l = Ui.Lbl(text, f, c); l.Margin = new Padding(0, Ui.S(top), 0, Ui.S(bottom)); l.Dock = DockStyle.Fill; return l; }
-        NetDevice Picked { get { return grid.SelectedRows.Count > 0 ? grid.SelectedRows[0].Tag as NetDevice : null; } }
+        NetDevice Picked { get { return Ui.One<NetDevice>(grid); } }
         internal string Says { get { return says.Text; } }
         internal DataGridView List { get { return grid; } }
 

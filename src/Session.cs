@@ -11,7 +11,7 @@ using System.Windows.Forms;
 namespace PCTuner
 {
     // One second of a recording. A value that couldn't be read is null.
-    class PlayTick { public double? Fps, Cpu, Gpu, Temp, Mem, Hard; }   // Hard: how much of what the card can do was asked of it
+    class PlayTick { public double? Fps, Cpu, Gpu, Temp, Mem, Hard, Own; public List<Busy> Who; public bool Back; }   // Hard: how much of what the card can do was asked of it. Own: what the game itself needed of the processor. Who: other programs that were busy. Back: the player just came back to the game
 
     // A recorded game: a line for every second, and how long each picture took.
     class PlaySession
@@ -19,7 +19,10 @@ namespace PCTuner
         public string Game = "", File_; public DateTime Start; public List<PlayTick> Ticks = new List<PlayTick>(); public int[] Frames = new int[Steps + 1]; public int Hz;   // Frames: how many pictures took 0.0, 0.1, 0.2… milliseconds
         public double Card = -1;   // the graphics card's memory, how full at most, in percent
         public bool Clean;   // Frames has only the seconds that were played. Recordings from before 3.2 counted loading screens too.
+        public Dictionary<string, string> With = new Dictionary<string, string>();   // what it was played with: driver, windows, game, card, set, cap. Empty: from before 3.3
+        public List<int> Marks = new List<int>();   // the seconds in which the player pressed the key: "that felt bad"
         internal const int Steps = 3000;
+        internal static string Plain(string s) { return (s ?? "").Replace("\r", " ").Replace("\n", " ").Replace(';', ',').Replace('|', '/').Trim(); }
 
         public void Frame(double ms) { if (ms <= 0 || ms >= 1000) return; Frames[Math.Min(Steps, (int)Math.Round(ms * 10))]++; }   // over a second: a loading screen, or the game wasn't in front
         public long Count { get { return Frames.Sum(x => (long)x); } }
@@ -113,13 +116,27 @@ namespace PCTuner
 
         internal static string Dir { get { return Path.Combine(Util.AppDir, "sessions"); } }
         static string N(double? v) { return v.HasValue ? v.Value.ToString("0.#", CultureInfo.InvariantCulture) : ""; }
-        internal string Text() { var sb = new StringBuilder("1\n" + Game.Replace("\n", " ") + "\n" + Start.ToString("o", CultureInfo.InvariantCulture) + "\n" + Hz + "\n"); sb.Append(string.Join(" ", Frames.Select((n, i) => new { n, i }).Where(x => x.n > 0).Select(x => x.i + ":" + x.n))).Append('\n'); foreach (var t in Ticks) sb.Append(N(t.Fps) + ";" + N(t.Cpu) + ";" + N(t.Gpu) + ";" + N(t.Temp) + ";" + N(t.Mem) + "\n"); if (Clean) sb.Append("clean\n"); if (Card >= 0) sb.Append("card " + N(Card) + "\n"); if (Ticks.Any(t => t.Hard.HasValue)) sb.Append("hard " + string.Join(" ", Ticks.Select(t => t.Hard.HasValue ? N(t.Hard) : "-")) + "\n"); return sb.ToString(); }
+        internal string Text() { var sb = new StringBuilder("1\n" + Game.Replace("\n", " ") + "\n" + Start.ToString("o", CultureInfo.InvariantCulture) + "\n" + Hz + "\n"); sb.Append(string.Join(" ", Frames.Select((n, i) => new { n, i }).Where(x => x.n > 0).Select(x => x.i + ":" + x.n))).Append('\n'); foreach (var t in Ticks) sb.Append(N(t.Fps) + ";" + N(t.Cpu) + ";" + N(t.Gpu) + ";" + N(t.Temp) + ";" + N(t.Mem) + "\n"); if (Clean) sb.Append("clean\n"); if (Card >= 0) sb.Append("card " + N(Card) + "\n"); if (Ticks.Any(t => t.Hard.HasValue)) sb.Append("hard " + string.Join(" ", Ticks.Select(t => t.Hard.HasValue ? N(t.Hard) : "-")) + "\n"); More(sb); return sb.ToString(); }
+        // What came with 3.3. Older versions pass over all of it: none of these lines has the four semicolons of a second.
+        void More(StringBuilder sb)
+        {
+            foreach (var k in With.OrderBy(k => k.Key)) sb.Append("with " + k.Key + " " + Plain(k.Value) + "\n"); if (Marks.Count > 0) sb.Append("mark " + string.Join(" ", Marks) + "\n"); if (Ticks.Any(t => t.Own.HasValue)) sb.Append("own " + string.Join(" ", Ticks.Select(t => t.Own.HasValue ? N(t.Own) : "-")) + "\n"); var back = Ticks.Select((t, i) => new { t, i }).Where(x => x.t.Back).Select(x => x.i).ToList(); if (back.Count > 0) sb.Append("back " + string.Join(" ", back) + "\n");
+            var names = Ticks.Where(t => t.Who != null).SelectMany(t => t.Who).Select(b => Plain(b.Name)).Distinct().ToList(); if (names.Count == 0) return; sb.Append("names " + string.Join("|", names) + "\n"); for (int i = 0; i < Ticks.Count; i++) if (Ticks[i].Who != null && Ticks[i].Who.Count > 0) sb.Append("who " + i + " " + string.Join(" ", Ticks[i].Who.Select(b => names.IndexOf(Plain(b.Name)) + ":" + N(b.Cpu) + ":" + N(b.Disk))) + "\n");
+        }
+        void ReadMore(string x, ref string[] names)
+        {
+            int cut = x.IndexOf(' '); if (cut < 0) return; string k = x.Substring(0, cut), rest = x.Substring(cut + 1); double d; int n; var v = rest.Split(' ');
+            if (k == "with") { int c = rest.IndexOf(' '); if (c > 0) With[rest.Substring(0, c)] = rest.Substring(c + 1); } else if (k == "mark") { foreach (var q in v) if (int.TryParse(q, out n) && n >= 0 && n <= Ticks.Count) Marks.Add(n); } else if (k == "back") { foreach (var q in v) if (int.TryParse(q, out n) && n >= 0 && n < Ticks.Count) Ticks[n].Back = true; } else if (k == "names") names = rest.Split('|');
+            else if (k == "own" && v.Length == Ticks.Count) { for (int i = 0; i < v.Length; i++) if (double.TryParse(v[i], NumberStyles.Float, CultureInfo.InvariantCulture, out d)) Ticks[i].Own = d; }
+            else if (k == "who" && names != null && int.TryParse(v[0], out n) && n >= 0 && n < Ticks.Count) { var l = new List<Busy>(); foreach (var q in v.Skip(1)) { var p = q.Split(':'); int at; double cpu, disk; if (p.Length == 3 && int.TryParse(p[0], out at) && at >= 0 && at < names.Length && double.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out cpu) && double.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out disk)) l.Add(new Busy { Name = names[at], Cpu = cpu, Disk = disk }); } if (l.Count > 0) Ticks[n].Who = l; }
+        }
         internal static PlaySession Read(string text)
         {
             var l = (text ?? "").Replace("\r", "").Split('\n'); DateTime at; int hz; if (l.Length < 5 || l[0] != "1" || !DateTime.TryParse(l[2], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out at) || !int.TryParse(l[3], out hz)) return null; var s = new PlaySession { Game = l[1], Start = at, Hz = hz };
             foreach (var f in l[4].Split(' ')) { var p = f.Split(':'); int i, n; if (p.Length == 2 && int.TryParse(p[0], out i) && int.TryParse(p[1], out n) && i >= 0 && i <= Steps && n > 0) s.Frames[i] = n; }
             s.Clean = l.Skip(5).Contains("clean"); foreach (var x in l.Skip(5).Where(x => x.Length > 0)) { var v = x.Split(';').Select(q => { double d; return double.TryParse(q, NumberStyles.Float, CultureInfo.InvariantCulture, out d) ? d : (double?)null; }).ToArray(); if (v.Length == 5) s.Ticks.Add(new PlayTick { Fps = v[0], Cpu = v[1], Gpu = v[2], Temp = v[3], Mem = v[4] }); }
             foreach (var x in l.Skip(5)) { double d; if (x.StartsWith("card ") && double.TryParse(x.Substring(5), NumberStyles.Float, CultureInfo.InvariantCulture, out d)) s.Card = d; if (!x.StartsWith("hard ")) continue; var v = x.Substring(5).Split(' '); if (v.Length == s.Ticks.Count) for (int i = 0; i < v.Length; i++) if (double.TryParse(v[i], NumberStyles.Float, CultureInfo.InvariantCulture, out d)) s.Ticks[i].Hard = d; }   // older versions pass over these lines
+            string[] names = null; foreach (var x in l.Skip(5)) s.ReadMore(x, ref names);
             return s;
         }
         internal void Save() { Directory.CreateDirectory(Dir); File_ = Path.Combine(Dir, Start.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".txt"); File.WriteAllText(File_, Text(), new UTF8Encoding(false)); foreach (var old in new DirectoryInfo(Dir).GetFiles("*.txt").OrderByDescending(f => f.Name).Skip(30)) try { old.Delete(); } catch (IOException) { } }
@@ -129,7 +146,7 @@ namespace PCTuner
         internal List<KeyValuePair<string, string>> Facts() { var l = new List<KeyValuePair<string, string>> { F("Recorded", Span(Time)), F("Pictures a second, on average", One(Fps)), F("The slowest 1% of them", One(Low)), F("Graphics card, on average", One(Gpu, "%")), F("Processor, on average", One(Cpu, "%")), F("Graphics card, warmest", One(Temp, " °C")), F("Memory, at most", One(Mem, "%")) }; if (Waited.TotalSeconds > 0) l.Insert(1, F("Loading and waiting, not counted", Span(Waited))); return l; }
         static KeyValuePair<string, string> F(string k, string v) { return new KeyValuePair<string, string>(k, v); }
         internal static string Span(TimeSpan t) { return t.TotalMinutes < 1 ? Util.Plural((int)t.TotalSeconds, "second", "seconds") : t.TotalHours < 1 ? Util.Plural((int)t.TotalMinutes, "minute", "minutes") : (int)t.TotalHours + " h " + t.Minutes + " min"; }
-        internal string AsText() { return Game + ", " + Start.ToString("g", L.Culture) + "\r\n" + string.Join("\r\n", Facts().Select(x => L.T(x.Key) + ": " + x.Value)) + "\r\n" + string.Join("\r\n", Judge().Select(x => "- " + x.Title + (x.Detail.Length > 0 ? ". " + x.Detail : ""))); }
+        internal string AsText() { return Game + ", " + Start.ToString("g", L.Culture) + "\r\n" + string.Join("\r\n", Facts().Select(x => L.T(x.Key) + ": " + x.Value)) + "\r\n" + string.Join("\r\n", Judge().Select(x => "- " + x.Title + (x.Detail.Length > 0 ? ". " + x.Detail : ""))) + string.Concat(Dips.All(this).Select(x => "\r\n- " + x.Title + (x.Detail.Length > 0 ? ". " + x.Detail : ""))); }
 
         // Against the last time the same game was recorded.
         internal string Against(PlaySession o) { if (o == null || Fps <= 0 || o.Fps <= 0) return ""; if (Limited && o.Limited) return L.F("On {0} it ran at its limit too, so the two can't show which was faster.", o.Start.ToString("d", L.Culture)); int p = (int)Math.Round((Fps / o.Fps - 1) * 100); return Math.Abs(p) < 3 ? L.F("About as fast as on {0}.", o.Start.ToString("d", L.Culture)) : L.F(p > 0 ? "{0}% faster than on {1}." : "{0}% slower than on {1}.", Math.Abs(p), o.Start.ToString("d", L.Culture)); }
@@ -142,6 +159,7 @@ namespace PCTuner
         internal static Func<LiveNow> Meter; internal static Func<int> Front = () => Boost.Front(); internal static Func<int, string> FileOf = Running.PathOf; internal static Func<List<string>> Places = () => new List<string>(); internal static Func<int, bool> Alive = pid => { try { using (var p = System.Diagnostics.Process.GetProcessById(pid)) return !p.HasExited; } catch (ArgumentException) { return false; } catch (Exception) { return true; } };   // the self-test puts stand-ins here
         static readonly object gate = new object(); static LiveMeter own; static System.Threading.Timer timer; static int pid, maybe, seen, gone; static bool busy, was;
         internal static Func<long> Clock = () => DateTime.UtcNow.ToFileTimeUtc();   // the same clock as the pictures' times
+        static Beside beside; static string played;   // played: the game's program
         static readonly object pics = new object(); static readonly long[] last = new long[3]; static Dictionary<long, List<ushort>>[] secs; static List<long> of;   // what the pictures of each second took, in 0.1 ms, for the three ways to count them; and which second each line of the recording is about
         public static PlaySession Now { get; private set; }
         public static bool On { get { return timer != null || Testing; } }
@@ -154,7 +172,7 @@ namespace PCTuner
         {
             lock (gate) { if (On) return; Ready(); own = new LiveMeter(); Meter = () => own.Read(); Problem = Fps.Hold("session"); Fps.Also = Frame; timer = new System.Threading.Timer(x => Tick(), null, 1000, 1000); }
         }
-        internal static void Ready() { pid = maybe = seen = gone = 0; was = false; Empty_(); Now = new PlaySession { Start = DateTime.Now }; }
+        internal static void Ready() { pid = maybe = seen = gone = 0; was = false; beside = new Beside(); played = null; Empty_(); Now = new PlaySession { Start = DateTime.Now }; }
         static void Empty_() { lock (pics) { Array.Clear(last, 0, 3); of = new List<long>(); secs = new[] { new Dictionary<long, List<ushort>>(), new Dictionary<long, List<ushort>>(), new Dictionary<long, List<ushort>>() }; } }
 
         // Every picture of the game, in steps of 100 nanoseconds.
@@ -175,14 +193,17 @@ namespace PCTuner
                 if (pid == 0)
                 {
                     string path = front == 0 ? null : FileOf(front); if (!LooksLikeGame(path, n.Fps, Places())) { maybe = seen = 0; return; } if (front != maybe) { maybe = front; seen = 0; } if (++seen < 3) return;   // three seconds in front
-                    Empty_(); was = true; Now.Game = NameOf(path); Now.Start = DateTime.Now; pid = front; return;
+                    Empty_(); was = true; Now.Game = NameOf(path); Now.Start = DateTime.Now; pid = front; played = path; var s = Now; System.Threading.Tasks.Task.Run(() => { try { var with = PlayWith.Read(path); lock (pics) foreach (var k in with) s.With[k.Key] = k.Value; } catch (Exception ex) { Util.Log("Recording: " + ex.Message); } }); double? none; beside.Look(pid, out none); return;
                 }
-                if (front == pid) { gone = 0; bool full = false; lock (pics) { var s = Now; if (s == null) return; s.Ticks.Add(new PlayTick { Fps = n.Fps, Cpu = n.Cpu, Gpu = n.Gpu, Temp = n.Temp, Mem = n.Mem, Hard = n.Effort }); if (n.GpuTotal > 0) s.Card = Math.Max(s.Card, 100.0 * n.GpuUsed / n.GpuTotal); of.Add(was ? Clock() / 10000000 - 1 : -1); full = s.Ticks.Count >= Longest; } was = true; if (full) Finish(false); }   // the second that just ended, if the game was in front for all of it
+                if (front == pid) { gone = 0; bool full = false; double? own; var who = beside.Look(pid, out own); lock (pics) { var s = Now; if (s == null) return; s.Ticks.Add(new PlayTick { Fps = n.Fps, Cpu = n.Cpu, Gpu = n.Gpu, Temp = n.Temp, Mem = n.Mem, Hard = n.Effort, Own = own, Who = who.Count > 0 ? who : null, Back = !was }); if (n.GpuTotal > 0) s.Card = Math.Max(s.Card, 100.0 * n.GpuUsed / n.GpuTotal); of.Add(was ? Clock() / 10000000 - 1 : -1); full = s.Ticks.Count >= Longest; } was = true; if (full) Finish(false); }   // the second that just ended, if the game was in front for all of it
                 else { was = false; if (!Alive(pid) && ++gone >= 3) Finish(false); }
             }
             catch (Exception ex) { Util.Log("Recording: " + ex.Message); }
             finally { busy = false; }
         }
+
+        // "That felt bad": the player pressed the key. false: no game is being recorded, or it only just began.
+        internal static bool Mark() { lock (pics) { var s = Now; if (s == null || pid == 0 || s.Ticks.Count == 0) return false; int at = s.Ticks.Count - 1; if (s.Marks.Count == 0 || at - s.Marks[s.Marks.Count - 1] >= 3) s.Marks.Add(at); return true; } }
 
         // The name people know: the folder in the launcher's library, else the program's own name.
         internal static string NameOf(string path)
@@ -205,7 +226,7 @@ namespace PCTuner
             PlaySession s; lock (gate)
             {
                 s = Now; if (timer != null) { timer.Dispose(); timer = null; Fps.Also = null; Fps.Free("session"); if (own != null) own.Dispose(); own = null; } if (s == null) return null;
-                lock (pics) { Sort(s); Now = null; pid = 0; } Empty_(); if (s.Hz == 0) try { s.Hz = Screens(); } catch (Exception) { }
+                lock (pics) { Sort(s); Now = null; pid = 0; if (played != null) foreach (var k in PlayWith.Sets(played)) s.With[k.Key] = k.Value; played = null; } Empty_(); if (s.Hz == 0) try { s.Hz = Screens(); } catch (Exception) { }
                 if (s.Ticks.Count < 5) s = null; else try { s.Save(); Warm(s); } catch (Exception ex) { Util.Log("Recording: can't be saved: " + ex.Message); }
             }
             if (Before != null) try { Before(s, byPlayer); } catch (Exception ex) { Util.Log("Recording: " + ex.Message); }
@@ -219,16 +240,21 @@ namespace PCTuner
     // "Record a game"
     class SessionDialog : CardDialog
     {
-        readonly Label says; readonly Button go, copy, print, remove; readonly ComboBox pick; readonly FlowLayoutPanel body; readonly Timer tick = new Timer { Interval = 1000 }; List<PlaySession> all = new List<PlaySession>(); Action<PlaySession> done;
+        readonly Label says; readonly Button go, copy, print, remove, pair; readonly ComboBox pick; readonly FlowLayoutPanel body; readonly Timer tick = new Timer { Interval = 1000 }; List<PlaySession> all = new List<PlaySession>(); Action<PlaySession> done; internal readonly ComboBox Key; readonly Label keyNote;
         public static void Open(IWin32Window owner) { using (var d = new SessionDialog()) d.ShowDialog(owner); }
 
         internal SessionDialog() : base("Record a game", 780)
         {
             var top = Part("How does the game run?", "Press Start, then play. It notes every second how many pictures come, how hard the parts work and how warm they get, and says afterwards what held the game back. You can close this window; it goes on until the game is closed. Nothing is put into the game.");
-            go = Ui.Btn("Start", (s, e) => Press(), true); Row(top, go); says = Says(top); pick = Ui.Combo(420); pick.AccessibleName = L.T("Recordings"); pick.Margin = new Padding(0, Ui.S(10), 0, 0); top.Controls.Add(pick); body = Part(null, null);
-            pick.SelectedIndexChanged += (s, e) => Show_(); copy = Ui.Btn("Copy as text", (s, e) => { if (Now != null) Lookup.Copy(Now.AsText()); }); print = Ui.Btn("Print or save", (s, e) => Print()); remove = Ui.Btn("Delete this recording", (s, e) => { var x = Now; if (x == null) return; try { if (x.File_ != null) File.Delete(x.File_); } catch (IOException) { } Load_(null); }); foreach (var b in new[] { print, copy, remove }) foot.Controls.Add(b);
+            go = Ui.Btn("Start", (s, e) => Press(), true); Row(top, go); says = Says(top);
+            Key = Ui.Combo(170); Key.AccessibleName = L.T("One key while playing"); foreach (var k in PlayKey.Keys) Key.Items.Add(L.T(k.Name)); Key.SelectedIndex = Math.Max(0, Array.IndexOf(PlayKey.Keys, PlayKey.Now)); Row(top, Word("One key while playing"), Key); keyNote = Says(top); Key.SelectedIndexChanged += (s, e) => KeyPicked(PlayKey.Set(PlayKey.Keys[Key.SelectedIndex].Id)); if (PlayKey.Now.Id.Length > 0) KeyPicked(PlayKey.Held || !Power.Armed);
+            pick = Ui.Combo(420); pick.AccessibleName = L.T("Recordings"); pick.Margin = new Padding(0, Ui.S(10), 0, 0); top.Controls.Add(pick); body = Part(null, null);
+            pick.SelectedIndexChanged += (s, e) => Show_(); copy = Ui.Btn("Copy as text", (s, e) => { if (Now != null) Lookup.Copy(Now.AsText()); }); print = Ui.Btn("Print or save", (s, e) => Print()); pair = Ui.Btn("Compare with another", (s, e) => { if (Now != null) TwoRunsDialog.Open(this, all, Now); }); remove = Ui.Btn("Delete this recording", (s, e) => { var x = Now; if (x == null) return; try { if (x.File_ != null) File.Delete(x.File_); } catch (IOException) { } Load_(null); }); foreach (var b in new[] { print, copy, pair, remove }) foot.Controls.Add(b);
             done = s => Later(() => { Load_(s); State(); if (s == null) Tell(says, Sev.Info, L.T("Nothing was recorded: no game was in front for long enough.")); }); Recorder.Done += done; tick.Tick += (s, e) => State(); FormClosed += (s, e) => { tick.Dispose(); Recorder.Done -= done; }; Load_(null); State(); tick.Start(); Ready();
         }
+
+        void KeyPicked(bool ok) { Tell(keyNote, ok ? Sev.Info : Sev.Warn, PlayKey.Now.Id.Length == 0 ? "" : ok ? L.T("The first press starts the recording, every further one marks a moment that felt bad. You hear a short tone. Cantos PC Tuner has to be open, but it can be behind the game.") : L.T("Another program already uses that key. Pick a different one.")); }
+        internal string KeyNote { get { return keyNote.Text; } }
 
         internal PlaySession Now { get { int i = pick.SelectedIndex; return i >= 0 && i < all.Count ? all[i] : null; } }
         internal string Answer { get { return says.Text; } }
@@ -258,14 +284,16 @@ namespace PCTuner
 
         void Show_()
         {
-            var s = Now; copy.Enabled = print.Enabled = remove.Enabled = s != null; table.SuspendLayout(); body.SuspendLayout(); var old = body.Controls.Cast<Control>().ToList(); body.Controls.Clear(); foreach (var x in old) x.Dispose(); Func<string, Font, Color, int, int, Label> line = (t, f, c, left, top) => new Label { UseMnemonic = false, Text = t, Font = f, ForeColor = c, AutoSize = true, MaximumSize = new Size(Inside - Ui.S(left), 0), BackColor = Theme.Panel, Margin = new Padding(Ui.S(left), Ui.S(top), 0, 0) };
+            var s = Now; copy.Enabled = print.Enabled = remove.Enabled = s != null; pair.Enabled = s != null && all.Count > 1; table.SuspendLayout(); body.SuspendLayout(); var old = body.Controls.Cast<Control>().ToList(); body.Controls.Clear(); foreach (var x in old) x.Dispose(); Func<string, Font, Color, int, int, Label> line = (t, f, c, left, top) => new Label { UseMnemonic = false, Text = t, Font = f, ForeColor = c, AutoSize = true, MaximumSize = new Size(Inside - Ui.S(left), 0), BackColor = Theme.Panel, Margin = new Padding(Ui.S(left), Ui.S(top), 0, 0) };
             if (s == null) body.Controls.Add(line(L.T("No recording yet."), Theme.Base, Theme.Muted, 0, 0));
             else
             {
-                body.Controls.Add(line(s.Game, Theme.Head, Theme.Text, 0, 0)); string than = s.Against(all.Where(x => x.Game == s.Game && x.Start < s.Start).OrderByDescending(x => x.Start).FirstOrDefault()); if (than.Length > 0) body.Controls.Add(line(than, Theme.Bold, than.IndexOf('%') >= 0 ? Theme.Info : Theme.Text, 0, 4));
+                body.Controls.Add(line(s.Game, Theme.Head, Theme.Text, 0, 0)); string than = s.Against(all.Where(x => x.Game == s.Game && x.Start < s.Start).OrderByDescending(x => x.Start).FirstOrDefault()); if (than.Length > 0) body.Controls.Add(line(than, Theme.Bold, than.IndexOf('%') >= 0 ? Theme.Info : Theme.Text, 0, 4)); var since = PlayWith.Slower(s, all); if (since != null) { body.Controls.Add(line(since.Title, Theme.Bold, Theme.For(since.Sev), 0, 8)); body.Controls.Add(line(since.Detail, Theme.Base, Theme.Text, 0, 2)); } var dips = Dips.Find(s);
                 var t = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Theme.Panel, Margin = new Padding(0, Ui.S(6), 0, 0) }; t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Ui.S(300))); t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Inside - Ui.S(300))); int r = 0; foreach (var f in s.Facts()) { t.Controls.Add(line(L.T(f.Key), Theme.Base, Theme.Muted, 0, 3), 0, r); t.Controls.Add(line(f.Value, Theme.Bold, Theme.Text, 0, 3), 1, r++); } body.Controls.Add(t);
-                foreach (var k in new[] { new { n = "Pictures a second", v = s.Ticks.Select(x => x.Fps).ToList(), top = 0.0, c = Theme.Accent }, new { n = "Graphics card (%)", v = s.Ticks.Select(x => x.Gpu).ToList(), top = 100.0, c = Theme.Good }, new { n = "Processor (%)", v = s.Ticks.Select(x => x.Cpu).ToList(), top = 100.0, c = Theme.Warn } }) if (k.v.Count(x => x.HasValue) > 5) { body.Controls.Add(line(L.T(k.n), Theme.Base, Theme.Muted, 0, 10)); body.Controls.Add(new PlayLine(k.v, k.top, k.c, Inside - Ui.S(10), Ui.S(56)) { AccessibleName = L.T(k.n) }); }
+                foreach (var k in new[] { new { n = "Pictures a second", v = s.Ticks.Select(x => x.Fps).ToList(), top = 0.0, c = Theme.Accent }, new { n = "Graphics card (%)", v = s.Ticks.Select(x => x.Gpu).ToList(), top = 100.0, c = Theme.Good }, new { n = "Processor (%)", v = s.Ticks.Select(x => x.Cpu).ToList(), top = 100.0, c = Theme.Warn } }) if (k.v.Count(x => x.HasValue) > 5) { body.Controls.Add(line(L.T(k.n), Theme.Base, Theme.Muted, 0, 10)); body.Controls.Add(new PlayLine(k.v, k.top, k.c, Inside - Ui.S(10), Ui.S(56), k.top == 0 ? dips : null, k.top == 0 ? s.Marks : null) { AccessibleName = L.T(k.n) }); }
                 foreach (var f in s.Judge()) { body.Controls.Add(line(f.Title, Theme.Bold, Theme.For(f.Sev), 0, 10)); if (f.Detail.Length > 0) body.Controls.Add(line(f.Detail, Theme.Base, Theme.Text, 0, 2)); }
+                var bad = Dips.All(s); if (bad.Count > 0) { body.Controls.Add(line(L.T("When it got slower"), Theme.Head, Theme.Text, 0, 16)); foreach (var f in bad) { body.Controls.Add(line(f.Title, Theme.Bold, Theme.For(f.Sev), 0, 8)); if (f.Detail.Length > 0) body.Controls.Add(line(f.Detail, Theme.Base, Theme.Text, 0, 2)); } }
+                if (dips.Any(d => d.Why == Cause.Program && !Dips.Known.ContainsKey(d.Who))) { var b = Ui.Btn("Close programs before I play", (o, e) => BoostDialog.Open(this)); b.Margin = new Padding(0, Ui.S(10), 0, 0); body.Controls.Add(b); }
             }
             body.ResumeLayout(true); table.ResumeLayout(true);
         }
@@ -274,8 +302,8 @@ namespace PCTuner
         internal static string Html(PlaySession s)
         {
             var sb = new StringBuilder(HtmlReport.Head(s.Game)); sb.Append("<h1>" + H(s.Game) + "</h1><div class=\"sub\">" + H(s.Start.ToString("f", L.Culture)) + "</div><table>"); foreach (var f in s.Facts()) sb.Append("<tr><td>" + H(L.T(f.Key)) + "</td><td><b>" + H(f.Value) + "</b></td></tr>"); sb.Append("</table>");
-            var v = s.Ticks.Select(t => t.Fps).ToList(); if (v.Count(x => x.HasValue) > 5) using (var b = PlayLine.Picture(v, 0, 900, 160)) using (var m = new MemoryStream()) { b.Save(m, System.Drawing.Imaging.ImageFormat.Png); sb.Append("<h2>" + H(L.T("Pictures a second")) + "</h2><img style=\"max-width:100%\" alt=\"\" src=\"data:image/png;base64," + Convert.ToBase64String(m.ToArray()) + "\">"); }
-            sb.Append("<h2>" + H(L.T("What held it back")) + "</h2>"); foreach (var f in s.Judge()) sb.Append("<p><b>" + H(f.Title) + "</b><br>" + H(f.Detail) + "</p>"); return sb.Append("</main></body></html>").ToString();
+            var v = s.Ticks.Select(t => t.Fps).ToList(); if (v.Count(x => x.HasValue) > 5) using (var b = PlayLine.Picture(v, 0, 900, 160, Dips.Find(s), s.Marks)) using (var m = new MemoryStream()) { b.Save(m, System.Drawing.Imaging.ImageFormat.Png); sb.Append("<h2>" + H(L.T("Pictures a second")) + "</h2><img style=\"max-width:100%\" alt=\"\" src=\"data:image/png;base64," + Convert.ToBase64String(m.ToArray()) + "\">"); }
+            sb.Append("<h2>" + H(L.T("What held it back")) + "</h2>"); foreach (var f in s.Judge()) sb.Append("<p><b>" + H(f.Title) + "</b><br>" + H(f.Detail) + "</p>"); var bad = Dips.All(s); if (bad.Count > 0) { sb.Append("<h2>" + H(L.T("When it got slower")) + "</h2>"); foreach (var f in bad) sb.Append("<p><b>" + H(f.Title) + "</b><br>" + H(f.Detail) + "</p>"); } return sb.Append("</main></body></html>").ToString();
         }
         internal string Print() { var s = Now; if (s == null) return null; string n = string.Concat((s.Game + " " + s.Start.ToString("yyyy-MM-dd HHmm")).Where(c => Array.IndexOf(Path.GetInvalidFileNameChars(), c) < 0)) + ".html", path = HtmlReport.Keep(Html(s), n); Tell(says, Sev.Good, L.F("Saved, and open in your browser: {0}", path)); if (Power.Armed) Util.Open(path); return path; }
     }
@@ -283,14 +311,15 @@ namespace PCTuner
     // A line for one value over the whole recording: the average of each stretch, and a lighter band from its lowest to its highest.
     class PlayLine : Control
     {
-        readonly List<double?> v; readonly double top; readonly Color c;
-        public PlayLine(List<double?> values, double top, Color color, int w, int h) { v = values; this.top = top; c = color; Size = new Size(w, h); DoubleBuffered = true; BackColor = Theme.Panel; AccessibleRole = AccessibleRole.Chart; Margin = new Padding(0, Ui.S(2), 0, 0); }
-        protected override void OnPaint(PaintEventArgs e) { Draw(e.Graphics, v, top, Width, Height, c, Theme.Border, Theme.Muted, Theme.Base); }
-        internal static Bitmap Picture(List<double?> v, double top, int w, int h) { var b = new Bitmap(w, h); using (var g = Graphics.FromImage(b)) using (var f = new Font("Segoe UI", 9f)) { g.Clear(Color.White); Draw(g, v, top, w, h, Color.FromArgb(11, 91, 181), Color.FromArgb(200, 205, 214), Color.FromArgb(92, 98, 112), f); } return b; }
-        static void Draw(Graphics g, List<double?> v, double top, int w, int h, Color c, Color line, Color text, Font f)
+        readonly List<double?> v; readonly double top; readonly Color c; readonly List<Dip> dips; readonly List<int> marks;
+        public PlayLine(List<double?> values, double top, Color color, int w, int h, List<Dip> dips = null, List<int> marks = null) { v = values; this.dips = dips; this.marks = marks; this.top = top; c = color; Size = new Size(w, h); DoubleBuffered = true; BackColor = Theme.Panel; AccessibleRole = AccessibleRole.Chart; Margin = new Padding(0, Ui.S(2), 0, 0); }
+        protected override void OnPaint(PaintEventArgs e) { Draw(e.Graphics, v, top, Width, Height, c, Theme.Border, Theme.Muted, Theme.Base, dips, marks, Theme.For(Sev.Warn), Theme.For(Sev.Bad)); }
+        internal static Bitmap Picture(List<double?> v, double top, int w, int h, List<Dip> dips = null, List<int> marks = null) { var b = new Bitmap(w, h); using (var g = Graphics.FromImage(b)) using (var f = new Font("Segoe UI", 9f)) { g.Clear(Color.White); Draw(g, v, top, w, h, Color.FromArgb(11, 91, 181), Color.FromArgb(200, 205, 214), Color.FromArgb(92, 98, 112), f, dips, marks, Color.FromArgb(196, 120, 0), Color.FromArgb(190, 30, 45)); } return b; }
+        static void Draw(Graphics g, List<double?> v, double top, int w, int h, Color c, Color line, Color text, Font f, List<Dip> dips, List<int> marks, Color warn, Color bad)
         {
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; double most = top > 0 ? top : Math.Max(30, v.Where(x => x.HasValue).Select(x => x.Value).DefaultIfEmpty(0).Max() * 1.05); int left = Ui.S(34), wide = Math.Max(1, w - left - 2), n = Math.Min(wide / 2, v.Count); if (n < 2) return;
             using (var p = new Pen(line)) { g.DrawLine(p, left, h - 1, w, h - 1); g.DrawLine(p, left, 1, w, 1); } using (var b = new SolidBrush(text)) { g.DrawString(Math.Round(most).ToString("0"), f, b, 0, 0); g.DrawString("0", f, b, 0, h - f.Height); }
+            float per = wide / (float)v.Count; if (dips != null) using (var b = new SolidBrush(Color.FromArgb(60, warn))) foreach (var d in dips) g.FillRectangle(b, left + d.At * per - 1, 1, Math.Max(3f, d.Long * per + 2), h - 2); if (marks != null) using (var p = new Pen(bad, Math.Max(2f, Ui.S(2) * 0.8f))) foreach (int m in marks) g.DrawLine(p, left + (m + 0.5f) * per, 1, left + (m + 0.5f) * per, h - 1);   // where it got slower, and what the player marked
             var mid = new List<PointF>(); using (var band = new SolidBrush(Color.FromArgb(70, c))) for (int i = 0; i < n; i++) { int a = (int)((long)i * v.Count / n), z = Math.Max(a + 1, (int)((long)(i + 1) * v.Count / n)); var part = v.Skip(a).Take(z - a).Where(x => x.HasValue).Select(x => x.Value).ToList(); if (part.Count == 0) continue; Func<double, float> y = q => (float)(1 + (h - 2) * (1 - Math.Min(1, q / most))); float x_ = left + (float)(i + 0.5) * wide / n; g.FillRectangle(band, x_ - wide / (2f * n), y(part.Max()), Math.Max(1f, wide / (float)n), Math.Max(1f, y(part.Min()) - y(part.Max()))); mid.Add(new PointF(x_, y(part.Average()))); }
             if (mid.Count > 1) using (var p = new Pen(c, Math.Max(1.5f, Ui.S(2) * 0.8f))) g.DrawLines(p, mid.ToArray());
         }

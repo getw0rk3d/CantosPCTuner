@@ -137,7 +137,7 @@ namespace PCTuner
             get = Ui.Btn("Get the driver", (s, e) => Get(Now), true); bar.Controls.Add(get); bar.Controls.SetChildIndex(get, 0);
             bar.Controls.Add(Ui.Btn("Drivers from Windows Update", (s, e) => { if (page.Main != null) page.Main.Go("drivers:2"); }));
             bar.Controls.Add(Ui.Btn("All drivers", (s, e) => { if (page.Main != null) page.Main.Go("drivers:1"); }));
-            grid = Ui.Grid(); grid.MultiSelect = false; grid.AccessibleName = L.T("Drivers for the parts of this PC");
+            grid = Ui.Grid(); grid.AccessibleName = L.T("Drivers for the parts of this PC");
             Ui.Tr(Ui.Col(grid, "Part", 18)).DefaultCellStyle.ForeColor = Theme.Muted; Ui.Col(grid, "Name", 25); Ui.Col(grid, "Installed driver", 18); Ui.Col(grid, "Newest", 14); Ui.Tr(Ui.Col(grid, "What to do", 34)); Ui.Tr(Ui.Col(grid, "Download", 19));
             Ui.Wrap(grid, 0, 1, 2, 3, 4, 5);
             foreach (DataGridViewColumn c in grid.Columns) c.SortMode = DataGridViewColumnSortMode.NotSortable;
@@ -150,7 +150,7 @@ namespace PCTuner
             Lookup.Attach(grid, 1, -1, null);   // after the layout: the table says it all, so there's no side panel
         }
 
-        PartDriver Now { get { return grid.SelectedRows.Count > 0 ? grid.SelectedRows[0].Tag as PartDriver : null; } }
+        PartDriver Now { get { return Ui.One<PartDriver>(grid); } }
 
         internal void Get(PartDriver d)
         {

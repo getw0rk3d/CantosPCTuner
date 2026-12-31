@@ -15,7 +15,7 @@ namespace PCTuner
     // What counts for a game: this PC as it is, or with other parts in it.
     class GamePower
     {
-        public string CardName, ChipName; public double CardI, Chip; public int CardGb, Cores; public double Ram; public bool Arc, Rays, CardKnown = true;
+        public string CardName, ChipName; public double CardI, Chip; public int CardGb, Cores; public double Ram; public bool Arc, Rays, Blind, CardKnown = true;   // Blind: Windows doesn't say which card there is at all
         public double Screen = 1;   // the points of the screen, in full HD screens
         public string Say() { return string.Join("; ", new[] { ChipName, CardName == null ? null : CardName + (CardGb > 0 && CardName.IndexOf(" GB", StringComparison.Ordinal) < 0 ? " (" + CardGb + " GB)" : ""), L.F("{0} GB of memory", Math.Round(Ram).ToString("0", CultureInfo.InvariantCulture)) }.Where(x => !string.IsNullOrEmpty(x))); }
     }
@@ -31,7 +31,7 @@ namespace PCTuner
         // The parts that are weaker than what's asked for. screen: also count the points of the screen in.
         static List<string> Weak(Need n, GamePower w, bool screen, out bool unknown)
         {
-            var l = new List<string>(); unknown = false;
+            var l = new List<string>(); unknown = w.Blind;
             if (n.Chip > 0 && w.Chip > 0 ? w.Chip < n.Chip * Near : n.Cores > 0 && w.Cores > 0 && w.Cores < n.Cores) l.Add("Processor");
             double more = screen ? Math.Pow(w.Screen * 1080.0 * 1920 / ((n.Lines > 0 ? n.Lines : 1080) * (n.Lines > 0 ? n.Lines * 16.0 / 9 : 1920)), 0.8) : 1;
             if (n.CardI > 0 || n.ArcI > 0)
@@ -72,7 +72,7 @@ namespace PCTuner
         {
             var n = With(with ?? new List<Found>());
             var w = new GamePower { Chip = n.Cpu.Core > 0 ? n.Cpu.Game : 0, Cores = n.Cpu.Core > 0 ? n.Cpu.Cores : 0, ChipName = Short(n.Cpu.Name ?? ""), CardI = n.CardI, Ram = RamWith(n) };
-            if (n.NewCard != null) { w.CardName = n.Card.Name; w.CardGb = n.Card.Gb; } else { w.CardName = CardName; w.CardGb = ownCard && Card != null ? Vram() : 0; w.CardKnown = CardName != null && !unknownCard; }
+            if (n.NewCard != null) { w.CardName = n.Card.Name; w.CardGb = n.Card.Gb; } else { w.CardName = CardName; w.CardGb = ownCard && Card != null ? Vram() : 0; w.CardKnown = CardName != null && !unknownCard; w.Blind = CardName == null && (NoDriver || f.Gpus.All(g => ThisPc.Clean(g.Name).Length == 0)); }
             string c = w.CardName ?? ""; w.Arc = Regex.IsMatch(c, @"\bArc\b"); w.Rays = w.Arc || Regex.IsMatch(c, @"RTX|RX [679]\d{3}|Radeon 8\d0M|Radeon 7\d0M");
             var s = f.Screens.OrderByDescending(x => (long)x.W * x.H).FirstOrDefault(); if (s != null && s.W > 0 && s.H > 0) w.Screen = Math.Max(0.5, s.W * (double)s.H / (1920 * 1080)); return w;
         }

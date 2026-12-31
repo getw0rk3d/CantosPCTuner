@@ -39,7 +39,7 @@ namespace PCTuner
         internal static Func<GuardState> Read = () =>
         {
             var s = new GuardState(); s.Boot = GamesDialog.Secured(); s.Uefi = ThisPc.StartsUefi();
-            var t = Util.Wmi("SELECT Name, Status FROM Win32_PnPEntity WHERE PNPClass = 'SecurityDevices'").FirstOrDefault(o => (Util.Prop(o, "Name") ?? "").IndexOf("Trusted Platform", StringComparison.OrdinalIgnoreCase) >= 0); s.Tpm = t != null && !(Util.Prop(t, "Name") ?? "").Contains("1.2") && (Util.Prop(t, "Status") ?? "OK").Equals("OK", StringComparison.OrdinalIgnoreCase);
+            var t = Security.Chip(); if (t != null || !Util.NoWmi) s.Tpm = t != null && t.Item2 && t.Item3.Equals("OK", StringComparison.OrdinalIgnoreCase);
             s.Win11 = Environment.OSVersion.Version.Build >= 22000; var g = Util.Wmi("SELECT AvailableSecurityProperties, SecurityServicesRunning FROM Win32_DeviceGuard", @"root\Microsoft\Windows\DeviceGuard").FirstOrDefault();
             if (g != null) { var can = g["AvailableSecurityProperties"] as uint[]; var on = g["SecurityServicesRunning"] as uint[]; if (on != null) s.Hvci = on.Contains(2u); if (can != null) s.Iommu = can.Contains(3u); }
             return s;
@@ -58,7 +58,7 @@ namespace PCTuner
         {
             var l = new List<Finding>(); Action<Sev, string, string> say = (v, t, d) => l.Add(new Finding(v, "Games", t, d, null));
             if (s.Boot == true) say(Sev.Good, L.T("Secure Boot is on"), ""); else if (s.Uefi == false) say(Sev.Warn, L.T("Secure Boot can't be turned on yet"), L.T("Windows starts the old way here (legacy BIOS). The drive has to be changed over first: the steps say how.")); else say(Sev.Warn, L.T("Secure Boot is off"), L.T("It's a switch in the BIOS."));
-            if (s.Tpm == true) say(Sev.Good, L.T("TPM 2.0 is on"), ""); else say(Sev.Warn, L.T("No TPM 2.0 is on"), L.T("PCs from about 2016 on have one, but it's often switched off in the BIOS: fTPM on AMD, PTT on Intel."));
+            if (s.Tpm == true) say(Sev.Good, L.T("TPM 2.0 is on"), ""); else if (s.Tpm == null) say(Sev.Info, L.T("The TPM can't be read"), L.T(Util.NoWmiText)); else say(Sev.Warn, L.T("No TPM 2.0 is on"), L.T("PCs from about 2016 on have one, but it's often switched off in the BIOS: fTPM on AMD, PTT on Intel."));
             if (!s.Win11) say(Sev.Info, L.T("This is Windows 10"), L.T("Some of them ask for Windows 11.")); if (s.Hvci == false) say(Sev.Info, L.T("Memory integrity is off"), L.T("Only a few ask for it. It's in Windows Security, under Device security → Core isolation.")); return l;
         }
 

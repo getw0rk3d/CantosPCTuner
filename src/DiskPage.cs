@@ -55,10 +55,9 @@ namespace PCTuner
             Act(barM, "Delete (to Recycle Bin)", DeleteSelected, false, "Deleting…");
 
             where = Ui.Lbl("Pick a drive and press Scan drive. Scanning a big drive takes a minute or two.", Theme.Bold, Theme.Text);
-            where.Dock = DockStyle.Top; where.AutoSize = false; where.Height = Ui.S(28); where.AutoEllipsis = true;
+            where.Dock = DockStyle.Top; Ui.Grow(where, 28);
 
             gDirs = Ui.Grid();
-            gDirs.MultiSelect = false;
             Ui.Col(gDirs, "Folder (double-click to open)", 44);
             var s1 = Ui.Col(gDirs, "Size", 12); s1.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             var pc = Ui.Tip(Ui.Col(gDirs, "Share", 14), "How much of the folder above this one it takes up."); pc.DefaultCellStyle.Font = new Font("Segoe UI", 8f);
@@ -71,7 +70,7 @@ namespace PCTuner
                 if (n != null && n.Children.Count > 0) Show(n);
             };
             gDirs.CellPainting += PaintShare;
-            gDirs.SelectionChanged += (s, e) => { map.Selected = Ui.Selected<DirNode>(gDirs).FirstOrDefault(); map.Invalidate(); };
+            gDirs.SelectionChanged += (s, e) => { map.Selected = Ui.One<DirNode>(gDirs); map.Invalidate(); };
             map = new TreeMap { Dock = DockStyle.Top, Height = Ui.S(170) };
             map.Picked += n =>
             {
@@ -82,11 +81,11 @@ namespace PCTuner
             var mapGap = new Panel { Dock = DockStyle.Top, Height = Ui.S(10), BackColor = Theme.Bg };
             gFiles = Ui.Grid();
             Ui.Filter(barM, gFiles, "Search the biggest files", 200);
-            gFiles.MultiSelect = false;
             Ui.Col(gFiles, "Biggest files on the drive", 46);
             var s2 = Ui.Col(gFiles, "Size", 12); s2.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             Ui.Col(gFiles, "Changed", 12, "yyyy-MM-dd");
             Lookup.Attach(gFiles, -1, 0, null);
+            gFiles.Enter += (s, e) => used = gFiles; gDirs.Enter += (s, e) => used = gDirs; gFiles.MouseDown += (s, e) => used = gFiles; gDirs.MouseDown += (s, e) => used = gDirs;
             gFiles.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) { var f = gFiles.Rows[e.RowIndex].Tag as BigFile; if (f != null) Util.ShowInExplorer(f.Path); } };
 
             var split = new SplitContainer { Dock = DockStyle.Fill, BackColor = Theme.Bg, SplitterWidth = Ui.S(10), Orientation = Orientation.Vertical };
@@ -118,18 +117,14 @@ namespace PCTuner
             e.Handled = true;
         }
 
-        string SelectedPath()
+        // The list that was used last: a click on a button takes the focus away, so asking for it then would name the other list's row.
+        DataGridView used;
+        internal List<string> SelectedPaths()
         {
-            if (gFiles.Focused || gFiles.ContainsFocus)
-            {
-                var f = Ui.Selected<BigFile>(gFiles).FirstOrDefault();
-                if (f != null) return f.Path;
-            }
-            var n = Ui.Selected<DirNode>(gDirs).FirstOrDefault();
-            if (n != null) return n.Path;
-            var bf = Ui.Selected<BigFile>(gFiles).FirstOrDefault();
-            return bf != null ? bf.Path : null;
+            var files = Ui.Selected<BigFile>(gFiles).Select(f => f.Path).ToList(); var dirs = Ui.Selected<DirNode>(gDirs).Select(n => n.Path).ToList();
+            return used == gFiles && files.Count > 0 ? files : dirs.Count > 0 ? dirs : files;
         }
+        string SelectedPath() { var l = SelectedPaths(); if (l.Count < 2) return l.FirstOrDefault(); var f = Ui.One<BigFile>(gFiles); var n = Ui.One<DirNode>(gDirs); return f != null && l.Contains(f.Path) ? f.Path : n != null ? n.Path : l[0]; }
 
         async Task Scan()
         {
@@ -217,36 +212,33 @@ namespace PCTuner
             map.Show(n);
         }
 
-        async Task DeleteSelected()
+        internal static Func<string, bool> Bin = Fs.ToRecycleBin;   // the self-test puts a stand-in here
+
+        internal async Task DeleteSelected()
         {
-            string p = SelectedPath();
-            if (p == null) { SetStatus("Select a folder or file first."); return; }
-            if (Refused(p)) return;
-            bool isDir = Directory.Exists(p);
-            if (!Ask(L.F(isDir ? "Move this folder to the Recycle Bin?\n\n{0}" : "Move this file to the Recycle Bin?\n\n{0}", p))) return;
-            bool ok = await Task.Run(() => Fs.ToRecycleBin(p));
-            if (!ok) { Util.Log("Could not recycle " + p); Tell("Couldn't delete it (it may be in use)."); return; }
-            History.Add("Disk space", L.F("Moved to the Recycle Bin: {0}", Path.GetFileName(p.TrimEnd('\\'))), p, "recycle", "", "Restore it from the Recycle Bin.");
-            var n = Ui.Selected<DirNode>(gDirs).FirstOrDefault();
-            if (isDir && n != null && n.Path.Equals(p, StringComparison.OrdinalIgnoreCase))
-            {
-                for (var a = n.Parent; a != null; a = a.Parent) { a.Size -= n.Size; a.Files -= n.Files; }
-                n.Parent.Children.Remove(n);
-                bigFiles.RemoveAll(f => f.Path.StartsWith(p + "\\", StringComparison.OrdinalIgnoreCase));
-            }
-            else
-            {
-                var bf = bigFiles.FirstOrDefault(f => f.Path.Equals(p, StringComparison.OrdinalIgnoreCase));
-                if (bf != null)
-                {
-                    bigFiles.Remove(bf);
-                    for (var a = current; a != null; a = a.Parent) { if (p.StartsWith(a.Path.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) a.Size -= bf.Size; }
-                }
-            }
+            var l = SelectedPaths(); if (l.Count == 0) { SetStatus("Select a folder or file first."); return; }
+            foreach (var x in l) if (Refused(x)) return;
+            string p = l[0]; bool one = l.Count == 1;
+            if (!Ask(one ? L.F(Directory.Exists(p) ? "Move this folder to the Recycle Bin?\n\n{0}" : "Move this file to the Recycle Bin?\n\n{0}", p)
+                         : L.F("Move these {0} to the Recycle Bin?\n\n{1}", l.Count, string.Join("\n", l.Take(12)) + (l.Count > 12 ? "\n" + L.F("… and {0} more", l.Count - 12) : "")))) return;
+            var gone = new List<string>(); var stay = new List<string>();
+            await Task.Run(() => { foreach (var x in l) { if (Bin(x)) gone.Add(x); else { stay.Add(x); Util.Log("Could not recycle " + x); } } });
+            foreach (var x in gone) { History.Add("Disk space", L.F("Moved to the Recycle Bin: {0}", Path.GetFileName(x.TrimEnd('\\'))), x, "recycle", "", "Restore it from the Recycle Bin."); Forget(x); }
+            if (gone.Count == 0) { Tell("Couldn't delete it (it may be in use)."); return; }
             Show(current);
             gFiles.Rows.Clear();
             foreach (var f in bigFiles) { int i = gFiles.Rows.Add(f.Path, new Sz(f.Size), f.Written == DateTime.MinValue ? null : (object)f.Written); gFiles.Rows[i].Tag = f; }
-            SetStatus(L.F("Moved to the Recycle Bin: {0}. Empty the Recycle Bin (Cleaner) to free the space.", p));
+            SetStatus(L.F("Moved to the Recycle Bin: {0}. Empty the Recycle Bin (Cleaner) to free the space.", gone.Count == 1 ? gone[0] : Util.Plural(gone.Count, "thing", "things")));
+            if (stay.Count > 0) Tell(L.F("These stay, because they may be in use:\n\n{0}", string.Join("\n", stay.Take(12))));
+        }
+
+        // Takes something that's gone out of what was scanned, so that the sizes stay right.
+        void Forget(string p)
+        {
+            var n = current == null ? null : current.Children.FirstOrDefault(c => c.Path.Equals(p, StringComparison.OrdinalIgnoreCase));
+            if (n != null) { for (var a = n.Parent; a != null; a = a.Parent) { a.Size -= n.Size; a.Files -= n.Files; } n.Parent.Children.Remove(n); bigFiles.RemoveAll(f => f.Path.StartsWith(p + "\\", StringComparison.OrdinalIgnoreCase)); return; }
+            var bf = bigFiles.FirstOrDefault(f => f.Path.Equals(p, StringComparison.OrdinalIgnoreCase)); if (bf == null) return;
+            bigFiles.Remove(bf); for (var a = current; a != null; a = a.Parent) if (p.StartsWith(a.Path.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) a.Size -= bf.Size;
         }
     }
 }

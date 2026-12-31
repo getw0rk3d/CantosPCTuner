@@ -166,7 +166,7 @@ namespace PCTuner
             Ui.Tr(Ui.Col(gKit, "On this PC", 14));
             Lookup.Attach(gKit, 1, -1, null);
             var hint = Ui.Hint("Handy on a new or reset PC: tick what you want and install it all in one go. Moving to a new PC? Save this PC's apps to a file, then load it there. Each app comes from its maker through winget, Windows' own app installer, and needs internet.");
-            cKit = new ConsoleBox(150);
+            cKit = new ConsoleBox(150, true);
             Ui.Layout(p, gKit, bar, cKit, hint);
             return p;
         }

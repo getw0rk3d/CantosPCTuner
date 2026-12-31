@@ -39,7 +39,7 @@ namespace PCTuner
             oldPkgs = st.Packages != null ? st.Packages.Where(p => p.Old && !p.InUse).ToList() : new List<DriverPackage>();
 
             var head = Ui.Lbl(L.F("Health score now: {0} ({1}). Pick what to do, then press Start. Every change is listed in History.", score, L.T(Fixes.ScoreWord(score))), Theme.Sub, Theme.Text);
-            head.Dock = DockStyle.Top; head.AutoSize = false; head.Height = Ui.S(30);
+            head.Dock = DockStyle.Top; Ui.Grow(head, 30);
 
             var list = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Theme.Bg, Padding = new Padding(0, 0, 0, Ui.S(8)) };
             cRestore = Step(list, "Make a restore point first", Util.IsAdmin ? "A safety net: System Restore can take the PC back to this moment." : "Needs administrator (use \"Restart as administrator\").", Util.IsAdmin && Settings.RestorePointFirst, Util.IsAdmin);

@@ -11,7 +11,7 @@ namespace PCTuner
     class Found
     {
         public string Key, Name, Text;
-        public Card Card; public Chip Chip; public BoardKind Board; public Psu Psu; public CaseModel Case;
+        public Card Card; public Chip Chip; public BoardKind Board; public Psu Psu; public CaseModel Case; public ScreenModel Model;
         public string Ddr, Kind = "";      // Kind, of a drive: nvme, sata, m2sata, ssd (not said which), hdd, usb, server; of a Wi-Fi card: usb, m2, card
         public bool Laptop, Desktop, Server, Soldered, Flat;   // Flat: a small power supply (SFX), or a drive of 2.5 inches
         public int Sticks, Gb, Pcie, Mbs, Watts, Gen, Mm, W, H, Hz; public string[] Sockets = new string[0];
@@ -53,6 +53,7 @@ namespace PCTuner
             }
             var power = Power(s, gpu != null || cpu != null || board != null, p);
             foreach (var x in new[] { gpu, cpu, board, ram }.Concat(drives).Concat(new[] { power })) if (x != null) l.Add(x);
+            var known = p.ScreenIn(all); if (known != null && (l.Count == 0 || text.Length < 90)) return new List<Found> { new Found { Key = "screen", Name = known.Name, Text = known.Buy, W = known.W, H = known.H, Hz = known.Hz, Model = known } };
             if (board == null) { var w = Wifi(s, p); if (w != null && !Whole(all, l)) l.Add(w); }
             if (l.Count == 0) { var x = Cooler(all, p) ?? Screen(s) ?? Battery(s) ?? Box(all, p); if (x != null) l.Add(x); }
             else if (gpu != null || l.All(x => x.Key == "drives" || x.Key == "memory")) { var x = Whole(all, l) ? null : Cooler(all, p); if (x != null && gpu == null && !Has(all, @"heat ?sink|disipador|heatspreader")) l.Add(x); }

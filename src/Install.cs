@@ -38,8 +38,7 @@ namespace PCTuner
 
         static void Link(string lnk, string target)
         {
-            Type t = Type.GetTypeFromProgID("WScript.Shell"); object sh = Activator.CreateInstance(t), sc = t.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, sh, new object[] { lnk });
-            Action<string, object> set = (n, v) => sc.GetType().InvokeMember(n, BindingFlags.SetProperty, null, sc, new[] { v }); set("TargetPath", target); set("WorkingDirectory", Path.GetDirectoryName(target)); set("Description", L.T("Cleans, uninstalls, checks drivers and repairs Windows")); sc.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
+            Lnk.Make(lnk, target, Path.GetDirectoryName(target), L.T("Cleans, uninstalls, checks drivers and repairs Windows"));
         }
 
         // Puts this copy there, or a newer one over the older one. Returns null, or what went wrong.
@@ -55,7 +54,7 @@ namespace PCTuner
                     Motw.Clear(Exe); string read = Path.Combine(Path.GetDirectoryName(Source), "README.md"); if (File.Exists(read)) File.Copy(read, Path.Combine(Folder, "README.md"), true);
                 }
                 Link(MenuLink, Exe); if (desktop) Link(DeskLink, Exe); Register();
-                History.Add("Settings", was ? "Updated the installed copy" : "Installed Cantos PC Tuner on this PC", Folder, "", "", "To remove it: Settings → Install on this PC, or Windows' list of installed apps."); return null;
+                History.Add("Settings", was ? "Updated the installed copy" : "Installed Cantos PC Tuner on this PC", Folder, "", "", "To remove it: Settings → This program → Install on this PC, or Windows' list of installed apps."); return null;
             }
             catch (Exception ex) { Util.Log("Install: " + ex); return ex.Message; }
         }
@@ -152,7 +151,7 @@ namespace PCTuner
         internal RemoveDialog() : base("Remove Cantos PC Tuner", 620)
         {
             var p = Part("Remove it from this PC?", "The program, its shortcuts, weekly maintenance, the alerts and the icon by the clock go. What it changed in Windows stays as it is: to take some of that back, open History first and undo it there."); data = Tick("Also delete its settings, History and the backups for Undo", false); p.Controls.Add(data);
-            p.Controls.Add(new Label { UseMnemonic = false, AutoSize = true, MaximumSize = new Size(Inside - Ui.S(20), 0), Font = Theme.Base, ForeColor = Theme.Muted, BackColor = Theme.Panel, Margin = new Padding(Ui.S(20), Ui.S(2), 0, 0), Text = L.F("They're in {0}. Folders of removed programs that still wait there for their 30 days go with them.", Util.AppDir) });
+            p.Controls.Add(new Label { UseMnemonic = false, AutoSize = true, MaximumSize = new Size(Inside - Ui.S(20), 0), Font = Theme.Base, ForeColor = Theme.Muted, BackColor = Theme.Panel, Margin = new Padding(Ui.S(20), Ui.S(2), 0, 0), Text = Words.Fit(L.F("They're in {0}. Folders of removed programs that still wait there for their 30 days go with them.", Util.AppDir), Theme.Base, Inside - Ui.S(20)) });
             says = Says(p); go = Ui.Btn("Remove", (s, e) => Go(), true); foot.Controls.Add(go); close.Text = L.T("Cancel"); Ready();
         }
 

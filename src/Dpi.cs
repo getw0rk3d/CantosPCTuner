@@ -152,6 +152,7 @@ namespace PCTuner
             }
             finally { f.ResumeLayout(true); }
             foreach (var w in weights) if (w.Key.FillWeight != w.Value) w.Key.FillWeight = w.Value;
+            foreach (var g in all.OfType<WordGrid>()) g.Scaled();
             foreach (var c in growOnly) { c.PerformLayout(); c.AutoSizeMode = AutoSizeMode.GrowOnly; }
             foreach (var c in all) c.Invalidate();
             Util.Log("Display scale: " + (int)Math.Round(dpi / 0.96) + "% (" + f.GetType().Name + ")");
@@ -190,6 +191,7 @@ namespace PCTuner
             {
                 Style(c.DefaultCellStyle, k, fonts);
                 if (c.InheritedAutoSizeMode == DataGridViewAutoSizeColumnMode.None) c.Width = Math.Max(2, (int)Math.Round(c.Width * k));   // fill columns keep their share
+                if (g is WordGrid && c.InheritedAutoSizeMode == DataGridViewAutoSizeColumnMode.Fill) { c.MinimumWidth = 8; continue; }   // it works its widths out again itself
                 float min96 = (float)colMin.GetValue(c, x => (object)(x.MinimumWidth * 96f / oldDpi));   // at 96 DPI, kept from the first change
                 c.MinimumWidth = Math.Max(2, (int)Math.Round(min96 * s));
             }
