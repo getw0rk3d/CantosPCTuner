@@ -8,7 +8,7 @@ A cleaner, uninstaller, driver checker, Windows tidy-up and repair kit for Windo
 
 **On any PC.** Desktops, laptops, handhelds, all-in-ones and Snapdragon laptops, from a Core 2 Duo to this year's parts, whatever language and region Windows has. Without administrator rights it runs in a limited mode that still looks at everything it can. When Windows can't answer something, it says so.
 
-**Pictures and a short film:** https://getw0rk3d.github.io/CantosPCTuner/ (*[en español](https://getw0rk3d.github.io/CantosPCTuner/es.html)*)
+**Pictures and a short film:** https://cantospctuner.com (*[en español](https://cantospctuner.com/es)*)
 
 ## Download
 

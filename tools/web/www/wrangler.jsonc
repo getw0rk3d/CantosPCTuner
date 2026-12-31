@@ -1,0 +1,8 @@
+{
+  "name": "cantos-pc-tuner-www",
+  "main": "./www.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "www.cantospctuner.com", "custom_domain": true }]
+}
