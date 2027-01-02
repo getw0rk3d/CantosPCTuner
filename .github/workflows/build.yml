@@ -60,6 +60,8 @@ jobs:
         env:
           CANTOSPCTUNER_OFFLINE: '1'
           CANTOSPCTUNER_LANG: ${{ matrix.lang }}
+          # A check that hangs is named after 3 minutes instead of a plain "timed out".
+          CANTOSPCTUNER_STUCK: '180'
           # Fails when a Snapdragon PC runs the program as a translated one, or the other way round.
           CANTOSPCTUNER_KIND: ${{ matrix.os == 'windows-11-arm' && 'Arm64' || 'X64' }}
         run: |

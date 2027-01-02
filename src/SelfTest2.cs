@@ -372,9 +372,10 @@ $w32tm='FakeTime'; $Fast=$true; $global:tries=0; $syncAt=2; $stuck='';
                 Settings.Set("theme", null); Settings.Set("searchEngine", null); Settings.Set("cleanerChoices", "Windows|Recycle Bin=1\nWindows|Crash dumps=0");
                 var other = state.ToDictionary(kv => kv.Key, kv => kv.Value.HasValue ? !kv.Value : null); other["widgets"] = null; f.Switches["widgets"] = true; f.Switches["recall"] = true; other["recall"] = false; f.Switches["hibernate"] = true; other["hibernate"] = false;
                 var user = MySetup.Plan(f, t => other[t.Id], false, out same); var admin = MySetup.Plan(f, t => other[t.Id], true, out same);
+                bool recall = Tweaks.Get("recall") != null;   // Windows 11 24H2 and newer have it; on an older one it has to say "Not on this PC"
                 Func<List<MySetup.Change>, string, MySetup.Change> pick = (p, id) => p.First(c => c.Switch != null && c.Switch.Id == id);
-                Check("copy my setup: " + admin.Count + " differences; what needs administrator, isn't here or can't be undone isn't ticked", user.Where(c => c.Switch != null && c.Switch.Admin).All(c => c.Blocked && !c.Tick) && !pick(admin, "recall").Tick && !pick(admin, "recall").Blocked && !pick(admin, "hibernate").Tick
-                    && pick(admin, "tips").Tick && admin.Count(c => c.Blocked && c.Note == "Not on this PC") == 1 && admin.Count(c => c.Kind == "This program") == 3);
+                Check("copy my setup: " + admin.Count + " differences; what needs administrator, isn't here or can't be undone isn't ticked", user.Where(c => c.Switch != null && c.Switch.Admin).All(c => c.Blocked && !c.Tick) && (recall ? !pick(admin, "recall").Tick && !pick(admin, "recall").Blocked : !admin.Any(c => c.Switch != null && c.Switch.Id == "recall")) && !pick(admin, "hibernate").Tick
+                    && pick(admin, "tips").Tick && admin.Count(c => c.Blocked && c.Note == "Not on this PC") == (recall ? 1 : 2) && admin.Count(c => c.Kind == "This program") == 3);
                 var ticks = admin.First(c => c.Keys != null && c.Keys[0] == "cleanerChoices");
                 Check("copy my setup: which ticks change is said: " + ticks.Note, ticks.Note.Contains(L.T("Thumbnail cache")) && ticks.Note.Contains("Zqxw") && !ticks.Note.Contains(L.T("Recycle Bin")));
                 int before = History.Load().Count; var set = new List<string>();

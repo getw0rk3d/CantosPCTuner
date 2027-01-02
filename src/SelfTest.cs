@@ -37,12 +37,43 @@ namespace PCTuner
             }
         }
 
+        static volatile bool done;
+
+        // No check for five minutes (CANTOSPCTUNER_STUCK: another number of seconds) means one hangs. Then this writes down
+        // which checks passed and where the program is, and ends it: a build machine would only say "timed out".
+        static void Watchdog(string outFile)
+        {
+            int limit; if (!int.TryParse(Environment.GetEnvironmentVariable("CANTOSPCTUNER_STUCK"), out limit) || limit < 1) limit = 300;
+            var main = System.Threading.Thread.CurrentThread;
+            var w = new System.Threading.Thread(() =>
+            {
+                int last = -1; var at = DateTime.UtcNow;
+                while (!done)
+                {
+                    System.Threading.Thread.Sleep(500);
+                    if (log.Length != last) { last = log.Length; at = DateTime.UtcNow; }
+                    if ((DateTime.UtcNow - at).TotalSeconds < limit) continue;
+                    string text = log + "STUCK for " + limit + " seconds after the last line above\n"; File.WriteAllText(outFile, text, new UTF8Encoding(false));
+                    try
+                    {
+#pragma warning disable 618   // the only way to ask another thread where it is
+                        main.Suspend(); string where; try { where = new System.Diagnostics.StackTrace(main, false).ToString(); } finally { main.Resume(); }
+#pragma warning restore 618
+                        File.AppendAllText(outFile, where + "1 FAILED\n");
+                    }
+                    catch (Exception ex) { File.AppendAllText(outFile, "no trace: " + ex.Message + "\n1 FAILED\n"); }
+                    System.Diagnostics.Process.GetCurrentProcess().Kill();
+                }
+            });
+            w.IsBackground = true; w.Start();
+        }
+
         public static int Run(string outFile)
         {
             string data = Environment.GetEnvironmentVariable("CANTOSPCTUNER_DATA");
             if (string.IsNullOrEmpty(data) || !Util.AppDir.Equals(data)) { Console.Error.WriteLine("Set CANTOSPCTUNER_DATA to an empty test folder first."); return 2; }
             System.Windows.Forms.Application.EnableVisualStyles(); System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false);   // text is drawn and measured as in the real app
-            LikeTheApp();
+            LikeTheApp(); Watchdog(outFile);
             try
             {
                 using (var b = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64)) b.DeleteSubKeyTree(Key, false);
@@ -1038,7 +1069,7 @@ namespace PCTuner
             {
                 try { using (var b = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64)) b.DeleteSubKeyTree(Key, false); } catch { }
             }
-            log.AppendLine(fails == 0 ? "ALL PASSED" : fails + " FAILED");
+            done = true; log.AppendLine(fails == 0 ? "ALL PASSED" : fails + " FAILED");
             File.WriteAllText(outFile, log.ToString(), new UTF8Encoding(false));
             return fails == 0 ? 0 : 1;
         }
