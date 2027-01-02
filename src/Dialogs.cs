@@ -24,20 +24,23 @@ namespace PCTuner
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; ShowIcon = false; ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent;
             table = new TableLayoutPanel { ColumnCount = 1, BackColor = Theme.Bg, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Location = new Point(0, 0), Padding = new Padding(Ui.S(16), Ui.S(14), Ui.S(16), 0) };
             all = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Bg }; all.Controls.Add(table); Controls.Add(all);
-            foot = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = Ui.S(50), FlowDirection = FlowDirection.RightToLeft, BackColor = Theme.Bg, Padding = new Padding(0, Ui.S(8), Ui.S(12), 0) };
+            foot = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = Ui.S(50), FlowDirection = FlowDirection.RightToLeft, BackColor = Theme.Bg, Padding = new Padding(0, Ui.S(8), Ui.S(12), Ui.S(2)) };
             close = Ui.Btn("Close", (s, e) => Close());
             foot.Controls.Add(close); Controls.Add(foot); CancelButton = close;
             FormClosing += (s, e) => { if (!e.Cancel) closing = true; };
+            Load += (s, e) => { HelpText.Mark(this, foot); Fit(); };
         }
 
         // At the end of the constructor, when every card is in place.
         protected void Ready()
         {
             Fit();
-            table.SizeChanged += (s, e) => { if (closing) return; if (IsHandleCreated) BeginInvoke((Action)(() => { if (!closing) Fit(); })); else Fit(); };
+            EventHandler again = (s, e) => { if (closing) return; if (IsHandleCreated) BeginInvoke((Action)(() => { if (!closing) Fit(); })); else Fit(); }; table.SizeChanged += again; foot.Layout += (s, e) => { if (foot.Height != Low()) again(s, e); };
         }
 
-        void Fit() { if (TopLevel) Ui.FitText(this, all, Ui.S(wide), table.Height, foot.Height); }
+        // How tall the buttons are: a second row when they need one.
+        int Low() { return Math.Max(Ui.S(50), foot.GetPreferredSize(new Size(TopLevel ? Ui.S(wide) : Math.Max(1, foot.Width), 0)).Height); }
+        void Fit() { int h = Low(); if (foot.Height != h) foot.Height = h; if (TopLevel) Ui.FitText(this, all, Ui.S(wide), table.Height, h); }
 
         // The same window as a tab of a page: it fills the tab, scrolls when it's longer, and has nothing to close.
         internal void Into(Control host)
@@ -109,6 +112,7 @@ namespace PCTuner
             foot = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.RightToLeft, BackColor = Theme.Bg, Padding = new Padding(0, Ui.S(8), Ui.S(12), Ui.S(4)) };
             close = Ui.Btn("Close", (s, e) => Close()); foot.Controls.Add(close); Controls.Add(foot); CancelButton = close;
             FormClosing += (s, e) => { if (!e.Cancel) closing = true; };
+            Load += (s, e) => HelpText.Mark(this, foot);
         }
 
         protected static Label Wide(string text, Font f, Color c, int top, int bottom) { var l = Ui.Lbl(text, f, c); l.Margin = new Padding(0, Ui.S(top), 0, Ui.S(bottom)); l.Dock = DockStyle.Fill; return l; }

@@ -335,6 +335,8 @@ namespace PCTuner
         internal static bool NoWmi { get { return Wmi("SELECT Version FROM Win32_OperatingSystem").Count == 0; } }
         internal static bool NoScripts { get { return PS("'o' + 'k'", 30000).Out.Trim() != "ok"; } }
         // Windows for ARM processors (Snapdragon): programs for Intel and AMD, like this one, run translated there.
+        // Whether this program runs as made for this PC's processor: on a Snapdragon PC Windows could also translate it.
+        internal static bool Native { get { return !Arm || System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64; } }
         internal static bool Arm { get { return "ARM64".Equals(RegVal(RegistryHive.LocalMachine, RegistryView.Registry64, @"SYSTEM\CurrentControlSet\Control\Session Manager\Environment", "PROCESSOR_ARCHITECTURE") as string, StringComparison.OrdinalIgnoreCase); } }
         internal const string NoWmiText = "Windows' list of hardware doesn't answer, so this can't be checked. Repair → “Repair Windows' list of hardware” helps most of the time.";
         internal const string NoScriptsText = "PowerShell doesn't answer on this PC (some companies block it), so this list stays empty.";

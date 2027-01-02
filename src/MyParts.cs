@@ -255,7 +255,7 @@ namespace PCTuner
             Pick(low, "slots", "Slots for memory", new[] { "1", "2", "4", "8" }.Select(a => Tuple.Create(a, a)), false);
             Pick(low, "wifi", "Wi-Fi card", new[] { "4", "5", "6", "7" }.Select(a => Tuple.Create(a, "Wi-Fi " + a)), false);
 
-            save = Ui.Btn("Save and check again", (s, e) => { Keep(); Close(); }, true); foot.Controls.Add(save); foot.Controls.Add(Ui.Btn("Clear everything", (s, e) => Clear())); AcceptButton = save;
+            save = Ui.Btn("Save and check again", (s, e) => { Keep(); Close(); }, true); foot.Controls.Add(save); foot.Controls.Add(Ui.Btn("Clear everything", (s, e) => Clear())); foot.Controls.Add(Ui.Btn("My part isn't in the list", (s, e) => Missing())); AcceptButton = save;
             says = Says(low); Changed(null);
             Shown += (s, e) => { Control c; if (first != null && boxes.TryGetValue(first, out c)) { c.Focus(); all.ScrollControlIntoView(c.Parent); } else boxes["power"].Focus(); };
             Ready();
@@ -326,6 +326,14 @@ namespace PCTuner
             var b = p.BoardIn(m["board"]); bool clash = b != null && a.Cpu.Socket != null && a.Cpu.Socket != b.Socket;
             Tell(says, Sev.Warn, clash ? L.F("The {0} doesn't go into a {1} board, so one of the two can't be right. The processor counts.", Adviser.Short(a.Cpu.Name), b.Name) : "");
             table.ResumeLayout(true);
+        }
+
+        // The first part that was typed in and isn't known goes along, so nobody has to write it twice.
+        void Missing()
+        {
+            var kinds = new[] { new[] { "power", "power" }, new[] { "coolerName", "cooler" }, new[] { "case", "case" }, new[] { "graphics", "graphics" }, new[] { "processor", "processor" }, new[] { "board", "board" }, new[] { "memory", "memory" } }; var m = Typed(); m.Look(p);
+            Func<string, bool> known = k => k == "power" ? Psu.Of(m["power"], p).Model != null : k == "coolerName" ? m.Cooler != null : k == "case" ? m.Case != null : k == "board" ? p.BoardIn(m["board"]) != null : false; var x = kinds.FirstOrDefault(k => m[k[0]].Trim().Length > 2 && !known(k[0])) ?? kinds.FirstOrDefault(k => k[0] == first);
+            ReportDialog.Part_(this, x == null ? null : x[1], x == null ? null : m[x[0]].Trim(), x != null && MyParts.Seen.Contains(x[0]) ? MyParts.Said(raw, x[0]) : null);
         }
 
         void Clear() { foreach (var k in boxes.Keys.ToList()) Put(k, ""); }

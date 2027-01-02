@@ -14,8 +14,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("Cantos PC Tuner")]
 [assembly: System.Reflection.AssemblyCompany("Cantos")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 getw0rk3d. MIT License.")]
-[assembly: System.Reflection.AssemblyVersion("3.3.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("3.3.0.0")]
+[assembly: System.Reflection.AssemblyVersion("3.4.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("3.4.0.0")]
 
 namespace PCTuner
 {
@@ -28,6 +28,7 @@ namespace PCTuner
         [STAThread]
         static int Main(string[] args)
         {
+            if (IntPtr.Size == 4) { MessageBox.Show(L.T("Cantos PC Tuner needs a 64-bit Windows. This one is 32-bit."), "Cantos PC Tuner", MessageBoxButtons.OK, MessageBoxIcon.Information); return 3; }
             // Spanish: dates, days and times in Spanish too (Mexican Spanish formats when Windows isn't already set to Spanish).
             // And everywhere: years and letters that work the same in every country (L.Steady).
             if (!ReferenceEquals(L.Culture, L.Region))
@@ -60,6 +61,7 @@ namespace PCTuner
             }
             string ot = Arg(args, "--offline-test");
             if (ot != null) return OfflineTest(ot, args.Skip(Array.IndexOf(args, "--offline-test") + 2).ToArray());
+            string help = Arg(args, "--help-data"); if (help != null) { File.WriteAllText(help, HelpText.Data(), new System.Text.UTF8Encoding(false)); return 0; }   // for the help page on the web
             string snap = Arg(args, "--snapshot");
 
             if (snap == null && Arg(args, "--dpi-test") == null)
@@ -88,6 +90,7 @@ namespace PCTuner
             if (snap != null) { Testing = true; InLoop(() => Snapshot(snap, args.Contains("--scan-disk"), Arg(args, "--size"))); return 0; }
             if (Arg(args, "--dpi-test") != null) { Testing = true; InLoop(() => DpiTest(Arg(args, "--dpi-test"))); return 0; }
             Power.Arm();   // only here: every test mode has returned above
+            Application.AddMessageFilter(new HelpText.Watch());
             Application.Run(new MainForm());
             return 0;
         }

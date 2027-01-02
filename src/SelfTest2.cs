@@ -191,9 +191,9 @@ $w32tm='FakeTime'; $Fast=$true; $global:tries=0; $syncAt=2; $stuck='';
             Check("internet use: the summary: " + NetUse.Sum(l), NetUse.Sum(l).Contains("Zqxw Browser (57%)") && NetUse.Sum(new List<NetUser>()) == L.T("Nothing used the internet in that time.") && NetUse.Share(l.Last(), 1000 * MB) == "<1" && NetUse.Share(l[0], 0) == "0");
             using (var d = new NetUseDialog(l))
             {
-                var h = d.Handle; bool ok = Finish(d.Reload()) && d.List.Rows.Count == l.Count && d.Says == NetUse.Sum(l);
+                var h = d.Handle; bool ok = Clicked(d, () => d.Reload()) && d.List.Rows.Count == l.Count && d.Says == NetUse.Sum(l);
                 d.List.Sort(d.List.Columns[3], System.ComponentModel.ListSortDirection.Descending); string top = (string)d.List.Rows[0].Cells[0].Value;
-                ok = ok && Finish(d.Reload()) && (string)d.List.Rows[0].Cells[0].Value == top && d.List.SortedColumn.Index == 3;
+                ok = ok && Clicked(d, () => d.Reload()) && (string)d.List.Rows[0].Cells[0].Value == top && d.List.SortedColumn.Index == 3;
                 Check("internet use: the window lists them and keeps the order you picked", ok && top == "Zqxw Browser");
             }
             string real; bool fine; var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -233,7 +233,7 @@ $w32tm='FakeTime'; $Fast=$true; $global:tries=0; $syncAt=2; $stuck='';
                 using (var d = new SpeedDialog(new List<string> { "C:\\" }, new DateTime(2026, 12, 3, 14, 5, 0)))
                 {
                     var h = d.Handle; bool warned = d.VerdictNow.Contains(new DateTime(2026, 12, 3).ToString("MMM", L.Culture).TrimEnd('.').Substring(0, 2)) || d.VerdictNow.Contains(new DateTime(2026, 12, 3, 14, 5, 0).ToString("g", L.Culture));
-                    Finish(d.Test());
+                    Clicked(d, () => d.Test());
                     Check("speed test window: shows, keeps and copies the result, and tells of a PC that went off", warned && d.Cells.Contains("777") && d.Cells.Contains("555 MB/s") && d.SaysNow.Contains("31%") && Speed.OthersOf(36.25, 16) == 30 && Speed.OthersOf(5, 16) == 0 && d.AsText().Contains("777") && Speed.Load().Count == results.Count + 1 && Speed.Load().Last().One == 777);
                     SpeedDialog.Tester = (r, x, say, c) => { c.WaitHandle.WaitOne(5000); c.ThrowIfCancellationRequested(); return null; };
                     var t = d.Test(); var second = d.Test(); Finish(t);
@@ -265,7 +265,7 @@ $w32tm='FakeTime'; $Fast=$true; $global:tries=0; $syncAt=2; $stuck='';
             try
             {
                 SpeedDialog.Seconds = x => 2;
-                using (var d = new SpeedDialog(new List<string>(), null)) { var h = d.Handle; Finish(d.Stress()); Check("stress test window: runs, ends by itself and says how it went", d.VerdictNow.Length > 20 && !d.LeftNow.Contains("0:0") && StressRun.SwitchedOff() == null); }
+                using (var d = new SpeedDialog(new List<string>(), null)) { var h = d.Handle; Clicked(d, () => d.Stress()); Check("stress test window: runs, ends by itself and says how it went", d.VerdictNow.Length > 20 && !d.LeftNow.Contains("0:0") && StressRun.SwitchedOff() == null); }
             }
             finally { SpeedDialog.Seconds = secs2; }
         }
@@ -337,11 +337,11 @@ $w32tm='FakeTime'; $Fast=$true; $global:tries=0; $syncAt=2; $stuck='';
                 TryOutDialog.Recorder = (s, level, c) => { level(0.4); return Tuple.Create(voice(0.2), (string)null); };
                 using (var d = new TryOutDialog("Zqxw speakers", "Zqxw mic"))
                 {
-                    var h = d.Handle; bool a = Finish(d.Speak("Left")) && d.SoundSays.Length > 0 && !d.CanPlay;
-                    bool b = Finish(d.Listen()) && d.MicSays == Mic.Judge(voice(0.2)).Text; TryOutDialog.Player = w => "Zqxw broke"; bool c = Finish(d.Back()) && d.MicSays.Contains("Zqxw broke");
+                    var h = d.Handle; bool a = Clicked(d, () => d.Speak("Left")) && d.SoundSays.Length > 0 && !d.CanPlay;
+                    bool b = Clicked(d, () => d.Listen()) && d.MicSays == Mic.Judge(voice(0.2)).Text; TryOutDialog.Player = w => "Zqxw broke"; bool c = Clicked(d, () => d.Back()) && d.MicSays.Contains("Zqxw broke");
                     Check("sound and mic test: the window plays left, records, and says when Windows can't play it", a && b && c && played.Count == 1 && played[0].Length == wav.Length);
                     TryOutDialog.Recorder = (s, level, k) => Tuple.Create((short[])null, "Zqxw busy");
-                    Check("mic test: why it couldn't record is said, and there's nothing to play back", Finish(d.Listen()) && d.MicSays == "Zqxw busy" && !d.CanPlay);
+                    Check("mic test: why it couldn't record is said, and there's nothing to play back", Clicked(d, () => d.Listen()) && d.MicSays == "Zqxw busy" && !d.CanPlay);
                 }
             }
             finally { TryOutDialog.Player = play; TryOutDialog.Recorder = rec; }
@@ -391,13 +391,13 @@ $w32tm='FakeTime'; $Fast=$true; $global:tries=0; $syncAt=2; $stuck='';
                     using (var d = new MySetupDialog(f, t => other[t.Id], true, () => System.Threading.Tasks.Task.FromResult(false)))
                     {
                         d.StartPosition = System.Windows.Forms.FormStartPosition.Manual; d.Location = new System.Drawing.Point(-30000, -30000); d.Show(); int rows = d.List.Rows.Count;
-                        bool stopped = Finish(d.Apply()) && set.Count == 0 && !d.Changed && rows == admin.Count; d.Close();
+                        bool stopped = Clicked(d, () => d.Apply()) && set.Count == 0 && !d.Changed && rows == admin.Count; d.Close();
                         Check("copy my setup: no restore point and \"stop\" means nothing changes", stopped);
                     }
                     using (var d = new MySetupDialog(f, t => other[t.Id], true, () => System.Threading.Tasks.Task.FromResult(true)))
                     {
                         d.StartPosition = System.Windows.Forms.FormStartPosition.Manual; d.Location = new System.Drawing.Point(-30000, -30000); d.Show();
-                        bool ok = Finish(d.Apply()) && d.Changed && set.Count > 5 && d.List.Rows.Count == admin.Count(c => !c.Tick); string says = d.Says.Split('\n')[0]; d.Close();
+                        bool ok = Clicked(d, () => d.Apply()) && d.Changed && set.Count > 5 && d.List.Rows.Count == admin.Count(c => !c.Tick); string says = d.Says.Split('\n')[0]; d.Close();
                         Check("copy my setup: the window changes what's ticked and lists what's left: " + says, ok && says.Length > 0 && !set.Contains("recall") && !set.Contains("hibernate"));
                     }
                     History.Undo(History.Load().First());

@@ -85,7 +85,7 @@ namespace PCTuner
                     }
                     if (u.Key == "memory")
                     {
-                        var n = Regex.Match(o.Title, @"\((\d+) GB in all\)"); double all = n.Success ? int.Parse(n.Groups[1].Value) : int.Parse(Regex.Match(o.Title, @"1 × (\d+) GB").Groups[1].Value);
+                        var n = Regex.Match(o.Title, @"\((\d+) GB (in all|en total)\)"); double all = n.Success ? int.Parse(n.Groups[1].Value) : int.Parse(Regex.Match(o.Title, @"1 × (\d+) GB").Groups[1].Value);
                         if (all <= present || a.Board != null && all > a.Board.Stick * Math.Max(f.Slots, f.Ram.Count)) return "memory: " + o.Title + ", now " + present;
                         if (a.Ddr != null && o.Names != null && o.Names.Any(x => !x.Contains(a.Ddr))) return "memory of another kind: " + string.Join(", ", o.Names);
                     }
@@ -191,7 +191,8 @@ namespace PCTuner
             Check("upgrades: 1,000 PCs by chance" + (wrong.Count > 0 ? " NOT: " + string.Join("; ", wrong) : " in " + (Environment.TickCount - t0) + " ms"), wrong.Count == 0);
 
             UpgradePageChecks(raw, date);
-            FoundChecks(); NewestChecks(); ThirdChecks(); FourthChecks(); FifthChecks(); SixthChecks();   // SelfTest9.cs to SelfTest15.cs
+            if (!L.Es) { FoundChecks(); NewestChecks(); ThirdChecks(); }   // these judge the advice by its English words; the rest runs in both languages
+            FourthChecks(); FifthChecks(); SixthChecks(); SeventhChecks();   // SelfTest9.cs to SelfTest20.cs
         }
 
         // 120. The page: the list, the explanation beside it, the use you choose, the searches and the text to copy.

@@ -201,7 +201,7 @@ namespace PCTuner
 
             // ---- Data + about ----
             flow = flows[3];
-            var data = Section("This PC's data", L.F("Settings, History, the backups that Undo uses and the action log are kept on this PC in {0}. Nothing is sent anywhere.", Util.AppDir));
+            var data = Section("This PC's data", L.F("Settings, History, the backups that Undo uses and the action log are kept on this PC in {0}. Nothing of it is sent anywhere, unless you send a report yourself.", Util.AppDir));
             var dr = Row(data);
             dr.Controls.Add(Ui.Btn("Open the folder", (s, e) => { try { Directory.CreateDirectory(Util.AppDir); } catch { } Util.Open(Util.AppDir); }));
             dr.Controls.Add(Ui.Btn("Show the welcome note again", (s, e) => Main.ShowWelcome()));
@@ -209,6 +209,8 @@ namespace PCTuner
             var about = Section("About", L.F("Cantos PC Tuner {0}. Free and open source under the MIT license.", Updater.CurrentText));
             var links = Row(about);
             links.Controls.Add(Ui.Btn("What's new", (s, e) => Main.ShowWhatsNew()));
+            links.Controls.Add(Ui.Btn("Report a problem", (s, e) => ReportDialog.Open(this)));
+            links.Controls.Add(Ui.Btn("How every tool works", (s, e) => Util.Open(HelpText.Site)));
             Link(links, "Website and source code", "https://github.com/" + Updater.Repo);
             Link(links, "Privacy", "https://github.com/" + Updater.Repo + "#privacy");
             Link(links, "Code signing policy", "https://github.com/" + Updater.Repo + "#code-signing-policy");

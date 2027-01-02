@@ -1,4 +1,5 @@
 # The web page https://cantospctuner.com (Cloudflare). GitHub Pages also serves docs\, but only to send people on to that address.
+# After a change in the tools or their help (src\HelpText.cs): --help-data in both languages, then tools\web\make-help.py
 # After every change in docs\:
 #   python tools\web\make-web.py cantospctuner.com docs <a folder outside the repo>
 #   wrangler deploy -c <that folder>\wrangler.jsonc
@@ -22,5 +23,5 @@ wr(os.path.join(site,'404.html'),'<!DOCTYPE html>\n<html lang="en"><head><meta c
 # no-transform: Cloudflare otherwise puts its visitor counter into the pages, and the page says 'no tracking'
 wr(os.path.join(site,'_headers'),'/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: strict-origin-when-cross-origin\n  Cache-Control: public, max-age=0, must-revalidate, no-transform\n/img/*\n  ! Cache-Control\n  Cache-Control: public, max-age=86400\n')
 shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)),'film.js'),out)
-wr(os.path.join(out,'wrangler.jsonc'),json.dumps({'name':'cantos-pc-tuner','main':'./film.js','compatibility_date':'2026-10-01','workers_dev':False,'preview_urls':False,'assets':{'directory':'./site','binding':'ASSETS','run_worker_first':['/','/es','/es.html','/index.html','/img/film-*'],'not_found_handling':'404-page'},'routes':[{'pattern':host,'custom_domain':True}]},indent=2)+'\n')
+wr(os.path.join(out,'wrangler.jsonc'),json.dumps({'name':'cantos-pc-tuner','main':'./film.js','compatibility_date':'2026-10-01','workers_dev':False,'preview_urls':False,'assets':{'directory':'./site','binding':'ASSETS','run_worker_first':['/','/es','/es.html','/index.html','/help','/help.html','/es/help','/es/help.html','/img/film-*'],'not_found_handling':'404-page'},'routes':[{'pattern':host,'custom_domain':True}]},indent=2)+'\n')
 print('ready for',host,sum(len(x[2]) for x in os.walk(site)),'files')

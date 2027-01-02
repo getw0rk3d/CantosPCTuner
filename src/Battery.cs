@@ -67,7 +67,7 @@ namespace PCTuner
                 string detail = L.F("It holds {0} mWh when full; it held {1} mWh when new.", b.Full.ToString("N0"), b.Design.ToString("N0")) +
                                 (b.Cycles > 0 ? " " + L.F("{0} charge cycles so far.", b.Cycles.ToString("N0")) : "") + " " +
                                 L.T(p >= 80 ? "That's healthy." : p >= 60 ? "It's worn, which is normal for an older battery: it runs out sooner than it used to." : p >= 40 ? "It's well worn: think about a new battery." : "It's worn out: a new battery is worth it, and a very worn battery can swell.");
-                f.Add(new Finding(sev, "Battery", L.F("Battery holds {0}% of its original charge", p), detail, null));
+                f.Add(new Finding(sev, "Battery", L.F("Battery holds {0}% of its original charge", p), detail, p >= 80 ? "tool:battery-years" : "tool:battery-use"));
             }
             return f;
         }

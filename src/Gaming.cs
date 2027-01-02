@@ -218,11 +218,14 @@ namespace PCTuner
             bar1.Controls.Add(Ui.Btn("Best settings", (s, e) => { var g = Ui.One<Game>(gGames); tuneFor = g == null ? null : g.Name; tabs.Select(2); }));
             bar1.Controls.Add(Ui.Btn("Why does it crash?", (s, e) => { var g = Ui.One<Game>(gGames); GameCrashDialog.Open(this, g == null ? null : g.Name); }));
             Act(bar1, "Refresh", LoadGames, false, "Looking for games…");
-            var more = Ui.More("Its folder, its shader cache, uninstalling it, and a copy of your saved games.", new Dictionary<string, Action>
+            var more = Ui.More("DLSS and FSR, another drive, sharing its settings, saved games, its folder and uninstalling it.", new Dictionary<string, Action>
             {
                 { "Open folder", () => { var g = Ui.One<Game>(gGames); if (g == null) SetStatus("Select a game first."); else if (Directory.Exists(g.Folder ?? "")) Util.ShowInExplorer(g.Folder); else SetStatus("Its folder isn't known."); } },
                 { "Clear its shader cache", async () => await Shaders() },
                 { "Back up saved games", () => GameSavesDialog.Open(this, games ?? new List<Game>()) },
+                { "DLSS and FSR in my games", () => GameTechDialog.Open(this) },
+                { "Move a game to another drive", () => GameMoveDialog.Open(this) },
+                { "Share my game settings", () => { var g = Ui.One<Game>(gGames); GameShareDialog.Open(this, g == null ? null : g.Name); } },
                 { "Uninstall in its launcher", Uninstall },
             }); bar1.Controls.Add(more); Guard(more);
             gGames = Ui.Grid();

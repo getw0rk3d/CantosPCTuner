@@ -34,6 +34,9 @@ Installers:
 - Architecture: x64
   InstallerUrl: $repo/releases/download/v$ver/CantosPCTuner.zip
   InstallerSha256: $hash
+- Architecture: arm64
+  InstallerUrl: $repo/releases/download/v$ver/CantosPCTuner.zip
+  InstallerSha256: $hash
 "@
 
 Save-Manifest "$id.locale.en-US.yaml" 'defaultLocale' @"

@@ -1,4 +1,4 @@
-// Only the two pages and the films come through here (see run_worker_first in make-web.py); everything else is served directly.
+// Only the pages and the films come through here (see run_worker_first in make-web.py); everything else is served directly.
 // Pages: http goes to https. Films: Safari on iPhone and Mac plays a video only when it can ask for it in pieces, and plain assets always send the whole file.
 export default {
   async fetch(request, env) {

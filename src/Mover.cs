@@ -543,7 +543,8 @@ namespace PCTuner
         System.Diagnostics.Stopwatch clock;
 
         public static void Open(IWin32Window owner) { Open(owner, null); }
-        public static void Open(IWin32Window owner, string start) { using (var d = new MoveDialog(start)) d.ShowDialog(owner); }
+        public static void Open(IWin32Window owner, string start, string target = null) { using (var d = new MoveDialog(start) { wanted = target }) d.ShowDialog(owner); }
+        string wanted;   // the drive to offer first
 
         internal static Func<IWin32Window, string, bool> Ask = (o, text) => MessageBox.Show(o, text, "Cantos PC Tuner", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
 
@@ -659,7 +660,8 @@ namespace PCTuner
             to.Items.Clear();
             string own = from == null ? null : Path.GetPathRoot(from);
             foreach (var d in drives.Where(d => own == null ? !string.Equals(d.Root, Path.GetPathRoot(Util.W), StringComparison.OrdinalIgnoreCase) : !string.Equals(d.Root, own, StringComparison.OrdinalIgnoreCase))) to.Items.Add(d);
-            to.SelectedIndex = had != null && to.Items.Contains(had) ? to.Items.IndexOf(had) : to.Items.Count > 0 ? 0 : -1;
+            int want = wanted == null ? -1 : to.Items.Cast<BackupDrive>().ToList().FindIndex(d => d.Root.Equals(wanted, StringComparison.OrdinalIgnoreCase)); if (want >= 0) wanted = null;
+            to.SelectedIndex = want >= 0 ? want : had != null && to.Items.Contains(had) ? to.Items.IndexOf(had) : to.Items.Count > 0 ? 0 : -1;
             Where();
         }
 

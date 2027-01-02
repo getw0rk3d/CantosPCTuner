@@ -41,23 +41,20 @@ $h = @{ Authorization = "token $token"; Accept = 'application/vnd.github+json'; 
 if (-not $Notes) {
     $Notes = @"
 **What's new in $ver**
-- Record a game: it names the program behind a dip, says when a game got slower after an update of the driver, Windows or the game, and compares two recordings side by side
-- One key while you play starts a recording and marks a moment that felt bad (off until you pick a key)
-- Best settings now also sets Call of Duty, League of Legends, Halo Infinite and Rocket League
-- Ready when a game starts: switches to your headset, turns on HDR and silences notifications, and puts it all back after the game
-- On my phone: pictures per second and temperatures on your phone while you play, inside your home network and with nothing to install
-- "Why does this game crash?" and "What does this error mean?": plain words, and what to try first
-- "Ready for the worst?": backup, BitLocker key, rescue stick and a second way into Windows in one check, with a page to print
-- "Windows changed it back": shows which of your settings were reset, and sets them again
-- Block a program from the internet, remember my desktop icons, keep the PC awake until a download is done
-- Check my screens now also sets each screen to its best: the sharpest picture and the highest refresh rate with one click, back by itself after 15 seconds if you can't see it, and whether HDR is worth it on yours
-- Gaming and Settings are sorted into more tabs, no word is cut off any more, and in every list you can pick or tick rows by dragging
-- Exact screens and laptops for your money, a "Where to buy" button for the shops of your country, and steps for a quieter PC
-- Works the same whatever language and region Windows has, and the advice knows more kinds of PC: handhelds, Macs, Snapdragon laptops, virtual PCs, and a graphics card without its driver
-- When Windows can't answer (a company PC, a damaged list of hardware) it says so and how to fix it, instead of showing an empty list
+- DLSS and FSR in my games: which of them have it, which version, and what to turn on with your graphics card
+- Move a game to the faster drive, and share your game settings with a friend
+- For laptops: what empties the battery, and how to make it last more years, with the way to stop charging at 80% on your make
+- "Is this USB stick real?" finds sticks and cards that claim more space than they have
+- "Which cable does my screen need?" names the cable, and says whether you need a new one at all
+- Copy the text out of a picture, a photo or a part of the screen, without sending it anywhere
+- Undo everything this program changed, in one go
+- All my PCs: the PCs in your home in one list, with what to do on each first
+- Press "?" or F1 in a tool's window and it's explained in a few steps, also on https://cantospctuner.com/help
+- Report a problem, or a part that isn't in the list: you see every word before it's sent
+- Snapdragon laptops: the same download now runs on them as their own kind of program, without being translated
 - Everything new is in Spanish too
 
-**Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. You don't have to install it. Needs Windows 10/11, 64-bit. If you have 1.1.0 or newer, the Update button at the bottom left installs this one.
+**Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. You don't have to install it. Needs Windows 10/11, 64-bit (Intel, AMD or Snapdragon). If you have 1.1.0 or newer, the Update button at the bottom left installs this one.
 
 - Full automatic scan: junk, app updates, Windows Update, drivers, start-up apps, missing runtimes, disk health
 - Cleaner, uninstaller with leftover removal, force remove, built-in Windows app removal

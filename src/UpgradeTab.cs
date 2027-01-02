@@ -207,6 +207,7 @@ namespace PCTuner
             if (what == "money") { MoneyDialog.Open(page); if (facts != null) { Fill(); } return; }
             if (what.StartsWith("guide")) { GuideDialog.Open(page, what.Length > 6 ? what.Substring(6) : null); return; }
             if (what.StartsWith("compare")) { if (facts != null) { VersusDialog.Open(page, Ask(), parts, what.Length > 8 ? what.Substring(8) : null); Listed(); } return; }
+            if (what == "missing") { ReportDialog.Part_(page); return; }
             if (what == "tell") { var t = TellMe(); return; }
             if (what == "drivers") { Drivers_(); return; }
             if (what == "back up") { CopyDialog.Open(page); return; }
@@ -216,7 +217,7 @@ namespace PCTuner
             Util.Open(what);
         }
 
-        internal static readonly string[][] MoreTools = { new[] { "compare", "Compare parts side by side" }, new[] { "plan", "Plan a new PC" }, new[] { "ornew", "Upgrade or buy new?" }, new[] { "worth", "What are my old parts worth?" }, new[] { "expect", "Is my PC as fast as it should be?" }, new[] { "guide", "How do I put a part in?" }, new[] { "used", "Check a used PC" }, new[] { "laptop", "Pick a laptop" }, new[] { "pick-screen", "Pick a screen" }, new[] { "plans", "My plans" }, new[] { "history", "Price history" }, new[] { "money", "Prices in my money" } };
+        internal static readonly string[][] MoreTools = { new[] { "compare", "Compare parts side by side" }, new[] { "plan", "Plan a new PC" }, new[] { "ornew", "Upgrade or buy new?" }, new[] { "worth", "What are my old parts worth?" }, new[] { "expect", "Is my PC as fast as it should be?" }, new[] { "guide", "How do I put a part in?" }, new[] { "used", "Check a used PC" }, new[] { "laptop", "Pick a laptop" }, new[] { "pick-screen", "Pick a screen" }, new[] { "plans", "My plans" }, new[] { "history", "Price history" }, new[] { "money", "Prices in my money" }, new[] { "missing", "My part isn't in the list" } };
         internal ContextMenuStrip More_() { var m = Lookup.NewMenu(); foreach (var t in MoreTools) { string id = t[0]; Lookup.Add(m, L.T(t[1]), () => Do(id), false); } m.Closed += (s, e) => { if (Lookup.Shown == m) Lookup.Shown = null; BeginInvoke(new Action(m.Dispose)); }; Lookup.Shown = m; return m; }
         internal Button MoreButton { get { return more; } }
 

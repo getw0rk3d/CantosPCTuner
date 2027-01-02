@@ -160,7 +160,7 @@ namespace PCTuner
             Go(d.Link); page.SetStatus(d.Paste != null ? L.F("The page is open in your browser. “{0}” is copied: paste it into the search box there.", d.Paste) : L.T("The page is open in your browser."));
         }
 
-        internal void Pick(string part) { foreach (DataGridViewRow r in grid.Rows) if (((PartDriver)r.Tag).Part == part || part == "Computer" && ((PartDriver)r.Tag).Part == "Laptop") { grid.ClearSelection(); r.Selected = true; grid.CurrentCell = r.Cells[1]; return; } }
+        internal void Pick(string part) { foreach (DataGridViewRow r in grid.Rows) { var d = r.Tag as PartDriver; if (d == null || d.Part != part && !(part == "Computer" && d.Part == "Laptop")) continue; grid.ClearSelection(); r.Selected = true; grid.CurrentCell = r.Cells[1]; return; } }
 
         public async Task Check(Func<PcFacts> read)
         {

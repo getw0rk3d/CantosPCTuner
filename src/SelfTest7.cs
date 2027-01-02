@@ -94,7 +94,7 @@ namespace PCTuner
                 PhotosDialog.Bin = p => { gone.Add(Path.GetFileName(p)); File.Delete(p); return true; }; string asked = null; PhotosDialog.Ask = (o, t) => { asked = t; return true; };
                 using (var f = new PhotosDialog())
                 {
-                    Off(f); f.In(d); Finish(f.Find()); bool none = f.List.Rows.Count == 4 && f.List.Rows.Cast<DataGridViewRow>().All(r => !(bool)r.Cells[0].Value); foreach (DataGridViewRow r in f.List.Rows) r.Cells[0].Value = true; Finish(f.Go());
+                    Off(f); f.In(d); Clicked(f, () => f.Find()); bool none = f.List.Rows.Count == 4 && f.List.Rows.Cast<DataGridViewRow>().All(r => !(bool)r.Cells[0].Value); foreach (DataGridViewRow r in f.List.Rows) r.Cells[0].Value = true; Clicked(f, () => f.Go());
                     Check("similar photos window: nothing is ticked by itself, and with everything ticked the best one stays (" + string.Join(", ", gone) + ")", none && gone.Count == 3 && asked != null && Directory.GetFiles(d).Length == 12 && f.List.Rows.Count == 0); f.Close();
                 }
             }
@@ -114,8 +114,8 @@ namespace PCTuner
             var where = VersionsDialog.Where; var us = MyBackup.Usual;
             try
             {
-                VersionsDialog.Where = () => b; MyBackup.Usual = () => usual; using (var f = new VersionsDialog()) { Off(f); Until(() => f.List.Rows.Count == 3, 4000); int rows = f.List.Rows.Count; int before = Directory.GetFiles(home).Length; Finish(f.Go()); Check("older versions window: lists them and saves the chosen one (" + f.Answer + ")", rows == 3 && Directory.GetFiles(home).Length == before + 1); f.Close(); }
-                VersionsDialog.Where = () => null; using (var f = new VersionsDialog()) { Off(f); Finish(f.Read()); Check("older versions window: says when there's no backup", f.Answer.Length > 20 && f.List.Rows.Count == 0); f.Close(); }
+                VersionsDialog.Where = () => b; MyBackup.Usual = () => usual; using (var f = new VersionsDialog()) { Off(f); Until(() => f.List.Rows.Count == 3, 4000); int rows = f.List.Rows.Count; int before = Directory.GetFiles(home).Length; Clicked(f, () => f.Go()); Check("older versions window: lists them and saves the chosen one (" + f.Answer + ")", rows == 3 && Directory.GetFiles(home).Length == before + 1); f.Close(); }
+                VersionsDialog.Where = () => null; using (var f = new VersionsDialog()) { Off(f); Clicked(f, () => f.Read()); Check("older versions window: says when there's no backup", f.Answer.Length > 20 && f.List.Rows.Count == 0); f.Close(); }
             }
             finally { VersionsDialog.Where = where; MyBackup.Usual = us; }
             Directory.Delete(d, true);
@@ -133,8 +133,8 @@ namespace PCTuner
                 Sorting.Folder = () => d; var before = Directory.GetFiles(d, "*", SearchOption.AllDirectories).OrderBy(x => x).ToList();
                 using (var f = new SortDialog())
                 {
-                    Off(f); Until(() => f.List.Rows.Count == 5, 4000); foreach (DataGridViewRow r in f.List.Rows) if ((string)r.Cells[1].Value == "d.exe") r.Cells[0].Value = false; Finish(f.Go()); string pic = d + "\\" + L.T("Pictures");
-                    bool moved = File.Exists(pic + "\\a (2).jpg") && File.ReadAllText(pic + "\\a.jpg") == "other" && File.Exists(d + "\\d.exe") && !File.Exists(d + "\\b.PDF") && File.Exists(d + "\\" + L.T("Documents") + "\\b.PDF"); Finish(f.PutBack()); var after = Directory.GetFiles(d, "*", SearchOption.AllDirectories).OrderBy(x => x).ToList();
+                    Off(f); Until(() => f.List.Rows.Count == 5, 4000); foreach (DataGridViewRow r in f.List.Rows) if ((string)r.Cells[1].Value == "d.exe") r.Cells[0].Value = false; Clicked(f, () => f.Go()); string pic = d + "\\" + L.T("Pictures");
+                    bool moved = File.Exists(pic + "\\a (2).jpg") && File.ReadAllText(pic + "\\a.jpg") == "other" && File.Exists(d + "\\d.exe") && !File.Exists(d + "\\b.PDF") && File.Exists(d + "\\" + L.T("Documents") + "\\b.PDF"); Clicked(f, () => f.PutBack()); var after = Directory.GetFiles(d, "*", SearchOption.AllDirectories).OrderBy(x => x).ToList();
                     Check("sort Downloads window: moves the ticked ones, never over another, and puts everything back (" + f.Answer + ")", moved && before.SequenceEqual(after) && Directory.Exists(pic) && !Directory.Exists(d + "\\" + L.T("Documents")) && !Directory.GetFiles(Util.AppDir, "sorted-*").Any()); f.Close();
                 }
             }
@@ -160,8 +160,8 @@ namespace PCTuner
                 Check("wiping free space: fills only as much as it may, and leaves nothing behind (" + Util.Size(f.Done) + ", " + (f.Error ?? "no error") + ")", f.Error == null && f.Done == 40 << 20 && most == 1 && !Directory.Exists(w)); var stopped = new Wipe.Fill { Stop = true }; Wipe.FreeSpace(Path.GetPathRoot(d), stopped, 40 << 20, w); Check("wiping free space: stops at once", stopped.Done == 0 && !Directory.Exists(w));
                 using (var g = new WipeDialog())
                 {
-                    Off(g); int asked = 0; WipeDialog.Ask = (o, t) => { asked++; return false; }; g.Add(new[] { d + "\\keep.txt" }); Finish(g.Shred()); bool no = asked == 1 && File.Exists(d + "\\keep.txt"); WipeDialog.Ask = (o, t) => { asked++; return true; }; Finish(g.Shred()); bool yes = !File.Exists(d + "\\keep.txt");
-                    WipeDialog.Limit = 8 << 20; WipeDialog.Where = w; WipeDialog.Ask = (o, t) => { asked++; return false; }; Finish(g.Free()); bool idle = g.Said.Length == 0; WipeDialog.Ask = (o, t) => true; Finish(g.Free()); Check("delete for good window: asks first, both times (" + g.Told + " " + g.Said + ")", no && yes && idle && asked == 3 && g.Said.Length > 0 && !Directory.Exists(w)); g.Close();
+                    Off(g); int asked = 0; WipeDialog.Ask = (o, t) => { asked++; return false; }; g.Add(new[] { d + "\\keep.txt" }); Clicked(g, () => g.Shred()); bool no = asked == 1 && File.Exists(d + "\\keep.txt"); WipeDialog.Ask = (o, t) => { asked++; return true; }; Clicked(g, () => g.Shred()); bool yes = !File.Exists(d + "\\keep.txt");
+                    WipeDialog.Limit = 8 << 20; WipeDialog.Where = w; WipeDialog.Ask = (o, t) => { asked++; return false; }; Clicked(g, () => g.Free()); bool idle = g.Said.Length == 0; WipeDialog.Ask = (o, t) => true; Clicked(g, () => g.Free()); Check("delete for good window: asks first, both times (" + g.Told + " " + g.Said + ")", no && yes && idle && asked == 3 && g.Said.Length > 0 && !Directory.Exists(w)); g.Close();
                 }
             }
             finally { WipeDialog.Ask = ask; WipeDialog.Limit = long.MaxValue; WipeDialog.Where = null; Directory.Delete(d, true); }

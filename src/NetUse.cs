@@ -162,6 +162,7 @@ namespace PCTuner
             return nice;
         }
 
+        internal static List<NetUser> Named(List<Raw> raw) { return Programs(raw, Volumes(), About, AppName); }
         public static List<NetUser> For(TimeSpan back) { return Programs(Read(back), Volumes(), About, AppName); }
 
         [DllImport("kernel32.dll")] static extern ulong GetTickCount64();

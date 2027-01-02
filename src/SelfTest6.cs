@@ -68,7 +68,7 @@ namespace PCTuner
                     Check("webcam window: shows the picture, judges it, and lets go of the camera when it closes (" + v + ")", shows && says && Until(() => stopped, 2000) && Until(() => t.IsCompleted, 2000));
                 }
                 CamDialog.Camera = (i, on, stop) => "Zqxw problem";
-                using (var d = new CamDialog(new List<string> { "Zqxw cam" })) { Off(d); Finish(d.Go()); Check("webcam window: a problem is said, and it can be tried again", d.Verdict == "Zqxw problem" && !d.Watching && !d.HasPicture); d.Close(); }
+                using (var d = new CamDialog(new List<string> { "Zqxw cam" })) { Off(d); Clicked(d, () => d.Go()); Check("webcam window: a problem is said, and it can be tried again", d.Verdict == "Zqxw problem" && !d.Watching && !d.HasPicture); d.Close(); }
             }
             finally { CamDialog.Camera = camera; }
         }
@@ -97,7 +97,7 @@ namespace PCTuner
                 GpuDialog.Bench = (w, x, y, card, s, h, tell, stop) => { asked = s; var r = new GpuRun { Checks = 9, Seconds = s, Speed = 1000, Best = 1000, Last = 995, Hottest = h() }; r.All.AddRange(new double[] { 1000, 1000, 1000, 1000 }); tell(r); while (s > 4 && !stop.IsCancellationRequested) Thread.Sleep(20); return r; };
                 using (var d = new GpuDialog(new List<GpuCard> { new GpuCard { Name = "Zqxw 9000" } }))
                 {
-                    Off(d); Finish(d.Go(false)); string first = d.Verdict; bool kept = GpuBench.Load()["Zqxw 9000"] == 1000; GpuBench.Keep("Zqxw 9000", 900); kept &= GpuBench.Load()["Zqxw 9000"] == 1000;
+                    Off(d); Clicked(d, () => d.Go(false)); string first = d.Verdict; bool kept = GpuBench.Load()["Zqxw 9000"] == 1000; GpuBench.Keep("Zqxw 9000", 900); kept &= GpuBench.Load()["Zqxw 9000"] == 1000;
                     var t = d.Go(true); Finish(Task.Delay(80)); double five = asked; d.Close(); bool open = !d.IsDisposed && !t.IsCompleted; Until(() => t.IsCompleted, 3000);
                     Check("graphics card window: points, the best is kept, and closing waits until the card is done (" + first + ")", first.Contains("500") && kept && five == 5 && Until(() => d.IsDisposed || !d.Visible, 2000));
                 }
@@ -163,8 +163,8 @@ namespace PCTuner
                 WebSpeed.Run = (m, say, stop) => { m.When = DateTime.Now; m.Ping = 12; say("down", 50); say("up", 20); m.Down = 321; m.Up = 45.6; m.Busy = 18; while (wait && !stop.IsCancellationRequested) Thread.Sleep(10); return err; };
                 using (var d = new WebSpeedDialog())
                 {
-                    Off(d); Finish(d.Go()); Finish(Task.Delay(30)); string down = d.Down, says = d.Answer; Finish(d.Go()); int rows = d.List.Rows.Count, kept = WebSpeed.Load().Count;
-                    err = "Zqxw"; Finish(d.Go()); bool said = d.Answer.Contains("Zqxw") && WebSpeed.Load().Count == 2; err = null; wait = true; var t = d.Go(); Finish(Task.Delay(60)); Finish(d.Go()); bool stopped = Until(() => t.IsCompleted, 2000) && d.Answer == L.T("Stopped.") && WebSpeed.Load().Count == 2;
+                    Off(d); Clicked(d, () => d.Go()); Finish(Task.Delay(30)); string down = d.Down, says = d.Answer; Clicked(d, () => d.Go()); int rows = d.List.Rows.Count, kept = WebSpeed.Load().Count;
+                    err = "Zqxw"; Clicked(d, () => d.Go()); bool said = d.Answer.Contains("Zqxw") && WebSpeed.Load().Count == 2; err = null; wait = true; var t = d.Go(); Finish(Task.Delay(60)); Clicked(d, () => d.Go()); bool stopped = Until(() => t.IsCompleted, 2000) && d.Answer == L.T("Stopped.") && WebSpeed.Load().Count == 2;
                     Check("internet speed window: shows and keeps results, says what went wrong, and can be stopped (" + down + ")", down.StartsWith("321") && says.Length > 10 && rows == 1 && kept == 2 && said && stopped); d.Close();
                 }
             }
@@ -217,7 +217,7 @@ namespace PCTuner
                 using (var d = new BoostDialog())
                 {
                     Boost.Auto = false; Off(d); Until(() => d.List.Rows.Count > 0, 3000); int rows = d.List.Rows.Count; var free = d.List.Rows.Cast<DataGridViewRow>().First(r => (string)r.Cells[1].Value == "Free"); free.Cells[0].Value = true; bool saved = Boost.Chosen.Any(a => a.Name == "Free");
-                    did.Clear(); Finish(d.Do(true)); bool shut = did.Any(x => x.StartsWith("ask")); did.Clear(); Finish(d.Do(false)); Check("game boost window: ticks are saved, and both buttons work (" + d.Answer + ")", rows == 4 && saved && shut && did.Any(x => x == "open Free")); d.Close();
+                    did.Clear(); Clicked(d, () => d.Do(true)); bool shut = did.Any(x => x.StartsWith("ask")); did.Clear(); Clicked(d, () => d.Do(false)); Check("game boost window: ticks are saved, and both buttons work (" + d.Answer + ")", rows == 4 && saved && shut && did.Any(x => x == "open Free")); d.Close();
                 }
             }
             finally { Boost.Reader = reader; Boost.AskClose = ask; Boost.Kill = kill; Boost.Opener = opener; Boost.Front = front; Boost.FileOf = fileOf; Boost.Places = places; Boost.Patience = patience; Boost.Forget(); Boost.LookAgain(); foreach (var k in new[] { "boostApps", "boostAuto", "boostLast" }) Settings.Set(k, null); if (File.Exists(file)) File.Delete(file); }
@@ -255,8 +255,8 @@ namespace PCTuner
                 var k = new WifiLook(); k.Nets.AddRange(new[] { net(6, 2, 80, true), net(1, 2, 40, false), net(149, 5, 60, false) }); Wifi.Reader = (f, s) => k;
                 using (var d = new WifiDialog(false))
                 {
-                    Off(d); Finish(d.Go(true)); int rows = d.List.Rows.Count; string first = d.List.Rows[0].Cells[1].FormattedValue.ToString(); var chart = Inner(d).OfType<WifiChart>().Single(); using (var b = new Bitmap(chart.Width, chart.Height)) chart.DrawToBitmap(b, new Rectangle(Point.Empty, b.Size));
-                    k = new WifiLook { Problem = "Zqxw", Page = "ms-settings:x" }; Finish(d.Go(true)); bool said = d.Answer == "Zqxw" && Inner(d).OfType<Button>().Single(b => b.Text == L.T("Open the Windows setting")).Visible;
+                    Off(d); Clicked(d, () => d.Go(true)); int rows = d.List.Rows.Count; string first = d.List.Rows[0].Cells[1].FormattedValue.ToString(); var chart = Inner(d).OfType<WifiChart>().Single(); using (var b = new Bitmap(chart.Width, chart.Height)) chart.DrawToBitmap(b, new Rectangle(Point.Empty, b.Size));
+                    k = new WifiLook { Problem = "Zqxw", Page = "ms-settings:x" }; Clicked(d, () => d.Go(true)); bool said = d.Answer == "Zqxw" && Inner(d).OfType<Button>().Single(b => b.Text == L.T("Open the Windows setting")).Visible;
                     Check("Wi-Fi window: the list and the picture, yours first (" + first + "), and the way to the setting when Windows says no", rows == 3 && first == "80%" && said); d.Close();
                 }
             }

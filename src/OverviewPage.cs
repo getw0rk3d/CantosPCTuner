@@ -247,7 +247,7 @@ namespace PCTuner
                 }, ui));
             }
             await Task.WhenAll(tasks);
-            Scanned = true;
+            Scanned = true; if (HomePcs.On) { var mine = findings.ToList(); var t = Task.Run(() => HomePcs.Keep(mine)); }   // "All my PCs"
             UpdateTiles(st);
             int score = Fixes.Score(findings);
             var seen = findings.ToList();

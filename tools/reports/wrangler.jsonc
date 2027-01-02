@@ -1,0 +1,12 @@
+{
+  // The receiver of the reports. Deploy: wrangler deploy -c tools/reports/wrangler.jsonc (makes the store by itself the first time)
+  "name": "cantos-pc-tuner-reports",
+  "main": "worker.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "cantospctuner.com/api/*", "zone_name": "cantospctuner.com" }],
+  "kv_namespaces": [{ "binding": "REPORTS" }],
+  "ratelimits": [{ "name": "PACE", "namespace_id": "3401", "simple": { "limit": 5, "period": 60 } }],
+  "observability": { "enabled": false }
+}

@@ -174,7 +174,7 @@ namespace PCTuner
                         var findings = Report.ScanAll(new ScanState());
                         int score = Fixes.Score(findings), last = Settings.Int("weeklyScore", -1);
                         Settings.SetInt("weeklyScore", score);
-                        Scores.Add(score, "weekly"); Warmth.Look();
+                        Scores.Add(score, "weekly"); Warmth.Look(); HomePcs.Keep(findings);
                         done.Add(L.F("health score {0} ({1})", score, L.T(Fixes.ScoreWord(score))));
                         var disks = DiskHealth.LastRead ?? new List<DiskInfo>();
                         var diskChanges = DiskHealth.Changes(disks, before, Pairs(Settings.Get("weeklyDiskHealth")), DateTime.Today);

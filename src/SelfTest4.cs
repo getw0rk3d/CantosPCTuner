@@ -116,9 +116,9 @@ namespace PCTuner
                     Func<string, Button> btn = t => Inner(f).OfType<Button>().Single(b => b.Text == L.T(t)); Func<Func<bool>, bool> wait = ok => { int until = Environment.TickCount + 20000; while (!ok() && Environment.TickCount - until < 0) Finish(Task.Delay(30)); return ok(); };
                     bool blind = !btn("Move it").Enabled && !btn("Move back").Enabled && !btn("Free the space").Enabled; f.Show();
                     Check("move window: it says how big it is and what a hard disk means, and only then can it start", blind && wait(() => btn("Move it").Enabled) && f.NoteSays.Contains("7") && f.NoteSays.Length > 60);
-                    Finish(f.Go()); Check("move window: moved, and it says what to do next", f.Says.Contains("7") && Mover.Target(game) != null && btn("Free the space").Enabled && btn("Move back").Enabled && !btn("Move it").Enabled);
-                    Finish(f.Home()); Check("move window: back", !Fs.IsLink(game) && all(game) == after && btn("Free the space").Enabled && !btn("Move back").Enabled);
-                    Finish(f.FreeIt()); Check("move window: it asks before it deletes, with the whole path", texts.Count == 1 && texts[0].Contains(Path.Combine(other, "Moved from")) && left() == 0 && Mover.Load().Count == 0);
+                    Clicked(f, () => f.Go()); Check("move window: moved, and it says what to do next", f.Says.Contains("7") && Mover.Target(game) != null && btn("Free the space").Enabled && btn("Move back").Enabled && !btn("Move it").Enabled);
+                    Clicked(f, () => f.Home()); Check("move window: back", !Fs.IsLink(game) && all(game) == after && btn("Free the space").Enabled && !btn("Move back").Enabled);
+                    Clicked(f, () => f.FreeIt()); Check("move window: it asks before it deletes, with the whole path", texts.Count == 1 && texts[0].Contains(Path.Combine(other, "Moved from")) && left() == 0 && Mover.Load().Count == 0);
                     f.Close();
                 }
             }
@@ -189,8 +189,8 @@ namespace PCTuner
                     var row = f.List.Rows.Cast<DataGridViewRow>().First(x => Convert.ToString(x.Cells[1].Value) == "Zqxw1"); bool marked = Convert.ToString(row.Cells[0].Value) == L.T("New") && row.Index == 0;
                     f.List.ClearSelection(); row.Selected = true; Inner(f).OfType<Button>().Single(x => x.Text == L.T("Give it a name…")).PerformClick();
                     bool named = f.List.Rows.Cast<DataGridViewRow>().Any(x => Convert.ToString(x.Cells[1].Value) == "My speaker") && NetDevices.Load().Any(x => x.Value.Own == "My speaker");
-                    Finish(f.Look()); bool gone = f.List.Rows.Cast<DataGridViewRow>().Any(x => Convert.ToString(x.Cells[1].Value) == "My speaker" && Convert.ToString(x.Cells[4].Value) == L.T("not here now"));
-                    Finish(f.Look()); bool said = f.Says == "Zqxw no network";
+                    Clicked(f, () => f.Look()); bool gone = f.List.Rows.Cast<DataGridViewRow>().Any(x => Convert.ToString(x.Cells[1].Value) == "My speaker" && Convert.ToString(x.Cells[4].Value) == L.T("not here now"));
+                    Clicked(f, () => f.Look()); bool said = f.Says == "Zqxw no network";
                     Check("network window: the new one is first and marked, takes a name, and is said to be away later", marked && named && gone && said && asks == 3); f.Close();
                 }
             }

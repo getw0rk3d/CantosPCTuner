@@ -62,7 +62,7 @@ namespace PCTuner
                     int b2;
                     // Windows 11 still says "Windows 10" in ProductName; the build number tells them apart.
                     if (int.TryParse(build, out b2) && b2 >= 22000) name = name.Replace("Windows 10", "Windows 11");
-                    return (name + " " + ver).Trim() + " (build " + build + (ubr is int ? "." + ubr : "") + ")" + (Environment.Is64BitOperatingSystem ? ", 64-bit" : ", 32-bit");
+                    return (name + " " + ver).Trim() + " (build " + build + (ubr is int ? "." + ubr : "") + ")" + (Environment.Is64BitOperatingSystem ? ", 64-bit" : ", 32-bit") + (Util.Arm ? ", ARM64" + (Util.Native ? "" : ", translated") : "");
                 }
             }
             catch { return Environment.OSVersion.VersionString; }
@@ -80,14 +80,14 @@ namespace PCTuner
             MinimizeBox = false; MaximizeBox = false; ShowInTaskbar = true; Padding = new Padding(Ui.S(16));
             var head = Ui.Lbl("Cantos PC Tuner ran into a problem it didn't expect", Theme.Head, Theme.Text);
             head.Dock = DockStyle.Top; Ui.Grow(head, 30);
-            var say = Ui.Hint("You can carry on. If it keeps happening, press Copy details and paste them into a new report on GitHub (Report the problem). The details only hold the version, Windows and the error itself.");
+            var say = Ui.Hint("You can carry on. If it keeps happening, press Report the problem: you see everything before it's sent. The details only hold the version, Windows and the error itself.");
             say.Dock = DockStyle.Top; say.TextAlign = ContentAlignment.TopLeft;
             var box = new ConsoleBox { Dock = DockStyle.Fill, Text = details };
             var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = Ui.S(50), FlowDirection = FlowDirection.RightToLeft, BackColor = Theme.Bg, Padding = new Padding(0, Ui.S(10), 0, 0) };
             var close = Ui.Btn("Close", (s, e) => Close(), true);
             var copy = Ui.Btn("Copy details", null);
             copy.Click += (s, e) => { try { Clipboard.SetText(details); copy.Text = L.T("✓ Copied"); } catch { } };
-            var report = Ui.Btn("Report the problem", (s, e) => Util.Open(Crash.IssuesUrl));
+            var report = Ui.Btn("Report the problem", (s, e) => ReportDialog.Open(this, details));
             var log = Ui.Btn("Open the action log", (s, e) => Util.Open(Util.LogFile));
             bar.Controls.Add(close); bar.Controls.Add(copy); bar.Controls.Add(report); bar.Controls.Add(log);
             Controls.Add(box); Controls.Add(bar); Controls.Add(say); Controls.Add(head);

@@ -1,5 +1,5 @@
-# Builds Cantos PC Tuner from this repository on every push and pull request, runs the self-test,
-# and keeps the built program as a download (Actions tab > the run > Artifacts).
+# Builds Cantos PC Tuner from this repository on every push and pull request, keeps the built program as a download
+# (Actions tab > the run > Artifacts), and runs the self-test with that same program on several kinds of Windows.
 # Releases aren't signed yet (README > Code signing policy).
 name: Build
 
@@ -24,21 +24,6 @@ jobs:
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File .\release.ps1
 
-      # History and every kind of Undo, on a throwaway registry key and a throwaway data folder.
-      # CANTOSPCTUNER_OFFLINE skips the GitHub update check, which is rate-limited on shared build machines.
-      - name: Self-test
-        shell: powershell
-        env:
-          CANTOSPCTUNER_OFFLINE: '1'
-        run: |
-          $data = Join-Path $env:RUNNER_TEMP 'pctuner-data'
-          New-Item -ItemType Directory -Force $data | Out-Null
-          $env:CANTOSPCTUNER_DATA = $data
-          $out = Join-Path $env:RUNNER_TEMP 'selftest.txt'
-          $p = Start-Process -FilePath (Resolve-Path 'bin\CantosPCTuner.exe') -ArgumentList "--selftest `"$out`"" -Wait -PassThru
-          if (Test-Path $out) { Get-Content $out }
-          if ($p.ExitCode -ne 0) { throw "Self-test failed (exit $($p.ExitCode))" }
-
       - name: Checksums
         shell: powershell
         run: Get-FileHash 'bin\CantosPCTuner.exe', 'dist\CantosPCTuner.zip' -Algorithm SHA256 | Format-List Path, Hash
@@ -49,3 +34,39 @@ jobs:
           name: CantosPCTuner
           path: dist/Cantos PC Tuner/
           if-no-files-found: error
+
+  # The same file people download, on an older Windows, the newest one and a Snapdragon kind of PC (ARM64), in both languages.
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+        lang: [en, es]
+    runs-on: ${{ matrix.os }}
+    name: test (${{ matrix.os }}, ${{ matrix.lang }})
+    timeout-minutes: 30
+    steps:
+      - name: Get the program
+        uses: actions/download-artifact@v4
+        with:
+          name: CantosPCTuner
+          path: program
+
+      # History and every kind of Undo, on a throwaway registry key and a throwaway data folder.
+      # CANTOSPCTUNER_OFFLINE skips the GitHub update check, which is rate-limited on shared build machines.
+      - name: Self-test
+        shell: powershell
+        env:
+          CANTOSPCTUNER_OFFLINE: '1'
+          CANTOSPCTUNER_LANG: ${{ matrix.lang }}
+          # Fails when a Snapdragon PC runs the program as a translated one, or the other way round.
+          CANTOSPCTUNER_KIND: ${{ matrix.os == 'windows-11-arm' && 'Arm64' || 'X64' }}
+        run: |
+          $data = Join-Path $env:RUNNER_TEMP 'pctuner-data'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          $env:CANTOSPCTUNER_DATA = $data
+          $out = Join-Path $env:RUNNER_TEMP 'selftest.txt'
+          $p = Start-Process -FilePath (Resolve-Path 'program\CantosPCTuner.exe') -ArgumentList "--selftest `"$out`"" -Wait -PassThru
+          if (Test-Path $out) { Get-Content $out -Encoding UTF8 }
+          if ($p.ExitCode -ne 0) { throw "Self-test failed (exit $($p.ExitCode))" }

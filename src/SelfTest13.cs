@@ -38,7 +38,7 @@ namespace PCTuner
         }
 
         // Starts a window's work the way a click does: from inside the message loop. Otherwise the rest of it runs on another thread.
-        static bool Clicked(Form f, Func<System.Threading.Tasks.Task> work) { System.Threading.Tasks.Task t = null; f.BeginInvoke((Action)(() => t = work())); return Until(() => t != null && t.IsCompleted, 20000) && !t.IsFaulted; }
+        static bool Clicked(Form f, Func<System.Threading.Tasks.Task> work) { System.Threading.Tasks.Task t = null; if (!f.IsHandleCreated) { var h = f.Handle; } f.BeginInvoke((Action)(() => t = work())); return Until(() => t != null && t.IsCompleted, 20000) && !t.IsFaulted; }
 
         // An own, empty folder in the test's data folder.
         static string Place32(string name) { string d = Path.Combine(Util.AppDir, "t32-" + name); if (Directory.Exists(d)) Directory.Delete(d, true); Directory.CreateDirectory(d); return d; }

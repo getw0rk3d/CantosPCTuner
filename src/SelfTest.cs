@@ -787,6 +787,7 @@ namespace PCTuner
                 var effF = Slow.Judge(new SlowInput { Cpu = 5, MemTotal = 8 * gb, MemUsed = 2 * gb, FreeC = 100 * gb, SizeC = 200 * gb, Overlay = Slow.Efficiency, UptimeDays = 30, StartupOn = 3 });
                 Check("why is it slow: busy PC -> " + string.Join(" | ", busyF.Where(x => x.Sev >= Sev.Info).Select(x => x.Title + (x.Page != null ? " [" + x.Page + (x.Item != null ? " " + x.Item : "") + "]" : "") + (x.Fix != null ? " {" + x.Fix + "}" : "")))
                       + "; calm PC -> " + Slow.Summary(calmF) + "; power mode -> " + string.Join(", ", effF.Where(x => x.Sev >= Sev.Info).Select(x => x.Title + " {" + x.Fix + "}")),
+                      L.Es ? busyF.Count(x => x.Sev >= Sev.Info) >= 8 && busyF[0].Sev == Sev.Warn && calmF.All(x => x.Sev == Sev.Good) && effF.Any(x => x.Fix == "restart" && x.Title.Contains("30")) :
                       bf("processor") != null && bf("processor").Sev == Sev.Warn && bf("processor").Page == "startup:4" && bf("processor").Item == "Big Game"
                       && bf("Memory") != null && bf("Memory").Sev == Sev.Warn && bf("Memory").Item == "Browser" && bf("disk is busy") != null && bf("disk is busy").Item == "Launcher"
                       && bf("almost full") != null && bf("almost full").Page == "cleaner" && bf("restart is waiting") != null && bf("restart is waiting").Fix == "restart" && bf("restart is waiting").Detail.Contains("21")
@@ -868,6 +869,7 @@ namespace PCTuner
                 string pcText = ThisPc.Text(pcParts);
                 Check("this pc: " + pcParts.Count + " rows; memory " + (pcMem == null ? "-" : pcMem.Name + " / " + pcMem.Detail) + "; processor " + (pcCpu == null ? "-" : pcCpu.Detail)
                       + "; graphics " + (pcGpu == null ? "-" : pcGpu.Detail) + "; laptop " + (pcLapRow == null ? "-" : pcLapRow.Name),
+                      L.Es ? pcParts.Count == 10 && pcMem != null && pcMem.Detail.Contains("2 × 16 GB DDR4") && pcLapRow != null && pcLapRow.Name == "Dell Inc. XPS 15 9520" :
                       pcParts.Count == 10 && pcRow("Computer") == null
                       && pcMem != null && pcMem.Name == "32 GB" && pcMem.Detail.StartsWith("2 of 4 slots used: 2 × 16 GB DDR4, 3200 MT/s") && pcMem.Detail.Contains("Corsair")
                       && pcCpu != null && pcCpu.Name == "AMD Ryzen 7 5800X 8-Core Processor" && Dot(pcCpu.Detail) == "8 cores, 16 threads; base speed 3.8 GHz"
@@ -905,7 +907,7 @@ namespace PCTuner
                 // 57. Buttons that need a word of explanation have a tooltip; plain ones don't.
                 using (var tb1 = Ui.Btn("Tune up", null)) using (var tb2 = Ui.Btn("End task", null)) using (var tb3 = Ui.Btn("Close", null))
                     Check("button tips: " + Ui.BtnTips.Count + "; Tune up \"" + Ui.TipOf(tb1) + "\"; Close \"" + Ui.TipOf(tb3) + "\"",
-                          Ui.TipOf(tb1) == L.T(Ui.BtnTips["Tune up"]) && Ui.TipOf(tb2).Contains("unsaved") && Ui.TipOf(tb3) == "");
+                          Ui.TipOf(tb1) == L.T(Ui.BtnTips["Tune up"]) && Ui.TipOf(tb2).Contains(L.Es ? "guard" : "unsaved") && Ui.TipOf(tb3) == "");
 
                 // 58. Leftover folders never offers a folder something still points into. Stand-ins in the test's own data
                 //     folder, all unchanged for 200 days: a shortcut in a (stand-in) Startup folder to a .pyw script in one,

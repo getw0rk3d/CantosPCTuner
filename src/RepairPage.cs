@@ -104,6 +104,8 @@ namespace PCTuner
                 new Tool { Id = "speed", Icon = "\uEC4A", Name = "Speed and stress test", Desc = "How fast are the processor, the memory and the drive, and do they stay fast? Compares with your earlier results.", Dialog = SpeedDialog.Open },
                 new Tool { Id = "ram", Icon = "\uE950", Name = "Check memory (RAM)", Desc = "Windows Memory Diagnostic. Asks to restart and tests RAM before Windows starts.", Launch = "mdsched.exe" },
                 new Tool { Id = "quiet", Icon = "\uE74F", Name = "Make my PC quieter", Desc = "Where the noise comes from and what helps, step by step: dust, fans and settings.", Dialog = Quieter.Open },
+                new Tool { Id = "stick", Icon = "\uE88E", Name = "Is this USB stick real?", Desc = "Fake sticks and cards say they hold 2 TB and lose your files after the first few GB. This fills the free room, reads it back and tells you.", Dialog = StickDialog.Open },
+                new Tool { Id = "cable", Icon = "\uE7F4", Name = "Which cable does my screen need?", Desc = "For its size, its rate and your graphics card: which cable, what has to be printed on it, and whether the one you have is good enough.", Dialog = CableDialog.Open },
                 new Tool { Head = "Your files" },
                 new Tool { Id = "lost-file", Icon = "\uE721", Name = "Find a lost file", Desc = "By a part of its name, by type, date or size, even when Windows search finds nothing. Also looks in the Recycle Bin.", Dialog = LostFileDialog.Open },
                 new Tool { Id = "backup", Icon = "\uE74E", Name = "Back up my files", Desc = "Copies your documents, pictures and other folders to a USB or second drive. Later copies only take what's new or changed.", Dialog = CopyDialog.Open },
@@ -120,6 +122,7 @@ namespace PCTuner
                 new Tool { Id = "opens", Icon = "\uE7AC", Name = "Which program opens what", Desc = "The program behind PDFs, pictures, links and every other kind of file, and where to change it.", Dialog = OpensDialog.Open },
                 new Tool { Id = "rename", Icon = "\uE8AC", Name = "Rename many files", Desc = "Numbers, dates or other words for hundreds of files at once. You see every new name first, and one click undoes it.", Dialog = RenameDialog.Open },
                 new Tool { Id = "shrink", Icon = "\uE73F", Name = "Shrink photos and videos", Desc = "Smaller copies for sending or to save room. The originals stay as they are.", Dialog = ShrinkDialog.Open },
+                new Tool { Id = "pic-text", Icon = "\uE8C8", Name = "Copy the text out of a picture", Desc = "From a photo, a screenshot or a part of the screen, such as an error you can't select. It happens on this PC; no picture is sent.", Dialog = PicTextDialog.Open },
                 new Tool { Head = "Stay safe" },
                 new Tool { Id = "scam", Icon = "\uE730", Name = "I think I was scammed", Desc = "What to do first, and whether a program for remote control is on this PC.", Dialog = ScamDialog.Open },
                 new Tool { Id = "suspect", Icon = "\uE9F9", Name = "Is this file or link safe?", Desc = "Drop a download in, or paste a link you got: what speaks against it, before you open it.", Dialog = SuspectDialog.Open },
@@ -130,6 +133,8 @@ namespace PCTuner
                 new Tool { Id = "wipe", Icon = "\uE74D", Name = "Delete for good", Desc = "Files that nobody can bring back, and wiping what was deleted earlier from a drive.", Dialog = WipeDialog.Open },
                 new Tool { Id = "off-later", Icon = "\uE7E8", Name = "Turn off later", Desc = "Turns the PC off, restarts it or puts it to sleep: after some time, when a download is done or when a program closes.", Dialog = OffDialog.Open },
                 new Tool { Id = "awake", Icon = "\uE706", Name = "Keep the PC awake", Desc = "Until a time, until a download is done or as long as a program is open. No setting is changed.", Dialog = AwakeDialog.Open },
+                new Tool { Id = "battery-use", Icon = "\uEBA7", Name = "What empties my battery", Desc = "For laptops: which programs took the most of it in the last days, in plain numbers, and what to do about each.", Dialog = BatteryUseDialog.Open },
+                new Tool { Id = "battery-years", Icon = "\uEBAA", Name = "Make the battery last more years", Desc = "For laptops: how worn the battery is, how fast it wears, and how to stop charging at 80% on this model.", Dialog = BatteryYearsDialog.Open },
                 new Tool { Id = "sleep", Icon = "\uE708", Name = "Sleep and wake", Desc = "What woke the PC lately, which devices can wake it, and wake timers. Stop one from waking it; History can undo it.", Dialog = SleepDialog.Open }
             };
 

@@ -262,12 +262,28 @@ Everything here is read-only or works on throwaway data, so it's safe to run on 
   255. dates, numbers and letters in every region Windows knows (about 600);
   256. scripts, the country and the letter of the Windows drive don't depend on the region;
   257. more than thirty kinds of PC, from a Core 2 Duo to ARM, a handheld, a Mac, a virtual PC and one Windows says nothing about: every advice is right and nothing fails;
-  258. shortcuts named in any language, in a folder named in any language, are read and made, and the real ones read the same as Windows' older way reads them.
+  258. shortcuts named in any language, in a folder named in any language, are read and made, and the real ones read the same as Windows' older way reads them;
+  259. which games have DLSS, FSR or XeSS, read from made-up game folders, and the advice for each kind of card;
+  260. which games gain from another drive, and why others don't (nothing is moved);
+  261. shared game settings: readable, whole again after a chat has torn them, only the game's own steps taken, undone in History;
+  262. what empties the battery, from a made-up list of Windows;
+  263. how worn a battery is, its years, and each maker's way to stop at 80%;
+  264. USB sticks in memory: real, both kinds of fakes, damaged, full, locked and unplugged ones (no drive is written to);
+  265. text read from a drawn picture, if Windows has a reader on this PC;
+  266. the cable for a screen, by size, rate and graphics card;
+  267. undo everything: newest first, files only when ticked (with stand-ins);
+  268. reports: nobody's name in them, and exactly what was shown is sent (to a stand-in);
+  269. all my PCs: a shared folder with two PCs, without anybody's name;
+  270. every tool is explained in both languages, with the buttons' own names;
+  271. find a tool: the new ones of 3.4;
+  272. it runs as the PC's own kind of program (ARM64 on a Snapdragon);
+  273. all new windows of 3.4 fit a small screen.
 
   The registry parts use `HKCU\Software\CantosPCTuner-SelfTest`, which is deleted afterwards. GitHub Actions runs the self-test on every build.
 - `CantosPCTuner.exe --report <file>` runs the full scan and writes it to a text file.
 - `CantosPCTuner.exe --leftovers <file> <name>` is a dry run of the leftover finder for programs matching *name*.
 - `CantosPCTuner.exe --leftover-folders <file> [--root <folder>] [--startup <folder>]` is a dry run of **Programs → Leftover folders**: what it would offer, what it lists but won't let you tick, and each folder it leaves out because something still points into it, with what that is (a start-up entry, a Startup-folder shortcut or script, a shortcut, a scheduled task, a service, a running program) and the path it names. `--root` scans one more folder, `--startup` reads one more folder the way it reads the Startup folders, so a stand-in can be tested without changing the PC's start-up.
+- `CantosPCTuner.exe --help-data <file>` writes what “How it works” says about every tool, in the program's language, for the web page (`tools\web\make-help.py`)
 - `CantosPCTuner.exe --snapshot <folder> [--size 1280x700] [--scan-disk]` saves a picture of every page, the extra tabs (Disk space, Set up a PC, Security, Start-up apps), the right-click menu on Programs and Start-up apps, Find a tool (its matches for a word, and where a match leads), Settings → Look, three pages in Simple mode, the details panel beside five lists (at 1440x800, since it steps aside at 1280), the welcome note, the score history, Overview → Open on up to three findings (each opens its page with the item selected), Running now, Programs' "Not opened in 6 months" filter and Leftover folders, Repair's Restore points and DNS server windows (restore points list only as administrator) and the DNS speed test (it sends a few look-ups; nothing changes), and the error window (with a test error), then runs the `--dpi-test` steps into the same folder, optionally at a window size. With `--scan-disk` it scans the first drive instead.
 - `CantosPCTuner.exe --offline-test <folder> [files…]` saves a few runtime installers into *folder* and checks their signatures and quiet-install switches. It installs nothing.
 - `CantosPCTuner.exe --startup-watch` is what the sign-in task of **Settings → Alerts** (new start-up apps) runs: it compares the start-up apps with the list in the data folder, shows a notification if there's something new, and closes. It changes no start-up app.
@@ -285,6 +301,7 @@ Everything here is read-only or works on throwaway data, so it's safe to run on 
 | `CANTOSPCTUNER_OFFLINE=1` | Acts as if there's no internet. |
 | `CANTOSPCTUNER_THEME=light` or `dark` | Overrides Windows' mode and Settings. |
 | `CANTOSPCTUNER_LANG=en` or `es` | Overrides Windows' language and Settings. |
+| `CANTOSPCTUNER_KIND=Arm64` or `X64` | Check 272 fails when the program runs as another kind. GitHub's test PCs set it. |
 | `CANTOSPCTUNER_LANGLOG=<file>` | Writes every English text that was shown without a Spanish translation to *file*, one per line. Use it with `CANTOSPCTUNER_LANG=es` and `--snapshot`. |
 
 ## Spanish
@@ -295,7 +312,7 @@ To add or change a text:
 
 1. Write the English through one of those helpers, or `L.T` / `L.F`. Don't build sentences by joining pieces: use one `L.F` format so the Spanish can reorder it.
 2. Add the pair to `src/LangEs.cs`: the English exactly as written in the code, then the Spanish (Latin American, informal "tú"). Keep the same `{0}` values and `\n` line breaks.
-3. Run the self-test (check 19 catches mismatched values and line breaks), then `--snapshot` with `CANTOSPCTUNER_LANG=es` and `CANTOSPCTUNER_LANGLOG` set, and read the log for anything still in English.
+3. Run the self-test with `CANTOSPCTUNER_LANG=es` (check 19 catches mismatched values and line breaks; the checks that judge the upgrade advice by its English words are left to the English run), then `--snapshot` with `CANTOSPCTUNER_LANG=es` and `CANTOSPCTUNER_LANGLOG` set, and read the log for anything still in English.
 
 Spanish runs about a quarter longer than English, so check the pictures for text that's cut off. Notes under lists (`Ui.Hint`) and tool cards grow to fit; buttons and column headers don't.
 

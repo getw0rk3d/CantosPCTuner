@@ -40,7 +40,7 @@ namespace PCTuner
         public static string Scrub(string text, IEnumerable<string> names)
         {
             if (string.IsNullOrEmpty(text)) return ""; string s = text; var o = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
-            s = Regex.Replace(s, @"[\w.+-]+@[\w-]+(\.[\w-]+)+", L.T("(e-mail)"), o); s = Regex.Replace(s, @"([a-z]:\\(?:Users|Usuarios)\\)[^\\/:*?""<>|\r\n]+", "$1…", o); s = Regex.Replace(s, @"\\\\[^\\\s]+\\[^\s,;""]+", L.T("(network folder)"), o);
+            s = Regex.Replace(s, @"(?<![\w.+-])[\w.+-]+@[\w-]+(\.[\w-]+)+", L.T("(e-mail)"), o); s = Regex.Replace(s, @"([a-z]:\\(?:Users|Usuarios)\\)[^\\/:*?""<>|\r\n]+", "$1…", o); s = Regex.Replace(s, @"\\\\[^\\\s]+\\[^\s,;""]+", L.T("(network folder)"), o);
             s = Regex.Replace(s, @"\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b", L.T("(address)"), o); s = Regex.Replace(s, @"\b(?:10|127|169\.254|172\.(?:1[6-9]|2\d|3[01])|192\.168)(?:\.\d{1,3}){2,3}\b", L.T("(address)"), o); s = Regex.Replace(s, @"\b[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){3,7}\b", m => m.Value.Contains("::") || m.Value.Count(c => c == ':') >= 5 ? L.T("(address)") : m.Value, o);
             s = Regex.Replace(s, @"\bS-1-5-21-[\d-]+", L.T("(account)"), o); s = Regex.Replace(s, @"\b(serial(?: number)?|n[uú]mero de serie|s/n)\s*[:=]?\s*[A-Z0-9-]{6,}", "$1 …", o);
             foreach (var n in names.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(x => x.Length)) if (n.Length >= 3 && !Common.Contains(n.ToLowerInvariant())) s = Regex.Replace(s, @"(?<![\p{L}\p{N}])" + Regex.Escape(n) + @"(?![\p{L}\p{N}])", "…", o); return s;

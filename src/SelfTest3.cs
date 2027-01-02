@@ -162,15 +162,15 @@ namespace PCTuner
             using (var d = new CopyDialog { StartPosition = FormStartPosition.Manual, Location = new Point(-30000, -30000), ShowInTaskbar = false })
             {
                 bool early = d.Controls.OfType<FlowLayoutPanel>().SelectMany(p => p.Controls.OfType<Button>()).First(b => b.Text == L.T("Back up now")).Enabled;
-                d.Show(); Finish(Task.Delay(700)); Finish(d.Go());
+                d.Show(); Finish(Task.Delay(700)); Clicked(d, () => d.Go());
                 string done = d.Says; bool copied = read(MyBackup.DirOn(usb) + @"\Documents\window.txt") == "w";
                 File.Delete(docs + @"\window.txt"); string asked = null; CopyDialog.Ask = (o, t) => { asked = t; return false; };
-                Finish(d.PutBack()); bool no = read(docs + @"\window.txt") == null; CopyDialog.Ask = (o, t) => true; Finish(d.PutBack());
+                Clicked(d, () => d.PutBack()); bool no = read(docs + @"\window.txt") == null; CopyDialog.Ask = (o, t) => true; Clicked(d, () => d.PutBack());
                 Check("backup window: " + done, !early && copied && done.StartsWith(L.T("Done.")) && d.NoteSays.Length > 0);
                 Check("backup window: putting back asks first", no && asked != null && read(docs + @"\window.txt") == "w");
                 d.Add(docs + @"\sub"); bool refused = d.Says.Contains(L.T("Documents")); d.Add(Path.GetDirectoryName(docs)); var l = MyBackup.Folders();
                 Check("backup window: an added folder is remembered, one that's already in is refused", refused && l.Count(f => f.Own && f.On) == 1);
-                Finish(d.To(docs)); Check("backup window: a place inside what's copied is refused", d.Says == L.T("That place is inside a folder you're backing up. Pick one outside it."));
+                Clicked(d, () => d.To(docs)); Check("backup window: a place inside what's copied is refused", d.Says == L.T("That place is inside a folder you're backing up. Pick one outside it."));
                 d.Close();
             }
             Check("backup: how long it still takes", CopyDialog.ToGo(0.5, 2) == "" && CopyDialog.ToGo(0.9, 60).Contains(L.T("less than a minute left")) && CopyDialog.ToGo(0.25, 100).Contains("5") && CopyDialog.ToGo(0.1, 1000).Contains(2.5.ToString("0.#", L.Culture)));

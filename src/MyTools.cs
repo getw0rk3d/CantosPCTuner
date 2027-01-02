@@ -76,10 +76,17 @@ namespace PCTuner
             add("phone", "On my phone", "Pictures a second and temperatures on your phone while you play. Nothing to install on it.", "\uE8EA", "Gaming|While you play", PhoneDialog.Open);
             add("game-crash", "Why does this game crash?", "What Windows and the game wrote down each time, in plain words, and what to try first.", "\uE7BA", "Gaming|My games", GameCrashDialog.Open);
             add("game-saves", "Back up saved games", "Finds saved games that are only on this PC and keeps them in one file, or puts them back.", "\uE74E", "Gaming|My games", m => GameSavesDialog.Open(m, Games.List()));
+            add("game-tech", "DLSS and FSR in my games", "Which of your games have DLSS, FSR or XeSS, which version, and what your graphics card can do with it.", "\uE9F5", "Gaming|My games", GameTechDialog.Open);
+            add("game-move", "Move a game to another drive", "Which games sit on a slow or full drive, and moving one to the faster drive. Its launcher still finds it.", "\uE8DE", "Gaming|My games", GameMoveDialog.Open);
+            add("game-share", "Share my game settings", "Your graphics settings of a game as a text or file for a friend, and a friend's settings into your game.", "\uE72D", "Gaming|My games", o => GameShareDialog.Open(o));
             add("monthly", "This month on my PC", "What changed in the last 30 days: the score, room on the drive, crashes and the backup.", "\uE787", "Overview", MonthlyDialog.Open);
             add("warmth", "Is my PC getting warmer?", "The temperatures over the months, which show dust in the fans early, and a reminder to clean it.", "\uE9CA", "Overview", WarmthDialog.Open);
             add("help-file", "Get help from somebody", "One file about this PC for somebody who helps you, with nothing private in it. The helper opens it here and gets a ready answer.", "\uE716", "Overview", HelpDialog.Open);
             add("peer", "Compare with a saved report", "Your PC next to a friend's, your old one, or itself a year ago.", "\uE8AB", "Overview", m => Know(m, (f, p) => PeerDialog.Open(m, f, p)));
+            add("my-pcs", "All my PCs", "Every PC in your home in one list: how it's doing and what to do first.", "\uE977", "Overview", HomePcsDialog.Open);
+            add("undo-all", "Undo everything", "All changes this program made, the newest first, put back in one go.", "\uE7A7", "History", UndoAllDialog.Open);
+            add("report", "Report a problem", "Tell the maker of this program what went wrong. You see every word before it's sent.", "\uE939", "Settings|This program", o => ReportDialog.Open(o));
+            add("part-missing", "My part isn't in the list", "Names a part the list doesn't know, so that it comes into the list for everybody.", "\uE710", "This PC|What can I upgrade?", o => ReportDialog.Part_(o));
             add("part-drivers", "Download drivers", "Every part of this PC with its driver, and the maker's page for a newer one.", "\uE896", "This PC", m => m.Go("thispc:2"));
             return l;
         }
@@ -227,7 +234,7 @@ namespace PCTuner
     // Every tool in one list, to open one or to choose which stand on the Overview.
     class ToolsDialog : ListDialog
     {
-        readonly Button open, star; readonly TextBox find;
+        readonly Button open, star, how; readonly TextBox find;
         internal Handy Chosen;
 
         // The window closes first, then the tool opens.
@@ -243,8 +250,9 @@ namespace PCTuner
             {
                 int i = grid.Rows.Add("", L.T(h.Name), L.T(h.Desc), MyTools.WhereText(h)); grid.Rows[i].Tag = h; Mark(grid.Rows[i]);
             }
+            how = Ui.Btn("How it works", (s, e) => { var h = Picked<Handy>(); if (h != null && HowDialog.Ask(this, h)) Take(h); });
             open = Ui.Btn("Open", (s, e) => Take(Picked<Handy>()), true); star = Ui.Btn("Keep it on the Overview", (s, e) => Toggle(Ui.OneRow(grid)));
-            foot.Controls.Add(open); foot.Controls.Add(star);
+            foot.Controls.Add(open); foot.Controls.Add(how); foot.Controls.Add(star);
             grid.CellClick += (s, e) => { if (e.RowIndex >= 0 && e.ColumnIndex == 0) Toggle(grid.Rows[e.RowIndex]); };
             grid.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0 && e.ColumnIndex > 0) Take(grid.Rows[e.RowIndex].Tag as Handy); };
             grid.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { Take(Picked<Handy>()); e.Handled = true; } else if (e.KeyCode == Keys.Space) { Toggle(Ui.OneRow(grid)); e.Handled = true; } };
@@ -269,7 +277,7 @@ namespace PCTuner
 
         void Where()
         {
-            var h = Picked<Handy>(); open.Enabled = star.Enabled = h != null;
+            var h = Picked<Handy>(); open.Enabled = star.Enabled = h != null; how.Enabled = h != null && HelpText.Has(h.Id);
             star.Text = L.T(h != null && MyTools.Has(h.Id) ? "Take it off the Overview" : "Keep it on the Overview");
         }
     }
