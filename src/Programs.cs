@@ -597,7 +597,8 @@ namespace PCTuner
                 try
                 {
                     string file = Path.Combine(backup, "registry" + (++regN) + ".reg");
-                    Util.Run(Util.Sys("reg.exe"), "export \"" + it.Path + "\" \"" + file + "\" /y", 60000);
+                    if (!Util.KeyExists(it.Hive, RegistryView.Registry64, it.SubPath)) { log(L.F("Already gone: {0}", it.Path)); continue; }   // it was inside another one
+                    if (!History.Backup(it.Path, file)) { moved.Failed++; log(L.F("Skipped {0}: it couldn't be backed up first.", it.Path)); continue; }
                     using (var b = RegistryKey.OpenBaseKey(it.Hive, RegistryView.Registry64))
                         b.DeleteSubKeyTree(it.SubPath, false);
                     log(L.F("Removed registry key {0} (backup: {1})", it.Path, file));

@@ -16,7 +16,7 @@ namespace PCTuner
         static void SeventhA() { Fifth((p, pcs) => { TechChecks(); MoveGameChecks(); ShareChecks(); }); }
         static void SeventhB() { Fifth((p, pcs) => { EaterChecks(); YearsChecks(); }); }
         static void SeventhC() { Fifth((p, pcs) => { StickChecks(); PicChecks(); CableChecks(); }); }
-        static void SeventhD() { Fifth((p, pcs) => { UndoAllChecks(); HomeChecks(pcs["2019"]); }); }
+        static void SeventhD() { Fifth((p, pcs) => { NumberChecks(); BackupFirstChecks(); UndoAllChecks(); HomeChecks(pcs["2019"]); }); }
         static void SeventhG() { Fifth((p, pcs) => ReportChecks(pcs["2019"])); }
         static void SeventhE() { Fifth((p, pcs) => { HelpChecks34(); WordChecks34(); KindChecks(); }); }
         static void SeventhF() { Fifth((p, pcs) => WindowChecks34(pcs["2019"])); }
@@ -199,6 +199,40 @@ namespace PCTuner
         }
 
         // 267. Undo everything: with stand-ins, nothing on this PC is touched.
+        // 274. Changes made right after each other: on many PCs the clock only moves on every 15 ms.
+        static void NumberChecks()
+        {
+            var bad = new List<string>(); string file = History.FilePath, aside = file + ".n34"; bool had = File.Exists(file); if (had) { if (File.Exists(aside)) File.Delete(aside); File.Move(file, aside); }
+            try
+            {
+                var made = new List<HistoryEntry>(); for (int i = 0; i < 120; i++) made.Add(History.Add("Zqxw", "change " + i, "", "zqxw", "x")); int twice = made.Count - made.Select(e => e.Id).Distinct().Count(); if (twice > 0) bad.Add(twice + " have the number of another one");
+                foreach (var e in made) History.Done(e); int left = History.Load().Count(e => !e.Undone); if (left > 0) bad.Add(left + " can't be marked as undone");
+                var dirs = new List<string>(); for (int i = 0; i < 40; i++) dirs.Add(History.NewBackupFolder()); if (dirs.Distinct().Count() < 40) bad.Add("one folder for two changes"); foreach (var d in dirs.Distinct()) Directory.Delete(d);
+                // A history from before 3.4, where two did get the same number: the newest counts first, then the other.
+                File.WriteAllText(file, "add\t77\t2026-12-01T10:00:00\tZqxw\tfirst\t\tzqxw\tx\t\nadd\t77\t2026-12-01T10:00:00\tZqxw\tsecond\t\tzqxw\tx\t\n"); History.Done(History.Load()[0]); var l = History.Load(); if (l.Count != 2 || !l[0].Undone || l[1].Undone) bad.Add("the newer of two with one number"); History.Done(l[1]); if (History.Load().Any(e => !e.Undone)) bad.Add("the older of two with one number");
+            }
+            finally { File.Delete(file); if (had) File.Move(aside, file); }
+            Done34(274, "Changes made right after each other each have their own number, and all can be undone", bad);
+        }
+
+        // 275. A registry key is only deleted once its copy is really there.
+        static void BackupFirstChecks()
+        {
+            var bad = new List<string>(); Action<string, bool> must = (n, ok) => { if (!ok) bad.Add(n); }; var real = History.Export; string sub = Key + @"\Zqxw34", inner = sub + @"\Inner"; int asked = 0; string dir = null, dir2 = null;
+            Func<string, Leftover> left = s => new Leftover { Kind = "Registry", Hive = Microsoft.Win32.RegistryHive.CurrentUser, SubPath = s, Path = @"HKCU\" + s };
+            try
+            {
+                Put(inner, "a", "b"); var said = new List<string>(); var o = new Held.Outcome(); History.Export = (k, f) => { asked++; return new ProcResult { Code = 1, Err = "ERROR: Unable to write to the file." }; };
+                dir = Programs.RemoveLeftovers(new List<Leftover> { left(sub) }, said.Add, o); must("no copy, so it stays", Get(inner, "a") as string == "b" && o.Failed == 1 && asked == 5); must("and says so: " + said[0], said[0] == L.F("Skipped {0}: it couldn't be backed up first.", @"HKCU\" + sub));
+                asked = 0; said.Clear(); o = new Held.Outcome(); History.Export = (k, f) => ++asked < 3 ? new ProcResult { Code = 1, Err = "ERROR: Unable to write to the file." } : real(k, f);
+                dir2 = Programs.RemoveLeftovers(new List<Leftover> { left(sub), left(inner) }, said.Add, o); must("the third time it works", Get(inner, "a") == null && asked == 3 && o.Failed == 0 && Directory.GetFiles(dir2, "*.reg").Length == 1); must("one inside another is gone with it: " + said[1], said[1] == L.F("Already gone: {0}", @"HKCU\" + inner));
+                asked = 0; string odd = Path.Combine(dir2, "odd.txt"); History.Export = (k, f) => { if (++asked > 1) return real(k, f); File.WriteAllText(f, "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Other]\r\n"); return new ProcResult(); }; must("another one's key isn't a copy", History.Backup(@"HKCU\" + Key, odd) && asked == 2 && !History.Holds(odd, @"HKCU\Software\Other") && !History.Holds(odd + "x", "HKCU")); File.Delete(odd);
+                must("and back", History.ImportRegFolder(dir2) == null && Get(inner, "a") as string == "b");
+            }
+            finally { History.Export = real; using (var b = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.CurrentUser, Microsoft.Win32.RegistryView.Registry64)) b.DeleteSubKeyTree(sub, false); foreach (var d in new[] { dir, dir2 }) if (d != null) Directory.Delete(d, true); }
+            Done34(275, "A registry key is only deleted once its copy is there, and a copy that fails is tried again", bad);
+        }
+
         static void UndoAllChecks()
         {
             var bad = new List<string>(); Action<string, bool> must = (n, ok) => { if (!ok) bad.Add(n); }; var own = UndoAll.Own; var undo = UndoAll.Undo; var point = UndoAll.Point; var ask = UndoAllDialog.Ask; string file = History.FilePath, aside = file + ".was34"; bool had = File.Exists(file); try

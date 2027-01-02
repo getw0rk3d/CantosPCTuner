@@ -322,8 +322,7 @@ namespace PCTuner
                     try
                     {
                         string file = Path.Combine(backup, "menu" + (++n) + ".reg");
-                        var r = Util.Run(Util.Sys("reg.exe"), "export \"" + key + "\" \"" + file + "\" /y", 60000);
-                        if (r.Code != 0) { log(L.F("Skipped {0}: it couldn't be backed up first.", key)); continue; }
+                        if (!History.Backup(key, file)) { log(L.F("Skipped {0}: it couldn't be backed up first.", key)); continue; }
                         var hive = key.StartsWith("HKLM\\") ? RegistryHive.LocalMachine : RegistryHive.CurrentUser;
                         using (var b = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64)) b.DeleteSubKeyTree(key.Substring(5), false);
                         log(L.F("Removed registry key {0} (backup: {1})", key, file));

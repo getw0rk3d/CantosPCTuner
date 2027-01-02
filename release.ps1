@@ -52,6 +52,8 @@ if (-not $Notes) {
 - Press "?" or F1 in a tool's window and it's explained in a few steps, also on https://cantospctuner.com/help
 - Report a problem, or a part that isn't in the list: you see every word before it's sent
 - Snapdragon laptops: the same download now runs on them as their own kind of program, without being translated
+- Fixed: when several changes were made at the same moment, one could stay in History as not undone, even after you undid it
+- Fixed: a leftover registry key was removed even when Windows could not make the backup of it first. Now it is tried again, and stays if there is no backup
 - Everything new is in Spanish too
 
 **Download CantosPCTuner.zip below**, unzip it anywhere (or onto a flash drive) and run ``CantosPCTuner.exe``. You don't have to install it. Needs Windows 10/11, 64-bit (Intel, AMD or Snapdragon). If you have 1.1.0 or newer, the Update button at the bottom left installs this one.

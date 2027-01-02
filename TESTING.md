@@ -277,7 +277,9 @@ Everything here is read-only or works on throwaway data, so it's safe to run on 
   270. every tool is explained in both languages, with the buttons' own names;
   271. find a tool: the new ones of 3.4;
   272. it runs as the PC's own kind of program (ARM64 on a Snapdragon);
-  273. all new windows of 3.4 fit a small screen.
+  273. all new windows of 3.4 fit a small screen;
+  274. changes made right after each other each have their own number, and all can be undone;
+  275. a registry key is only deleted once its copy is there, and a copy that fails is tried again.
 
   The registry parts use `HKCU\Software\CantosPCTuner-SelfTest`, which is deleted afterwards. GitHub Actions runs the self-test on every build.
 - `CantosPCTuner.exe --report <file>` runs the full scan and writes it to a text file.

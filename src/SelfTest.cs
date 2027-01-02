@@ -37,6 +37,50 @@ namespace PCTuner
             }
         }
 
+        static void LeftBehindChecks()
+        {
+            // 27. Right-click menu, on a made-up registry root inside the self-test key: a left-behind extension, a
+            //     working one, and one command on two menus; turning off/on, undo, and removal with a backup.
+            const string Cls = Key + @"\Classes", G1 = "{11111111-2222-3333-4444-555555555555}", G2 = "{66666666-7777-8888-9999-AAAAAAAAAAAA}";
+            string liveDll = Path.Combine(Util.AppDir, "live-ext.dll");
+            File.WriteAllText(liveDll, "x");
+            using (var hb = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+            {
+                using (var k = hb.CreateSubKey(Cls + @"\*\shellex\ContextMenuHandlers\FakeExt")) k.SetValue("", G1);
+                using (var k = hb.CreateSubKey(Cls + @"\CLSID\" + G1)) k.SetValue("", "Fake Extension");
+                using (var k = hb.CreateSubKey(Cls + @"\CLSID\" + G1 + @"\InprocServer32")) k.SetValue("", @"C:\nowhere-cpt\fakeext.dll");
+                using (var k = hb.CreateSubKey(Cls + @"\Directory\shellex\ContextMenuHandlers\" + G2)) { }
+                using (var k = hb.CreateSubKey(Cls + @"\CLSID\" + G2 + @"\InprocServer32")) k.SetValue("", liveDll);
+                foreach (var m in new[] { "Directory", @"Directory\Background" })
+                {
+                    using (var k = hb.CreateSubKey(Cls + @"\" + m + @"\shell\FakeVerb")) k.SetValue("MUIVerb", "Open with &Fake");
+                    using (var k = hb.CreateSubKey(Cls + @"\" + m + @"\shell\FakeVerb\command")) k.SetValue("", "\"C:\\nowhere-cpt\\fake.exe\" \"%V\"");
+                }
+            }
+            var roots = new List<Background.CtxRoot> { new Background.CtxRoot(RegistryHive.CurrentUser, Cls, Key + @"\Blocked") };
+            string blockedFull = "HKCU\\" + Key + @"\Blocked";
+            Func<List<CtxEntry>> scan = () => Background.ContextMenu(roots);
+            var cm = scan();
+            Func<string, CtxEntry> pick = nm => scan().FirstOrDefault(x => x.Name == nm);
+            Check("right-click menu: " + string.Join("; ", cm.Select(x => x.Name + "/" + x.Kind + "/" + x.Where + (x.Missing ? "/left behind" : ""))),
+                  cm.Count == 3 && cm.Count(x => x.Missing) == 2 && pick("Fake Extension").Kind == "Handler" && pick("Fake Extension").Where == "Files" &&
+                  pick("Open with Fake").Where == "Folders, Folder background" && pick("Open with Fake").Keys.Count == 2 && pick("live-ext").Kind == "Handler" && !pick("live-ext").Missing);
+            Background.SetCtx(pick("live-ext"), false, blockedFull, false);
+            Background.SetCtx(pick("Open with Fake"), false, null, false);
+            bool offOk = !pick("live-ext").Enabled && !pick("Open with Fake").Enabled;
+            string u1 = Background.UndoCtx("Handler|0|" + blockedFull + "|" + G2), u2 = Background.UndoCtx("Verb|0|" + string.Join("|", pick("Open with Fake").Keys));
+            Check("menu entries turned off, then back on by undo", offOk && u1 == null && u2 == null && pick("live-ext").Enabled && pick("Open with Fake").Enabled);
+            var lines = new List<string>();
+            string bk = Background.RemoveCtx(scan().Where(x => x.Missing).ToList(), lines.Add);
+            var after = scan();
+            string undo = History.ImportRegFolder(bk);
+            var back = scan();
+            Check("left-behind entries removed with a backup (" + Directory.GetFiles(bk, "*.reg").Length + " files), and the backup puts them back",
+                  after.Count == 1 && after[0].Name == "live-ext" && Directory.GetFiles(bk, "*.reg").Length == 3 && undo == null && back.Count == 3);
+            if (after.Count != 1 || undo != null || back.Count != 3) log.AppendLine("     after: " + string.Join(", ", after.Select(x => x.Name)) + " | undo: " + undo + " | back: " + string.Join(", ", back.Select(x => x.Name)) + " | " + string.Join(" | ", lines));
+            Directory.Delete(bk, true); File.Delete(liveDll);
+        }
+
         static volatile bool done;
 
         // No check for five minutes (CANTOSPCTUNER_STUCK: another number of seconds) means one hangs. Then this writes down
@@ -403,45 +447,7 @@ namespace PCTuner
                 try { SetupKit.ParseExport("{\"hello\":1}"); } catch (FormatException) { threw = true; }
                 Check("a file that isn't an app list is refused", threw);
 
-                // 27. Right-click menu, on a made-up registry root inside the self-test key: a left-behind extension, a
-                //     working one, and one command on two menus; turning off/on, undo, and removal with a backup.
-                const string Cls = Key + @"\Classes", G1 = "{11111111-2222-3333-4444-555555555555}", G2 = "{66666666-7777-8888-9999-AAAAAAAAAAAA}";
-                string liveDll = Path.Combine(data, "live-ext.dll");
-                File.WriteAllText(liveDll, "x");
-                using (var hb = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
-                {
-                    using (var k = hb.CreateSubKey(Cls + @"\*\shellex\ContextMenuHandlers\FakeExt")) k.SetValue("", G1);
-                    using (var k = hb.CreateSubKey(Cls + @"\CLSID\" + G1)) k.SetValue("", "Fake Extension");
-                    using (var k = hb.CreateSubKey(Cls + @"\CLSID\" + G1 + @"\InprocServer32")) k.SetValue("", @"C:\nowhere-cpt\fakeext.dll");
-                    using (var k = hb.CreateSubKey(Cls + @"\Directory\shellex\ContextMenuHandlers\" + G2)) { }
-                    using (var k = hb.CreateSubKey(Cls + @"\CLSID\" + G2 + @"\InprocServer32")) k.SetValue("", liveDll);
-                    foreach (var m in new[] { "Directory", @"Directory\Background" })
-                    {
-                        using (var k = hb.CreateSubKey(Cls + @"\" + m + @"\shell\FakeVerb")) k.SetValue("MUIVerb", "Open with &Fake");
-                        using (var k = hb.CreateSubKey(Cls + @"\" + m + @"\shell\FakeVerb\command")) k.SetValue("", "\"C:\\nowhere-cpt\\fake.exe\" \"%V\"");
-                    }
-                }
-                var roots = new List<Background.CtxRoot> { new Background.CtxRoot(RegistryHive.CurrentUser, Cls, Key + @"\Blocked") };
-                string blockedFull = "HKCU\\" + Key + @"\Blocked";
-                Func<List<CtxEntry>> scan = () => Background.ContextMenu(roots);
-                var cm = scan();
-                Func<string, CtxEntry> pick = nm => scan().FirstOrDefault(x => x.Name == nm);
-                Check("right-click menu: " + string.Join("; ", cm.Select(x => x.Name + "/" + x.Kind + "/" + x.Where + (x.Missing ? "/left behind" : ""))),
-                      cm.Count == 3 && cm.Count(x => x.Missing) == 2 && pick("Fake Extension").Kind == "Handler" && pick("Fake Extension").Where == "Files" &&
-                      pick("Open with Fake").Where == "Folders, Folder background" && pick("Open with Fake").Keys.Count == 2 && pick("live-ext").Kind == "Handler" && !pick("live-ext").Missing);
-                Background.SetCtx(pick("live-ext"), false, blockedFull, false);
-                Background.SetCtx(pick("Open with Fake"), false, null, false);
-                bool offOk = !pick("live-ext").Enabled && !pick("Open with Fake").Enabled;
-                string u1 = Background.UndoCtx("Handler|0|" + blockedFull + "|" + G2), u2 = Background.UndoCtx("Verb|0|" + string.Join("|", pick("Open with Fake").Keys));
-                Check("menu entries turned off, then back on by undo", offOk && u1 == null && u2 == null && pick("live-ext").Enabled && pick("Open with Fake").Enabled);
-                var lines = new List<string>();
-                string bk = Background.RemoveCtx(scan().Where(x => x.Missing).ToList(), lines.Add);
-                var after = scan();
-                foreach (var f in Directory.GetFiles(bk, "*.reg")) Util.Run(Util.Sys("reg.exe"), "import \"" + f + "\"", 60000);
-                var back = scan();
-                Check("left-behind entries removed with a backup (" + Directory.GetFiles(bk, "*.reg").Length + " files), and the backup puts them back",
-                      after.Count == 1 && after[0].Name == "live-ext" && Directory.GetFiles(bk, "*.reg").Length == 3 && back.Count == 3);
-                Directory.Delete(bk, true); File.Delete(liveDll);
+                LeftBehindChecks();   // 27
 
                 // 28. Services and scheduled tasks: read-only lists of other companies' items; trigger names.
                 var svcs = Background.Services();

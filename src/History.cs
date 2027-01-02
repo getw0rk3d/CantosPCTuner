@@ -33,7 +33,7 @@ namespace PCTuner
         {
             var e = new HistoryEntry
             {
-                Id = DateTime.Now.Ticks.ToString() + new Random().Next(1000, 9999),
+                Id = NextId(),
                 When = DateTime.Now, Area = area ?? "", Title = title ?? "", Detail = detail ?? "",
                 UndoKind = undoKind ?? "", UndoData = undoData ?? "", Hint = hint ?? ""
             };
@@ -41,6 +41,10 @@ namespace PCTuner
             Util.Log(area + ": " + title + (string.IsNullOrEmpty(detail) ? "" : " — " + detail));
             return e;
         }
+
+        // A number no other change has. The clock alone isn't enough: on many PCs it only moves on every 15 ms.
+        static long lastId; static readonly Random luck = new Random(Guid.NewGuid().GetHashCode());
+        static string NextId() { lock (gate) { lastId = Math.Max(lastId + 1, DateTime.Now.Ticks); return lastId.ToString() + luck.Next(1000, 9999); } }
 
         static void Write(params string[] fields)
         {
@@ -58,7 +62,7 @@ namespace PCTuner
         public static List<HistoryEntry> Load()
         {
             var list = new List<HistoryEntry>();
-            var byId = new Dictionary<string, HistoryEntry>();
+            var byId = new Dictionary<string, List<HistoryEntry>>();   // before 3.4 two changes could get the same number
             string[] lines;
             lock (gate)
             {
@@ -72,12 +76,12 @@ namespace PCTuner
                 {
                     DateTime w; DateTime.TryParse(f[2], null, System.Globalization.DateTimeStyles.RoundtripKind, out w);
                     var e = new HistoryEntry { Id = f[1], When = w, Area = f[3], Title = f[4], Detail = f[5], UndoKind = f[6], UndoData = f[7], Hint = f[8] };
-                    list.Add(e); byId[e.Id] = e;
+                    list.Add(e); List<HistoryEntry> same; if (!byId.TryGetValue(e.Id, out same)) byId[e.Id] = same = new List<HistoryEntry>(); same.Add(e);
                 }
                 else if (f.Length >= 2 && f[0] == "undone")
                 {
-                    HistoryEntry e;
-                    if (byId.TryGetValue(f[1], out e)) e.Undone = true;
+                    List<HistoryEntry> same; var e = byId.TryGetValue(f[1], out same) ? same.LastOrDefault(x => !x.Undone) : null;
+                    if (e != null) e.Undone = true;
                 }
             }
             list.Reverse();
@@ -190,11 +194,43 @@ namespace PCTuner
             return r.Code == 0 ? null : (r.Err + r.Out).Trim();
         }
 
+        internal static Func<string, string, ProcResult> Export = (key, file) => Util.Run(Util.Sys("reg.exe"), "export \"" + key + "\" \"" + file + "\" /y", 60000);
+
+        // Copies a registry key into a .reg file before it's deleted. False: there's no copy, so leave the key alone.
+        // When another reg.exe runs at the same moment, it now and then says "Unable to write to the file", or even
+        // reports success and leaves a file without the key in it. A moment later it works.
+        internal static bool Backup(string key, string file)
+        {
+            string why = "";
+            for (int i = 1; i <= 5; i++)
+            {
+                var r = Export(key, file); if (r.Code == 0 && Holds(file, key)) return true;
+                why = r.Code == 0 ? "the copy is missing or empty" : (r.Err + r.Out).Trim(); System.Threading.Thread.Sleep(100 * i);
+            }
+            Util.Log("No backup of " + key + ": " + why); return false;
+        }
+
+        // Is it the copy of this key? Its first [line] names it, with the long name of the hive.
+        internal static bool Holds(string file, string key)
+        {
+            try
+            {
+                string full = key.StartsWith("HKCU\\", StringComparison.OrdinalIgnoreCase) ? "HKEY_CURRENT_USER" + key.Substring(4) : key.StartsWith("HKLM\\", StringComparison.OrdinalIgnoreCase) ? "HKEY_LOCAL_MACHINE" + key.Substring(4) : key;
+                string first = File.ReadLines(file).FirstOrDefault(l => l.StartsWith("[", StringComparison.Ordinal)); return first != null && first.Equals("[" + full + "]", StringComparison.OrdinalIgnoreCase);
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
         public static string NewBackupFolder()
         {
-            string d = Path.Combine(BackupDir, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
-            Directory.CreateDirectory(d);
-            return d;
+            lock (gate)
+            {
+                string name = Path.Combine(BackupDir, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")), d = name;
+                for (int i = 2; Directory.Exists(d); i++) d = name + "-" + i;   // never in with another change's copies
+                Directory.CreateDirectory(d);
+                return d;
+            }
         }
     }
 }
